@@ -46,7 +46,11 @@ function createAuth(env: Env) {
     session: {
       expiresIn: 60 * 60 * 24 * 60,
       updateAge: 60 * 60 * 24,
-      cookieCache: { enabled: true, maxAge: 5 * 60 },
+      // The session is read from this signed cookie, not the database, for a week at a time. Neon's free compute
+      // runs for at least 5 minutes after any query, so with a 5-minute cache nearly every return to the site woke
+      // it. The cost: a session revoked elsewhere (sign-out on another device, a deleted account) still reads as
+      // signed in on this device until its cookie is a week old. Deleting the account checks the database itself.
+      cookieCache: { enabled: true, maxAge: 7 * 24 * 60 * 60 },
     },
     // Worker instances don't share memory, so count attempts in the database. Not for reading the session, which
     // every signed-in page view does and which can't be abused: that would add two queries to each.

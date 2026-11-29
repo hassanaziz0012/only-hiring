@@ -42,10 +42,17 @@ export async function applied(request: Request, env: Env, db: Db): Promise<Respo
   if (!add || !remove) return Response.json({ error: "Invalid job ids" }, { status: 400 });
 
   if (add.length) {
-    await db.query("INSERT INTO applied_job (user_id, job_id) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING", [
-      userId,
-      add,
-    ]);
+    try {
+      await db.query("INSERT INTO applied_job (user_id, job_id) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING", [
+        userId,
+        add,
+      ]);
+    } catch (error) {
+      // The session comes from a cookie that can outlive the account (worker/auth.ts, cookieCache): the user was
+      // deleted on another device. foreign_key_violation.
+      if ((error as { code?: string }).code === "23503") return Response.json({ error: "Not signed in" }, { status: 401 });
+      throw error;
+    }
   }
   if (remove.length) {
     await db.query("DELETE FROM applied_job WHERE user_id = $1 AND job_id = ANY($2::text[])", [userId, remove]);
