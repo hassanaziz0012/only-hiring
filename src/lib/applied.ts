@@ -6,11 +6,18 @@
 // unavailable (private mode, blocked site data) the marks still work for the current visit,
 // held in memory. Signed in, they live in the visitor's account (/api/applied): on sign-in the
 // browser's marks are merged into the account and cleared from localStorage.
+//
+// A copy of the account's marks is also kept in localStorage (ACCOUNT_KEY), so a new tab opened
+// soon after another doesn't ask the server again. Each of those requests woke the accounts
+// database for at least five minutes.
 
 import { useSyncExternalStore } from "react";
 import { promptSignUp } from "./account-dialog";
 
 const KEY = "only-hiring:applied";
+const ACCOUNT_KEY = "only-hiring:account-applied";
+/** How long a tab trusts the copy of the account's marks before asking the server. */
+const ACCOUNT_CACHE_MS = 30 * 60 * 1000;
 const EMPTY: ReadonlySet<string> = new Set();
 
 const listeners = new Set<() => void>();
@@ -49,6 +56,31 @@ function writeRaw(raw: string | null) {
   memoryRaw = raw;
 }
 
+type AccountCache = { userId: string; ids: string[]; at: number };
+
+function readAccountCache(userId: string): AccountCache | null {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(ACCOUNT_KEY) ?? "null") as AccountCache | null;
+    if (value?.userId !== userId || !Array.isArray(value.ids) || typeof value.at !== "number") return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember the account's marks for other tabs. `at` is when the server last confirmed them. */
+function writeAccountCache(userId: string, ids: Iterable<string>, at: number) {
+  try {
+    window.localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ userId, ids: [...ids], at }));
+  } catch {}
+}
+
+function clearAccountCache() {
+  try {
+    window.localStorage.removeItem(ACCOUNT_KEY);
+  } catch {}
+}
+
 function parse(raw: string | null): ReadonlySet<string> {
   if (!raw) return EMPTY;
   try {
@@ -80,6 +112,14 @@ function subscribe(onChange: () => void) {
   listeners.add(onChange);
   const onStorage = (event: StorageEvent) => {
     if (event.key === KEY || event.key === null) onChange();
+    // Marked or unmarked in another tab of the same account.
+    if (event.key === ACCOUNT_KEY && account) {
+      const cache = readAccountCache(account.userId);
+      if (cache) {
+        account = { userId: account.userId, ids: new Set(cache.ids) };
+        notify();
+      }
+    }
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -99,6 +139,13 @@ async function postApplied(body: { add?: string[]; remove?: string[] }): Promise
   return Array.isArray(data.ids) ? data.ids.filter((v): v is string => typeof v === "string") : [];
 }
 
+/** postApplied, keeping the other tabs' copy up to date with the server's answer. */
+async function postAccountApplied(userId: string, body: { add?: string[]; remove?: string[] }): Promise<string[]> {
+  const ids = await postApplied(body);
+  writeAccountCache(userId, ids, Date.now());
+  return ids;
+}
+
 /** The set of job IDs marked as applied. Empty during server render and hydration. */
 export function useAppliedIds(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
@@ -112,8 +159,9 @@ export function setApplied(id: string, applied: boolean) {
   if (account) {
     const userId = account.userId;
     account = { userId, ids: next };
+    writeAccountCache(userId, next, readAccountCache(userId)?.at ?? 0);
     notify();
-    postApplied(applied ? { add: [id] } : { remove: [id] }).catch((error) => {
+    postAccountApplied(userId, applied ? { add: [id] } : { remove: [id] }).catch((error) => {
       console.error(error);
       if (account?.userId !== userId) return;
       // Undo just this change, keeping any made since.
@@ -121,6 +169,7 @@ export function setApplied(id: string, applied: boolean) {
       if (applied) reverted.delete(id);
       else reverted.add(id);
       account = { ...account, ids: reverted };
+      writeAccountCache(userId, reverted, readAccountCache(userId)?.at ?? 0);
       notify();
     });
     return;
@@ -134,16 +183,22 @@ export function setApplied(id: string, applied: boolean) {
 /** Switch to the account's marks, first merging in the ones saved in this browser. */
 export async function connectAccount(userId: string) {
   if (account?.userId === userId || connecting === userId) return;
-  connecting = userId;
   const local = localSnapshot();
+  const cache = readAccountCache(userId);
+  if (!local.size && cache && Date.now() - cache.at < ACCOUNT_CACHE_MS) {
+    account = { userId, ids: new Set(cache.ids) };
+    notify();
+    return;
+  }
+  connecting = userId;
   try {
-    const ids = await postApplied({ add: [...local] });
+    const ids = await postAccountApplied(userId, { add: [...local] });
     if (connecting !== userId) return;
     // Marks made while the request was in flight still belong to this browser; send them too.
     const late = [...localSnapshot()].filter((id) => !local.has(id));
     account = { userId, ids: new Set([...ids, ...late]) };
     writeRaw(null);
-    if (late.length) postApplied({ add: late }).catch(console.error);
+    if (late.length) postAccountApplied(userId, { add: late }).catch(console.error);
     notify();
   } catch (error) {
     // Keep using this browser's marks; the next session change tries again.
@@ -156,6 +211,7 @@ export async function connectAccount(userId: string) {
 /** Back to this browser's marks, after signing out. */
 export function disconnectAccount() {
   connecting = null;
+  clearAccountCache();
   if (!account) return;
   account = null;
   notify();
