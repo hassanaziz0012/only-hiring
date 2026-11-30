@@ -65,3 +65,6 @@ next-env.d.ts
 # Cloudflare: wrangler's local state, and the Worker's secrets for `wrangler dev`
 /.wrangler/
 .dev.vars*
+
+# Database backups: emails, password hashes and sign-in tokens. Never commit (this repo is public).
+/backups/
