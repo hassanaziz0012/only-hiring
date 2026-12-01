@@ -21,6 +21,9 @@ const pilcrow = localFont({
 
 // Set at build time by scripts/deploy.mjs. Without it there are no page-view counts.
 const CF_ANALYTICS_TOKEN = process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN;
+// Google Analytics 4 measurement ID ("G-…"), also set at build time. It goes into an inline script, so anything
+// that isn't shaped like an ID is ignored.
+const GA_ID = /^G-[A-Z0-9]+$/.test(process.env.NEXT_PUBLIC_GA_ID ?? "") ? process.env.NEXT_PUBLIC_GA_ID : undefined;
 
 // Aimed at "reddit job board" and "reddit hiring posts"; the slogan stays in the H1.
 const HOME_TITLE = `Reddit job board: hiring posts only, scam-checked | ${SITE_NAME}`;
@@ -77,6 +80,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             src="https://static.cloudflareinsights.com/beacon.min.js"
             data-cf-beacon={JSON.stringify({ token: CF_ANALYTICS_TOKEN })}
           />
+        )}
+        {GA_ID && (
+          // Google Analytics 4. Its default "enhanced measurement" also counts client-side navigations as page views
+          // and records clicks on outbound links (the Reddit posts).
+          <>
+            <script async src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${GA_ID}");`,
+              }}
+            />
+          </>
         )}
         <JsonLd data={siteGraph()} />
       </body>

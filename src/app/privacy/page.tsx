@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 // Update this when the policy's substance changes.
-const UPDATED = "21 October 2026";
+const UPDATED = "1 December 2026";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -48,8 +48,8 @@ export default function PrivacyPage() {
       <main id="main" className="shell pt-10 pb-28 md:pt-16 md:pb-40">
         <h1 className="display">privacy</h1>
         <p className="mt-8 max-w-[44ch] text-lead md:mt-10">
-          You can use {SITE_NAME} without an account, and without anything that identifies you leaving your browser.
-          There are no ads, no ad trackers, and nothing is sold.
+          You can use {SITE_NAME} without an account. There are no ads, no ad trackers, and nothing is sold. We count
+          visits to see how the site is used, as described below.
         </p>
         <p className="mt-4 text-body text-muted">Last updated {UPDATED}.</p>
 
@@ -67,6 +67,21 @@ export default function PrivacyPage() {
               We count page views with Cloudflare Web Analytics. It records the page, the site that linked to it, and
               your country, browser, operating system and device type. It sets no cookies and stores no personal
               identifiers.
+            </p>
+            <p>
+              We also use Google Analytics, which records the same kind of information plus how you move between
+              pages and which links out of the site you click. It sets cookies (named <code>_ga</code>) with a random
+              ID, so it can tell repeat visits apart, and Google may process the data in the US. We don&apos;t use it
+              for advertising and don&apos;t link it to your account. You can block it with an ad blocker or Google&apos;s{" "}
+              <a
+                className="link font-bold"
+                href="https://tools.google.com/dlpage/gaoptout"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                opt-out add-on
+              </a>
+              , and the site works the same without it.
             </p>
           </Section>
 
@@ -102,7 +117,7 @@ export default function PrivacyPage() {
               <li>Cloudflare hosts the site and runs the page-view counts.</li>
               <li>Neon hosts the accounts database, in the US.</li>
               <li>Resend delivers feedback messages to my inbox.</li>
-              <li>Google handles sign-in, if you choose it.</li>
+              <li>Google runs Google Analytics, and handles sign-in if you choose it.</li>
             </List>
           </Section>
 
