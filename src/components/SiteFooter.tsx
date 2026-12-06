@@ -44,6 +44,11 @@ const FEATURED_BADGES = [
     src: "https://cdn.startupslab.site/site-images/logos/badges/badge-light.png",
     alt: "Launched on Startups Lab",
   },
+  {
+    href: "https://capylaunch.com/tools/onlyhiring",
+    src: "https://capylaunch.com/badge.svg?site=b4a8998f-5554-42be-823c-540a2c740eb9",
+    alt: "Only Hiring - Featured on CapyLaunch",
+  },
 ] as const;
 
 export function SiteFooter() {
