@@ -25,8 +25,9 @@ const CF_ANALYTICS_TOKEN = process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN;
 // that isn't shaped like an ID is ignored.
 const GA_ID = /^G-[A-Z0-9]+$/.test(process.env.NEXT_PUBLIC_GA_ID ?? "") ? process.env.NEXT_PUBLIC_GA_ID : undefined;
 
-// Aimed at "reddit job board" and "reddit hiring posts"; the slogan stays in the H1.
-const HOME_TITLE = `Reddit job board: hiring posts only, scam-checked | ${SITE_NAME}`;
+// Leads with the name, so searches for "only hiring" match the site itself, then aims at "reddit job board" and
+// "reddit hiring posts". The slogan stays in the H1.
+const HOME_TITLE = `${SITE_NAME}: Reddit job board with scam-checked hiring posts`;
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
