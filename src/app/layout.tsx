@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import Script from "next/script";
 import { AccountLayer } from "@/components/account/AccountLayer";
 import { ErrorReporting } from "@/components/ErrorReporting";
 import { FeedbackDialog } from "@/components/FeedbackNav";
@@ -86,12 +87,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           // Google Analytics 4. Its default "enhanced measurement" also counts client-side navigations as page views
           // and records clicks on outbound links (the Reddit posts).
           <>
-            <script async src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />
-            <script
-              dangerouslySetInnerHTML={{
-                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${GA_ID}");`,
-              }}
-            />
+            <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="lazyOnload" />
+            <Script id="ga-init" strategy="lazyOnload">
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${GA_ID}");`}
+            </Script>
           </>
         )}
         <JsonLd data={siteGraph()} />
