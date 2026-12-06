@@ -324,6 +324,17 @@ export default async function AboutPage() {
                   </p>
                 </div>
               </div>
+              <p className="mt-10">
+                <a
+                  className="link font-bold"
+                  href="https://glama.ai/mcp/connectors/io.github.hassanaziz0012/only-hiring"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Also listed on Glama
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </p>
             </div>
           </div>
         </section>
