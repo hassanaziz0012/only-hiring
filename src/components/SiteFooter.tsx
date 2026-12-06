@@ -33,6 +33,12 @@ const FEATURED_BADGES = [
     src: "https://www.betterlaunch.co/badge-discover-dark.svg",
     alt: "Featured on Better Launch",
   },
+  { href: "https://twelve.tools", src: "https://twelve.tools/badge1-light.svg", alt: "Featured on Twelve Tools" },
+  {
+    href: "https://peerpush.com/p/only-hiring",
+    src: "https://peerpush.com/p/only-hiring/badge.png",
+    alt: "Only Hiring on PeerPush",
+  },
 ] as const;
 
 export function SiteFooter() {
