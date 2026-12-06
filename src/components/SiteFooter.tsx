@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ARCHIVE_PATH } from "@/lib/archive";
 import { REMOTE } from "@/lib/categories";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { SITE_NAME, SOURCE_URL } from "@/lib/site";
@@ -80,6 +81,11 @@ export function SiteFooter() {
               <li>
                 <Link href="/" className="link tap">
                   All jobs
+                </Link>
+              </li>
+              <li>
+                <Link href={ARCHIVE_PATH} className="link tap">
+                  Job archive
                 </Link>
               </li>
               <li>

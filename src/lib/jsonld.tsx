@@ -175,6 +175,41 @@ export function categoryGraph(cat: { path: string; name: string; description: st
   ];
 }
 
+/** One page of the all-jobs archive: a collection of its jobs, under the homepage. */
+export function archiveGraph(page: { path: string; page: number; jobs: Job[] }): Node[] {
+  const url = abs(page.path);
+  return [
+    {
+      "@type": "CollectionPage",
+      "@id": url,
+      url,
+      name: page.page > 1 ? `All open jobs from Reddit, page ${page.page}` : "All open jobs from Reddit",
+      inLanguage: "en-GB",
+      isPartOf: { "@id": WEBSITE_ID() },
+      breadcrumb: { "@id": `${url}#breadcrumb` },
+      mainEntity: {
+        "@type": "ItemList",
+        numberOfItems: page.jobs.length,
+        itemListElement: page.jobs.map((job, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          url: abs(`/jobs/${job.id}`),
+          name: job.jobTitle,
+        })),
+      },
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": `${url}#breadcrumb`,
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: abs("/") },
+        { "@type": "ListItem", position: 2, name: "All jobs", item: abs("/all-jobs") },
+        ...(page.page > 1 ? [{ "@type": "ListItem", position: 3, name: `Page ${page.page}`, item: url }] : []),
+      ],
+    },
+  ];
+}
+
 /** Job page: a WebPage about the Reddit post, plus its breadcrumb. */
 export function jobGraph(job: Job): Node[] {
   const url = abs(`/jobs/${job.id}`);

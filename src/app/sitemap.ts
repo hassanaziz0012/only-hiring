@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { CATEGORIES, categoryLive, isCategoryIndexable } from "@/lib/categories";
 import { getJobs, getSiteStats, getSubredditStats } from "@/lib/data";
+import { ARCHIVE_PAGE_SIZE, archivePath } from "@/lib/archive";
 import { isIndexable } from "@/lib/jobs";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { siteUrl } from "@/lib/site";
@@ -30,6 +31,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // The homepage changes when a new job is listed, not on every deploy.
     { url: url("/"), lastModified: listed[0]?.postedAt ?? undefined },
     { url: url("/about") },
+    ...Array.from({ length: Math.max(1, Math.ceil(listed.length / ARCHIVE_PAGE_SIZE)) }, (_, i) => ({
+      url: url(archivePath(i + 1)),
+      lastModified: i === 0 ? listed[0]?.postedAt ?? undefined : undefined,
+    })),
     { url: url("/privacy") },
     { url: url(SCAM_GUIDE_PATH), lastModified: guidesChanged },
     { url: url(BEST_SUBS_PATH), lastModified: guidesChanged },
