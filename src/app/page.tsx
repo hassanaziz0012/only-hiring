@@ -7,6 +7,7 @@ import { DataError } from "@/components/DataError";
 import { ExactTime } from "@/components/RelativeTime";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getJobs } from "@/lib/data";
+import { ARCHIVE_PATH } from "@/lib/archive";
 import { countLabel } from "@/lib/format";
 import { isExpired, isIndexable, isLikelyScam } from "@/lib/jobs";
 import { homeCollection, JsonLd } from "@/lib/jsonld";
@@ -85,6 +86,11 @@ export default async function Home() {
           <DataError />
         )}
       </main>
+      <p className="shell pb-16 text-center md:pb-24">
+        <Link href={ARCHIVE_PATH} className="link font-bold">
+          Browse every open job
+        </Link>
+      </p>
       <BackToTop />
       {jsonLd}
     </>
