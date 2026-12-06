@@ -2,7 +2,7 @@
 // JobPosting needs a real hiringOrganization, and the posters are anonymous Redditors.
 
 import type { Job } from "./jobs";
-import { MAKER, SITE_DESCRIPTION, SITE_NAME, siteUrl } from "./site";
+import { MAKER, SITE_DESCRIPTION, SITE_NAME, siteUrl, SOURCE_URL } from "./site";
 
 type Node = Record<string, unknown>;
 
@@ -27,8 +27,12 @@ export function siteGraph(): Node[] {
       "@id": WEBSITE_ID(),
       url: abs("/"),
       name: SITE_NAME,
+      // Google reads name and alternateName for the site name it shows in results.
+      alternateName: ["OnlyHiring", "onlyhiring.hassandev.me"],
       description: SITE_DESCRIPTION,
       inLanguage: "en-GB",
+      // The GitHub repo ranks for the name too; this ties it back to the site.
+      ...(SOURCE_URL ? { sameAs: [SOURCE_URL] } : {}),
       publisher: { "@id": MAKER.id },
     },
     // Kept short: hassandev.me publishes the full Person node under the same @id.
