@@ -15,6 +15,8 @@ export function GET() {
     `/r ${BEST_SUBS_PATH} 302`,
     // Reddit's own spelling, like /r/gameDevClassifieds, goes to the lowercase URL the page is built at.
     ...SUBREDDITS.filter((s) => s.name !== s.slug).map((s) => `/r/${s.name} ${subredditPath(s.name)} 308`),
+    // Cloudflare's own /about/ to /about redirect (html_handling) is temporary (307). Last, so the rules above win.
+    `/*/ /:splat 308`,
   ];
   return new Response(`${rules.join("\n")}\n`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
