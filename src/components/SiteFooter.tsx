@@ -39,6 +39,11 @@ const FEATURED_BADGES = [
     src: "https://peerpush.com/p/only-hiring/badge.png",
     alt: "Only Hiring on PeerPush",
   },
+  {
+    href: "https://startupslab.site",
+    src: "https://cdn.startupslab.site/site-images/logos/badges/badge-light.png",
+    alt: "Launched on Startups Lab",
+  },
 ] as const;
 
 export function SiteFooter() {
