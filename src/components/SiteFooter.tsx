@@ -40,7 +40,7 @@ const FEATURED_BADGES = [
     alt: "Only Hiring on PeerPush",
   },
   {
-    href: "https://startupslab.site",
+    href: "https://startupslab.site/product/only-hiring",
     src: "https://cdn.startupslab.site/site-images/logos/badges/badge-light.png",
     alt: "Launched on Startups Lab",
   },
