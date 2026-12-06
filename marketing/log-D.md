@@ -1,0 +1,9 @@
+dropyoururl.app | live (not verified, awaiting badge) | https://dropyoururl.app/p/onlyhiring | auto-filled from site meta, category Productivity | marketing/screenshots/dropyoururl.jpg | free drop, Google 0012
+smollaunch.com | draft, votes 5/5 done, submit locked until badge verified | https://smollaunch.com/dashboard/products/only-hiring/submissions/new | draft product | none (screenshots not capturable) | free verified week Mar 22 2027
+shipnlaunch.com | in progress, blocked at badge verification | https://www.shipnlaunch.com/submit/badge | tagline 2 + reworded A | none | free week May 3 2027 selected; draft may not be saved
+listbulb.com | draft, upvotes 3/3 done, awaiting badge verify to submit | https://www.listbulb.com/account/tools/only-hiring/plan | tagline 1 + reworded L2/E | none | Google 0012
+betterlaunch.co | pending review (free, launch Mon Jan 25 2027) | https://www.betterlaunch.co/dashboard/products (page https://www.betterlaunch.co/product/only-hiring) | tagline 8 + custom L1/L3 mix (pre-existing draft) | none yet | 3 votes cast (Easymotion, Anyvids.ai, Poised)
+topsaas.space | pending review (free queue, week Dec 7-13 2026) | https://www.topsaas.space/profile | tagline 6 + reworded E | none | 5 upvotes cast; category HR & Hiring; logo+screenshot+github; no badge needed
+startupslab.site | not submitted (Generate Launch Listing click unresponsive; Turnstile on page) | - | - | none | badge collected
+twelve.tools | in progress (free plan, awaiting badge verification at step 4) | https://twelve.tools/submit-your-tool?step=badge | custom headline 'Reddit job posts without the self-promo and spam' + auto-generated desc | none | category Hiring
+stackboo.com / whatlaunched.today | existing (pending review) | see earlier logs | - | (screenshots pending) | badges recorded

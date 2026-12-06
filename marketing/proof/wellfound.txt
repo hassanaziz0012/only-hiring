@@ -1,0 +1,3 @@
+https://wellfound.com/onboarding/recruit (tab 885596243)
+Step "Check your company details" filled: Website onlyhiring.hassandev.me; Company Name Only Hiring; pitch "A Reddit job board that filters for hiring posts only." (prefilled from site); Location Remote; Markets Recruiting, Internet; Number of employees 1-10; Work Email hassan@hassandev.me; Name Hassan Aziz; Your role Founder; phone blank.
+NOT done: "I have read and accepted the Guidelines and Terms of Service" checkbox (unchecked) and the Next button.

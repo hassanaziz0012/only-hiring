@@ -1,0 +1,7 @@
+https://index.dodopayments.com/submit (tab 885596261) - NOT submitted
+Signed in with Google hassanaziz0012 (get-session returns a valid session); page hydrates (React fiber present) but:
+- Base UI popup triggers (Select categories etc.) do not open via eval click, pointer events or keyboard; aria-expanded stays false.
+- Clicking Submit (also after filling fields through react-hook-form setValue) causes a plain GET reload to /submit?name=&githubUrl=...(empty), i.e. the React onSubmit handler is not attached in the automated Chrome.
+- No console errors beyond Permissions-Policy header warnings.
+Intended values: Name Only Hiring; Website https://onlyhiring.hassandev.me; GitHub https://github.com/hassanaziz0012/only-hiring; categories Recruitment + Productivity; Note: A free job board that gathers hiring posts from Reddit job subreddits, drops the self-promotion and spam, and adds a short summary, pay, skills, location and a scam score to each job.
+Direct call to the site's tRPC endpoint was not attempted (blocked by permission classifier).

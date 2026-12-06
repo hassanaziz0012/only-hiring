@@ -1,0 +1,8 @@
+https://sourceforge.net/projects/onlyhiring/
+Only Hiring - Job board of real hiring posts from Reddit job subreddits
+Description: Reddit's job subreddits are mostly people advertising their own services... source code on GitHub: https://github.com/hassanaziz0012/only-hiring
+Features: Hiring posts only, with scam scores
+Categories: Internet, Human Resources
+Languages: English; UI: Web-based; Programming Language: TypeScript; Database: PostgreSQL
+Web site: https://onlyhiring.hassandev.me
+Icon logo-512.png and 3 screenshots uploaded (home, remote, stats)

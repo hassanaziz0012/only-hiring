@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Only Hiring launch report</title>
+<style>
+  @font-face { font-family: "Pilcrow"; src: url("../src/app/fonts/PilcrowRounded-400.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Pilcrow"; src: url("../src/app/fonts/PilcrowRounded-500.woff2") format("woff2"); font-weight: 500; }
+  @font-face { font-family: "Pilcrow"; src: url("../src/app/fonts/PilcrowRounded-700.woff2") format("woff2"); font-weight: 700; }
+
+  :root {
+    --bg: #f8f8f8;
+    --ink: #0a0a0a;
+    --muted: #565656;
+    --green: #1f6b3a;
+    --mint: #c3edce;
+    --grey: #d6d6d6;
+    --pink: #f8c7c9;
+    --pink-deep: #9e1f2a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1rem/1.5 "Pilcrow", ui-rounded, "Nunito", system-ui, sans-serif; }
+  .shell { max-width: 1120px; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 2.5rem); }
+
+  /* Hero: the site's own bracket motif */
+  .hero { background: var(--mint); padding: clamp(2rem, 6vw, 4.5rem) 0 clamp(1.5rem, 4vw, 3rem); }
+  .hero h1 { margin: 0; font-weight: 700; letter-spacing: -0.035em; line-height: 0.92; font-size: clamp(2.6rem, 9vw, 6.6rem); display: inline-flex; align-items: stretch; gap: 0.12em; }
+  .hero h1::before, .hero h1::after { content: ""; width: 0.16em; border: 0.09em solid var(--ink); }
+  .hero h1::before { border-right: 0; }
+  .hero h1::after { border-left: 0; }
+  .hero h1 span { padding: 0.08em 0; }
+  .hero p { margin: 1.25rem 0 0; font-size: 1.15rem; color: var(--ink); max-width: 46ch; }
+
+  /* Legend doubles as the scoreboard */
+  .legend { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; margin: 2rem 0 1.25rem; padding: 0; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 0.6rem; font-size: 1.05rem; }
+  .legend b { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+  .sw { width: 1.1rem; height: 1.1rem; border-radius: 0.3rem; flex: none; }
+
+  /* The board: one tile per site, in the tweet's order */
+  .board { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 0.4rem; padding: 0; margin: 0; list-style: none; }
+  .t { position: relative; aspect-ratio: 1.25; border-radius: 0.45rem; padding: 0.4rem 0.45rem; font-size: 0.72rem; line-height: 1.15; font-weight: 500; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; outline-offset: 2px; }
+  .t i { font-style: normal; font-size: 0.68rem; opacity: 0.7; font-variant-numeric: tabular-nums; }
+  .t small { font-size: 0.66rem; font-weight: 400; }
+  .live { background: var(--green); color: #fff; }
+  .queue, .s-queue { background: #fff; box-shadow: inset 0 0 0 2px var(--green); color: var(--green); }
+  .skip, .s-skip { background: var(--grey); color: #3a3a3a; }
+  .you, .s-you { background: var(--pink); color: var(--pink-deep); box-shadow: inset 0 0 0 2px var(--pink-deep); }
+  .s-live { background: var(--green); }
+  .t:focus-visible { outline: 3px solid var(--ink); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .t { animation: drop 420ms cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 18ms); }
+    @keyframes drop { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+  }
+
+  section { padding: clamp(2.5rem, 6vw, 4rem) 0 0; }
+  h2 { margin: 0 0 1.25rem; font-size: clamp(1.5rem, 3.2vw, 2.1rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+
+  /* Why sites were skipped */
+  .bar { display: flex; height: 3.25rem; border-radius: 0.5rem; overflow: hidden; gap: 2px; }
+  .bar div { flex-basis: 0; min-width: max-content; background: var(--grey); display: flex; align-items: center; padding: 0 0.6rem; font-size: 0.85rem; font-weight: 500; white-space: nowrap; overflow: hidden; color: #3a3a3a; }
+  .bar div b { font-size: 1.2rem; margin-right: 0.4rem; color: var(--ink); }
+  .bar div:nth-child(2) { background: #c4c4c4; }
+  .bar div:nth-child(3) { background: #b3b3b3; }
+  .bar div:nth-child(4) { background: #a3a3a3; }
+  .bar div:nth-child(5) { background: #e6e6e6; }
+
+  /* Launch calendar */
+  .cal { position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); border-top: 3px solid var(--ink); padding-top: 0.5rem; font-size: 0.85rem; color: var(--muted); }
+  .cal span { border-left: 1px solid #c9c9c9; padding-left: 0.35rem; }
+  .pins { position: relative; height: 9.5rem; margin-bottom: 0.25rem; }
+  .pin { position: absolute; bottom: 0; transform: translateX(-1px); border-left: 2px solid var(--green); padding: 0 0 0 0.4rem; font-size: 0.85rem; font-weight: 500; color: var(--green); white-space: nowrap; line-height: 1.2; }
+  .pin small { display: block; color: var(--muted); font-weight: 400; }
+  .pin.flip { transform: translateX(calc(-100% + 1px)); border-left: 0; border-right: 2px solid var(--green); padding: 0 0.4rem 0 0; text-align: right; }
+  .pin.flip::after { left: auto; right: -6px; }
+  .pin::after { content: ""; position: absolute; left: -6px; bottom: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+
+  /* Footer badges, shown the way they sit on the site */
+  .badges { background: var(--pink); border-radius: 0.75rem; padding: 1.25rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+  .badges img { height: 2rem; width: auto; }
+  .facts { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; margin: 1rem 0 0; padding: 0; list-style: none; color: var(--muted); }
+  .facts b { color: var(--ink); }
+
+  /* Left for you */
+  .todo { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; max-width: 60ch; }
+  .todo li { display: flex; gap: 0.75rem; align-items: baseline; font-size: 1.1rem; }
+  .todo li::before { content: ""; flex: none; width: 1rem; height: 1rem; border: 2px solid var(--pink-deep); border-radius: 0.25rem; transform: translateY(0.15rem); }
+  .todo span { color: var(--muted); font-size: 0.95rem; }
+
+  footer { padding: 4rem 0 2.5rem; color: var(--muted); font-size: 0.85rem; }
+  a { color: inherit; }
+
+  @media (max-width: 760px) {
+    .board { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .t { aspect-ratio: 1.1; }
+    .bar { flex-direction: column; height: auto; }
+    .bar div { flex: none !important; padding: 0.55rem 0.7rem; }
+    .cal { font-size: 0.7rem; }
+    .pins { height: auto; display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+    .pin, .pin.flip { position: static; transform: none; height: auto !important; border-left: 2px solid var(--green); border-right: 0; padding: 0 0 0 0.5rem; text-align: left; }
+    .t span { overflow-wrap: anywhere; }
+    .pin::after { display: none; }
+    .cal span:nth-child(even) { color: transparent; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="shell">
+    <h1><span>50 sites, one launch.</span></h1>
+    <p>Where Only Hiring now stands on every site from the backlink list.</p>
+  </div>
+</header>
+
+<main class="shell">
+  <ul class="legend" aria-label="Totals">
+    <li><span class="sw s-live"></span><b>9</b> live</li>
+    <li><span class="sw s-queue"></span><b>16</b> in review or scheduled</li>
+    <li><span class="sw s-skip"></span><b>23</b> skipped</li>
+    <li><span class="sw s-you"></span><b>2</b> left for you</li>
+  </ul>
+
+  <ol class="board" id="board" aria-label="All 50 sites"></ol>
+
+  <section aria-labelledby="skip-h">
+    <h2 id="skip-h">Why 23 were skipped</h2>
+    <div class="bar">
+      <div style="flex:11" title="G2, Capterra, TrustRadius, GetApp, GoodFirms, SoftwareSuggest, Software Advice, SelectHub, RapidAPI, GitLab, Hugging Face"><b>11</b>Wrong fit</div>
+      <div style="flex:6" title="aidirectori.es, Startup Stash, Microlaunch, There's An AI For That, TopAI.tools, mcp.so"><b>6</b>Paid only</div>
+      <div style="flex:3" title="Product Hunt, dev.to, Hashnode"><b>3</b>Your call</div>
+      <div style="flex:2" title="F6S, SaaSworthy"><b>2</b>No Google sign-in</div>
+      <div style="flex:1" title="RandomSaaS"><b>1</b>Blocked us</div>
+    </div>
+  </section>
+
+  <section aria-labelledby="cal-h">
+    <h2 id="cal-h">Launch days ahead</h2>
+    <div class="pins" id="pins"></div>
+    <div class="cal" aria-hidden="true">
+      <span>Dec</span><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="badge-h">
+    <h2 id="badge-h">Now in your footer</h2>
+    <div class="badges">
+      <img src="https://dropyoururl.app/badge/cVrDl6guuk3brkNT.svg" alt="DropYourURL">
+      <img src="https://smollaunch.com/badges/featured.svg" alt="Smol Launch">
+      <img src="https://www.shipnlaunch.com/badges/featured-light.svg" alt="ShipNLaunch">
+      <img src="https://www.listbulb.com/featured-on-listbulb-light.svg" alt="ListBulb">
+      <img src="https://www.betterlaunch.co/badge-discover-dark.svg" alt="Better Launch">
+      <img src="https://twelve.tools/badge1-light.svg" alt="Twelve Tools">
+      <img src="https://peerpush.com/p/only-hiring/badge.png" alt="PeerPush">
+      <img src="https://cdn.startupslab.site/site-images/logos/badges/badge-light.png" alt="Startups Lab">
+      <img src="https://capylaunch.com/badge.svg?site=b4a8998f-5554-42be-823c-540a2c740eb9" alt="CapyLaunch">
+    </div>
+    <ul class="facts">
+      <li><b>5</b> commits on main</li>
+      <li><b>5</b> deploys</li>
+      <li><b>9 of 9</b> badges verified</li>
+      <li><b>4</b> GitHub topics added</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="todo-h">
+    <h2 id="todo-h">Left for you</h2>
+    <ul class="todo">
+      <li>Push the 5 badge commits <span>deployed, not on GitHub yet</span></li>
+      <li>Starter Story <span>founder interview, in your own words</span></li>
+      <li>Brownbook <span>business directory, missed in the plan</span></li>
+      <li>Peerlist project <span>still says Vercel and Neon</span></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="shell">Hover a tile for its status. Proof and logs are in this folder: proof/, screenshots/, log-*.md.</footer>
+
+<script>
+  // [name, status, detail]; order follows the original list
+  const sites = [
+    ["Crunchbase","queue","Profile in review"],["StackShare","live","Stack published"],["G2","skip","Wrong fit"],["F6S","skip","No Google sign-in"],
+    ["WhatLaunched","queue","Launches 2 Sep 2027"],["AlternativeTo","queue","In review"],["Product Hunt","skip","Your call"],["Capterra","skip","Wrong fit"],
+    ["TopSaaS","queue","Week of 7 Dec"],["TrustRadius","skip","Wrong fit"],["GetApp","skip","Wrong fit"],["GoodFirms","skip","Wrong fit"],
+    ["SoftwareSuggest","skip","Wrong fit"],["aidirectori.es","skip","Paid only"],["SaaSHub","live","Live"],["Software Advice","skip","Wrong fit"],
+    ["SelectHub","skip","Wrong fit"],["SaaSworthy","skip","No Google sign-in"],["Startup Stash","skip","Paid only"],["StartupsLab","queue","Launch scheduled"],
+    ["Wellfound","live","Company page live"],["Brownbook","you","Not attempted"],["Peerlist","live","Project on profile"],["dev.to","skip","Your call"],
+    ["Hashnode","skip","Your call"],["GitHub","live","Topics added"],["Gravatar","live","Profile with links"],["RandomSaaS","skip","Blocked us"],
+    ["RapidAPI","skip","Wrong fit"],["Microlaunch","skip","Paid only"],["BetterLaunch","queue","Launches 25 Jan"],["Stackboo","queue","Launches 18 Jan"],
+    ["PeerPush","queue","Free queue, verified"],["Twelve Tools","live","Live"],["There's An AI For That","skip","Paid only"],["LinkCentre","queue","In review"],
+    ["DropYourURL","live","Live, verified"],["FutureTools","queue","In review"],["ListBulb","queue","In review"],["TopAI.tools","skip","Paid only"],
+    ["GitLab","skip","Wrong fit"],["CapyLaunch","queue","Week of 7 Dec"],["Hugging Face","skip","Wrong fit"],["SmolLaunch","queue","Launches 22 Mar"],
+    ["Ship'n'Launch","queue","Launches 3 May"],["mcp.so","skip","Paid only"],["SideProjectors","queue","In review"],["Starter Story","you","Your interview"],
+    ["Dodo Index","queue","Live in a few days"],["SourceForge","live","Project page live"]
+  ];
+  const board = document.getElementById("board");
+  sites.forEach(([name, status, detail], i) => {
+    const li = document.createElement("li");
+    li.className = "t " + status;
+    li.style.setProperty("--i", i);
+    li.tabIndex = 0;
+    li.title = name + ": " + detail;
+    li.innerHTML = `<i>${i + 1}</i><span>${name}</span>`;
+    board.appendChild(li);
+  });
+
+  // Scheduled launch days on a Dec 2026 to Sep 2027 axis
+  const start = new Date("2026-12-01"), end = new Date("2027-10-01");
+  const launches = [
+    ["TopSaaS + CapyLaunch", "2026-12-07", "7 Dec"],
+    ["Stackboo", "2027-01-18", "18 Jan", true],
+    ["BetterLaunch", "2027-01-25", "25 Jan"],
+    ["SmolLaunch", "2027-03-22", "22 Mar"],
+    ["Ship'n'Launch", "2027-05-03", "3 May"],
+    ["WhatLaunched", "2027-09-02", "2 Sep"],
+  ];
+  const pins = document.getElementById("pins");
+  const rows = [0, 3.2, 6.4];
+  launches.forEach(([name, date, label, flip], i) => {
+    const pct = (new Date(date) - start) / (end - start) * 100;
+    const el = document.createElement("div");
+    el.className = flip ? "pin flip" : "pin";
+    el.style.left = pct + "%";
+    el.style.height = (2.6 + rows[i % 3]) + "rem";
+    el.innerHTML = `${name}<small>${label}</small>`;
+    pins.appendChild(el);
+  });
+</script>
+</body>
+</html>

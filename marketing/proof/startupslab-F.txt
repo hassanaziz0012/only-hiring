@@ -1,0 +1,5 @@
+https://startupslab.site/my-products/only-hiring/edit (draft, Free tier selected)
+Checklist: Upvote 2 products 2/2 (kuse, wiro-ai/opis/kuse votes); Visit 2 product pages 2/2 (Visit Website on kuse, formo); Verify badge 0/1
+Verify Badge result (HTTP 422): "No valid Startups Lab badge link was found on https://onlyhiring.hassandev.me."
+Required embed: <a href="https://startupslab.site/product/only-hiring" target="_blank"><img src="https://cdn.startupslab.site/site-images/logos/badges/badge-light.png" alt="Launched on Startups Lab" width="220" height="54" /></a>
+Our footer currently links to https://startupslab.site (no /product/only-hiring), so verification fails.
