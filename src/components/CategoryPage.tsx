@@ -7,6 +7,7 @@ import { ExactTime } from "@/components/RelativeTime";
 import { SiteHeader } from "@/components/SiteHeader";
 import { CATEGORIES, categoryLive, isCategoryIndexable, type CategoryLive, type CategoryProfile } from "@/lib/categories";
 import { getJobs } from "@/lib/data";
+import { ARCHIVE_PATH } from "@/lib/archive";
 import { countLabel, workModeText } from "@/lib/format";
 import { categoryGraph, JsonLd } from "@/lib/jsonld";
 import { EMPLOYMENT_LABELS, labelFor, ROLE_LABELS } from "@/lib/labels";
@@ -15,6 +16,9 @@ import { EXPIRY_DAYS, LIST_WINDOW_DAYS, SITE_NAME } from "@/lib/site";
 import { BEST_SUBS_PATH, subredditPath, subredditProfile } from "@/lib/subreddits";
 
 // Shared by /remote and /roles/[role]: the same page, with each category's copy and figures.
+
+/** How many jobs the page lists. The rest are on the board, which keeps the page light. */
+const LIST_CAP = 50;
 
 const pageTitle = (cat: CategoryProfile) => `${cat.name} from Reddit: hiring posts only`;
 
@@ -159,13 +163,13 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
             <>
               <p className="mt-4 max-w-[60ch] text-muted">
                 {live.open.length > 0
-                  ? `${countLabel(live.open.length, "hiring post")} from the last ${EXPIRY_DAYS} days, newest first.`
+                  ? `${countLabel(live.open.length, "hiring post")} from the last ${EXPIRY_DAYS} days, newest first${live.open.length > LIST_CAP ? `. The newest ${LIST_CAP} are listed here` : ""}.`
                   : `No open ${cat.noun} from the last ${EXPIRY_DAYS} days.`}
                 {live.nsfw > 0 && ` ${countLabel(live.nsfw, "adult post")} ${live.nsfw === 1 ? "isn't" : "aren't"} listed here.`}
               </p>
               {live.open.length > 0 && (
                 <ul className="mt-6 border-b-2 border-surface-2">
-                  {live.open.map((job) => (
+                  {live.open.slice(0, LIST_CAP).map((job) => (
                     <JobRow
                       key={job.id}
                       job={job}
@@ -181,8 +185,18 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
               )}
               <p className="mt-6">
                 <Link href={cat.boardHref} className="link font-bold">
-                  Filter these on the board
+                  {live.open.length > LIST_CAP ? `See all ${live.open.length} on the board` : "Filter these on the board"}
                 </Link>
+                {live.open.length > LIST_CAP && (
+                  <>
+                    {" "}
+                    or{" "}
+                    <Link href={ARCHIVE_PATH} className="link font-bold">
+                      browse every open job
+                    </Link>
+                    .
+                  </>
+                )}
               </p>
             </>
           )}
@@ -246,7 +260,7 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
       </main>
       {live && (
         <JsonLd
-          data={categoryGraph({ path: cat.path, name: cat.name, description: description(cat, live.open.length), jobs: live.open })}
+          data={categoryGraph({ path: cat.path, name: cat.name, description: description(cat, live.open.length), jobs: live.open.slice(0, LIST_CAP) })}
         />
       )}
     </>
