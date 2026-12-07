@@ -25,6 +25,11 @@ export const MAKER = {
 
 /** Jobs posted longer ago than this move to the collapsed "older posts" section. */
 export const EXPIRY_DAYS = 14;
+/**
+ * Substantive jobs (see isSubstantive in jobs.ts) stay indexable this long, past EXPIRY_DAYS, because Google
+ * takes longer than two weeks to crawl job URLs on this host. The page says plainly that the post is older.
+ */
+export const INDEX_DAYS_SUBSTANTIVE = 30;
 /** The job list holds only jobs posted this recently; older jobs stay reachable by their own URL. */
 export const LIST_WINDOW_DAYS = 60;
 

@@ -1,7 +1,7 @@
 // The job row type, defensive parsing, and the expiry and scam rules.
 // Safe to import from client components: it never reads the data files.
 
-import { EXPIRY_DAYS, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD } from "./site";
+import { EXPIRY_DAYS, INDEX_DAYS_SUBSTANTIVE, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD } from "./site";
 
 /** A job in data/jobs.json, before parsing. Mirrors COLUMNS in the pipeline repo's export_site_data.py. */
 export type JobRow = {
@@ -189,9 +189,17 @@ export function parseJobRow(row: JobRow): Job | null {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Older than the expiry window, or with no post time at all. */
+const FILLED = /\b(filled|closed|hired|taken)\b/i;
+const FILLED_TITLE = /\[\s*(filled|closed|hired)\s*\]|\b(position|role|job) (is |has been )?(filled|closed)\b/i;
+
+/** The poster marked it filled or closed, by flair or in the title. */
+export function isFilled(job: Job): boolean {
+  return (job.flair != null && FILLED.test(job.flair)) || FILLED_TITLE.test(job.redditTitle);
+}
+
+/** Filled or closed, older than the expiry window, or with no post time at all. */
 export function isExpired(job: Job, now: number): boolean {
-  if (!job.postedAt) return true;
+  if (!job.postedAt || isFilled(job)) return true;
   return now - Date.parse(job.postedAt) > EXPIRY_DAYS * DAY_MS;
 }
 
@@ -217,9 +225,29 @@ export function isThin(job: Job): boolean {
   return job.bodyWords === 0 || wordCount(job.summary) + job.bodyWords < THIN_WORDS;
 }
 
-/** Search engines get only the jobs the board lists by default, minus adult content and thin pages. */
+/** The pipeline cuts body_excerpt to about 320 characters (at most ~70 words), so this is near "the whole excerpt". */
+const SUBSTANTIVE_BODY_WORDS = 50;
+
+/** The post states pay or a budget, as numbers or in the poster's own words. */
+export function hasStatedPay(job: Job): boolean {
+  return job.payMin != null || job.payMax != null || job.payRaw != null;
+}
+
+/**
+ * Worth a search result: not thin, states pay, has a full-length body excerpt, carries no scam warning and
+ * isn't marked filled. Only these jobs are indexable. The rest stay reachable but noindex.
+ */
+export function isSubstantive(job: Job): boolean {
+  return !isThin(job) && hasStatedPay(job) && job.bodyWords >= SUBSTANTIVE_BODY_WORDS && !hasScamWarning(job) && !isFilled(job);
+}
+
+/**
+ * Search engines get only substantive jobs, minus likely scams and adult content. They stay indexable for
+ * INDEX_DAYS_SUBSTANTIVE days, longer than the board's EXPIRY_DAYS, and the page says when the post is older.
+ */
 export function isIndexable(job: Job, now: number): boolean {
-  return !isExpired(job, now) && !isLikelyScam(job) && !isNsfw(job) && !isThin(job);
+  if (!job.postedAt || now - Date.parse(job.postedAt) > INDEX_DAYS_SUBSTANTIVE * DAY_MS) return false;
+  return !isLikelyScam(job) && !isNsfw(job) && isSubstantive(job);
 }
 
 /** Shows a warning chip, even when visible. */

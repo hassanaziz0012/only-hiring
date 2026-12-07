@@ -8,7 +8,7 @@ import { countLabel, formatPay } from "@/lib/format";
 import { isIndexable, type Job } from "@/lib/jobs";
 import { archiveGraph, JsonLd } from "@/lib/jsonld";
 import { ARCHIVE_PAGE_SIZE, archivePath } from "@/lib/archive";
-import { EXPIRY_DAYS, SITE_NAME } from "@/lib/site";
+import { INDEX_DAYS_SUBSTANTIVE, SITE_NAME } from "@/lib/site";
 
 // A plain, lightweight list of every indexable job, newest first, split into pages. It exists so crawlers can
 // reach every job page in a few hops. /all-jobs is page 1 and /all-jobs/2 onwards the rest.
@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: PageProps<"/all-jobs/[[...pag
   if (n === null) return { title: "Page not found", robots: { index: false } };
   const path = archivePath(n);
   const title = n === 1 ? "All open jobs from Reddit" : `All open jobs from Reddit, page ${n}`;
-  const description = `Every open hiring post from the last ${EXPIRY_DAYS} days, newest first: title, subreddit, date and pay. Page ${n} of ${pages}.`;
+  const description = `Hiring posts from the last ${INDEX_DAYS_SUBSTANTIVE} days that state their pay and describe the work, newest first: title, subreddit, date and pay. Page ${n} of ${pages}.`;
   return {
     title,
     description,
@@ -98,8 +98,8 @@ export default async function AllJobsPage({ params }: PageProps<"/all-jobs/[[...
         {jobs ? (
           <>
             <p className="mt-6 max-w-[56ch] text-lead md:mt-8">
-              {countLabel(jobs.length, "hiring post")} from the last {EXPIRY_DAYS} days, newest first. Likely scams are
-              left out. To filter by role, pay or work mode, use the{" "}
+              {countLabel(jobs.length, "hiring post")} from the last {INDEX_DAYS_SUBSTANTIVE} days that state their pay and describe the work, newest
+              first. Posts with little detail and likely scams are left out; the job board lists them. To filter by role, pay or work mode, use the{" "}
               <Link href="/" className="link font-bold">
                 job board
               </Link>
