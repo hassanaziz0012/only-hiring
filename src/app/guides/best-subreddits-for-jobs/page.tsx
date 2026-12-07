@@ -422,7 +422,7 @@ export default async function BestSubredditsPage() {
           </Link>
         </div>
       </main>
-      <JsonLd data={guideGraph({ path: BEST_SUBS_PATH, headline, description, published: PUBLISHED, updated })} />
+      <JsonLd data={guideGraph({ path: BEST_SUBS_PATH, headline, description, published: PUBLISHED, updated, image: "/opengraph-image" })} />
     </>
   );
 }
