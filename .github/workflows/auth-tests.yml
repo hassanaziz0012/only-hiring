@@ -1,0 +1,58 @@
+# Sign-up and sign-in tests (e2e/), on every push and pull request that touches the code they depend on.
+# Everything runs on the runner: a local Postgres in Docker, the Worker under wrangler, and a fake Google.
+# No secrets are needed, and the real accounts database is never touched.
+name: Auth tests
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "worker/**"
+      - "src/lib/auth-client.ts"
+      - "src/lib/session.ts"
+      - "src/lib/account-dialog.ts"
+      - "src/lib/google-sign-in.ts"
+      - "src/lib/applied.ts"
+      - "src/components/account/**"
+      - "src/components/SiteHeader.tsx"
+      - "src/components/MobileMenu.tsx"
+      - "src/app/layout.tsx"
+      - "db/schema.sql"
+      - "e2e/**"
+      - "playwright.config.ts"
+      - "wrangler.jsonc"
+      - "next.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/auth-tests.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: auth-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          CI: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

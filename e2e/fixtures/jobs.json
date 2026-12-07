@@ -1,0 +1,119 @@
+{
+ "synced_at": "2026-12-07T13:31:17.614Z",
+ "jobs": [
+  {
+   "id": "e2etest0",
+   "subreddit": "forhire",
+   "reddit_url": "https://www.reddit.com/r/forhire/",
+   "reddit_title": "[Hiring] Example Web Developer (test fixture)",
+   "author": "example",
+   "flair": "Hiring",
+   "body_excerpt": "A made-up post for the auth tests.",
+   "posted_at": "2026-12-07T13:17:48.000Z",
+   "job_title": "Example Web Developer",
+   "summary": "A made-up job for the auth tests.",
+   "role_category": "web_development",
+   "seniority": null,
+   "employment_type": "freelance_project",
+   "pay_type": "fixed_project",
+   "pay_min": 180.0,
+   "pay_max": 180.0,
+   "pay_currency": "USD",
+   "pay_raw": null,
+   "work_mode": null,
+   "location": null,
+   "remote_scope": null,
+   "remote_regions": [],
+   "language_requirements": [],
+   "test_task": null,
+   "test_task_details": null,
+   "skills": [
+    "Testing"
+   ],
+   "apply_method": "reddit_comment",
+   "scam_score": 0.3,
+   "red_flags": [],
+   "first_synced_at": "2026-12-07T13:31:17.614Z"
+  },
+  {
+   "id": "e2etest1",
+   "subreddit": "forhire",
+   "reddit_url": "https://www.reddit.com/r/forhire/",
+   "reddit_title": "[Hiring] Example Illustrator (test fixture)",
+   "author": "example",
+   "flair": "HIRING",
+   "body_excerpt": "A made-up post for the auth tests.",
+   "posted_at": "2026-12-07T12:54:52.000Z",
+   "job_title": "Example Illustrator",
+   "summary": "A made-up job for the auth tests.",
+   "role_category": "art_illustration",
+   "seniority": "senior",
+   "employment_type": null,
+   "pay_type": null,
+   "pay_min": null,
+   "pay_max": null,
+   "pay_currency": null,
+   "pay_raw": null,
+   "work_mode": "remote",
+   "location": "Significant overlap with US Eastern business hours (roughly 7pm\u20133am PKT).",
+   "remote_scope": null,
+   "remote_regions": [],
+   "language_requirements": [
+    {
+     "language": "English",
+     "level": "good"
+    }
+   ],
+   "test_task": "pay_not_stated",
+   "test_task_details": "Submit a dbt project, modeling or data-quality solution, or technical write-up with application",
+   "skills": [
+    "Testing"
+   ],
+   "apply_method": "reddit_dm",
+   "scam_score": 0.1,
+   "red_flags": [],
+   "first_synced_at": "2026-12-07T13:31:17.614Z"
+  },
+  {
+   "id": "e2etest2",
+   "subreddit": "forhire",
+   "reddit_url": "https://www.reddit.com/r/forhire/",
+   "reddit_title": "[Hiring] Example Copywriter (test fixture)",
+   "author": "example",
+   "flair": "Hiring",
+   "body_excerpt": "A made-up post for the auth tests.",
+   "posted_at": "2026-12-07T12:33:07.000Z",
+   "job_title": "Example Copywriter",
+   "summary": "A made-up job for the auth tests.",
+   "role_category": "writing_content",
+   "seniority": null,
+   "employment_type": "part_time",
+   "pay_type": "monthly",
+   "pay_min": 600.0,
+   "pay_max": 700.0,
+   "pay_currency": "USD",
+   "pay_raw": null,
+   "work_mode": "remote",
+   "location": "US only",
+   "remote_scope": "restricted",
+   "remote_regions": [
+    "US"
+   ],
+   "language_requirements": [
+    {
+     "language": "English",
+     "level": null
+    }
+   ],
+   "test_task": null,
+   "test_task_details": null,
+   "skills": [
+    "Testing"
+   ],
+   "apply_method": "reddit_dm",
+   "scam_score": 0.2,
+   "red_flags": [],
+   "first_synced_at": "2026-12-07T13:31:17.614Z"
+  }
+ ]
+}
