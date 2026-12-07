@@ -180,11 +180,6 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
         </h2>
         <CloseButton onClose={onClose} />
       </div>
-      <p className="mt-2">
-        {auto
-          ? `Quick question while you're here. What's working, what's annoying, what's missing? One honest sentence helps a lot. It's anonymous unless you leave an email.`
-          : "Something broken, missing or just good? Tell us. It's anonymous unless you leave an email."}
-      </p>
 
       <form className="mt-6 space-y-4" onSubmit={submit}>
         <label className="block" htmlFor={`${ids}-message`}>

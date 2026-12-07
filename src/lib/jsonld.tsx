@@ -36,7 +36,7 @@ export function siteGraph(): Node[] {
       publisher: { "@id": MAKER.id },
     },
     // Kept short: hassandev.me publishes the full Person node under the same @id.
-    { "@type": "Person", "@id": MAKER.id, name: MAKER.name, url: MAKER.url },
+    { "@type": "Person", "@id": MAKER.id, name: MAKER.name, url: MAKER.url, sameAs: [...MAKER.sameAs] },
   ];
 }
 
@@ -104,6 +104,8 @@ export function subredditGraph(sub: {
   description: string;
   guide: { path: string; name: string };
   jobs: Job[];
+  /** When the job list was last synced, so the page's figures date from then. */
+  modified?: string | null;
 }): Node[] {
   const url = abs(sub.path);
   return [
@@ -115,6 +117,7 @@ export function subredditGraph(sub: {
       description: sub.description,
       inLanguage: "en-GB",
       isPartOf: { "@id": WEBSITE_ID() },
+      ...(sub.modified ? { dateModified: sub.modified } : {}),
       about: { "@type": "Thing", name: `r/${sub.name}`, sameAs: `https://www.reddit.com/r/${sub.name}/` },
       breadcrumb: { "@id": `${url}#breadcrumb` },
       mainEntity: {
@@ -141,7 +144,13 @@ export function subredditGraph(sub: {
 }
 
 /** A category's page (/remote, /roles/<slug>): its open jobs as a list, under the homepage. */
-export function categoryGraph(cat: { path: string; name: string; description: string; jobs: Job[] }): Node[] {
+export function categoryGraph(cat: {
+  path: string;
+  name: string;
+  description: string;
+  jobs: Job[];
+  modified?: string | null;
+}): Node[] {
   const url = abs(cat.path);
   return [
     {
@@ -151,6 +160,7 @@ export function categoryGraph(cat: { path: string; name: string; description: st
       name: `${cat.name} from Reddit`,
       description: cat.description,
       inLanguage: "en-GB",
+      ...(cat.modified ? { dateModified: cat.modified } : {}),
       isPartOf: { "@id": WEBSITE_ID() },
       breadcrumb: { "@id": `${url}#breadcrumb` },
       mainEntity: {
@@ -281,6 +291,39 @@ export function jobGraph(job: Job): Node[] {
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "All jobs", item: abs("/") },
         { "@type": "ListItem", position: 2, name: job.jobTitle, item: url },
+      ],
+    },
+  ];
+}
+
+/** A plain page such as /about or /privacy: a WebPage (or a subtype like AboutPage) on the site, plus its breadcrumb. */
+export function pageGraph(page: {
+  type: "AboutPage" | "WebPage";
+  path: string;
+  name: string;
+  description: string;
+  modified?: string;
+}): Node[] {
+  const url = abs(page.path);
+  return [
+    {
+      "@type": page.type,
+      "@id": url,
+      url,
+      name: page.name,
+      description: page.description,
+      inLanguage: "en-GB",
+      ...(page.modified ? { dateModified: page.modified } : {}),
+      isPartOf: { "@id": WEBSITE_ID() },
+      ...(page.type === "AboutPage" ? { about: { "@id": WEBSITE_ID() }, author: { "@id": MAKER.id } } : {}),
+      breadcrumb: { "@id": `${url}#breadcrumb` },
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": `${url}#breadcrumb`,
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "All jobs", item: abs("/") },
+        { "@type": "ListItem", position: 2, name: page.name, item: url },
       ],
     },
   ];
