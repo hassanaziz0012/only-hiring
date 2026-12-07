@@ -14,6 +14,10 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Local scratch scripts, not part of the site.
     "brag-output/**",
+    // The auth tests' build folder and reports (e2e/setup.ts).
+    ".e2e-build/**",
+    "playwright-report/**",
+    "test-results/**",
   ]),
 ]);
 

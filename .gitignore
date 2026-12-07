@@ -73,3 +73,8 @@ next-env.d.ts
 /marketing/outreach-*.md
 /marketing/drafts-*.md
 /marketing/journalist-opportunities.md
+
+# Playwright (npm run test:e2e)
+/test-results/
+/playwright-report/
+/.e2e-build/

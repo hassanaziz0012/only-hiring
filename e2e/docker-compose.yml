@@ -1,0 +1,27 @@
+# The accounts database for the auth tests (npm run test:e2e): Postgres, plus Neon's HTTP API in front of it, which
+# is how the Worker talks to the database (worker/db.ts). The data lives in memory and is gone after each run.
+name: onlyhiring-e2e
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: main
+    tmpfs: /var/lib/postgresql
+    volumes:
+      - ../db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d main"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  neon-proxy:
+    image: ghcr.io/timowilhelm/local-neon-http-proxy:main
+    environment:
+      PG_CONNECTION_STRING: postgres://postgres:postgres@postgres:5432/main
+    ports:
+      - "127.0.0.1:4444:4444"
+    depends_on:
+      postgres:
+        condition: service_healthy

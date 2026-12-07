@@ -3,12 +3,17 @@
 //   npm run deploy
 //   npm run deploy -- --dry-run          # stage the files and stop, printing the folder
 //   npm run deploy -- --test --ref BRANCH  # a branch to the workers.dev address, noindexed, no IndexNow
+//   npm run deploy -- --skip-auth-tests    # deploy even if the auth tests haven't passed (an emergency fix)
 //
 // Deploys the committed `main` branch plus data/, not the working tree: the pipeline runs this on a schedule, and
 // half-finished edits must not go live with it. Code changes go live once they're committed to main.
 //
 // The build is a static export (out/) plus the Worker in worker/; `wrangler deploy` uploads both, and only the
 // files that changed. Data never goes through Git (see .gitignore), so a build without data/ fails.
+//
+// Before building, it runs the sign-up and sign-in tests (npm run test:e2e, which needs Docker) on the branch, if
+// the files they cover changed since they last passed. The pipeline's scheduled deploys change only data/, so they
+// skip them. A failing test stops the deploy.
 //
 // After the deploy it checks that the live site serves the new data, then announces the jobs the export added to
 // IndexNow (Bing, Yandex and others; not Google). Those come from the pipeline's last_sync.json, which is renamed to
@@ -20,6 +25,7 @@
 // NEXT_PUBLIC_CF_ANALYTICS_TOKEN (Cloudflare Web Analytics), NEXT_PUBLIC_GA_ID (Google Analytics) and
 // NEXT_PUBLIC_SENTRY_DSN (browser error reports).
 
+import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -34,6 +40,16 @@ const SITE = TEST ? "https://onlyhiring.hassanaziz0012.workers.dev" : "https://o
 const DATA_FILES = ["jobs.json", "subreddit-stats.json"];
 const LAST_SYNC_FILE = process.env.LAST_SYNC_FILE || join(homedir(), "Desktop/programming/only-hiring-pipeline/last_sync.json");
 const DEPLOY_TIMEOUT_MS = 20 * 60 * 1000;
+
+// What the auth tests cover. Keep in step with the paths in .github/workflows/auth-tests.yml.
+const AUTH_PATHS = [
+  "worker", "src/lib/auth-client.ts", "src/lib/session.ts", "src/lib/account-dialog.ts", "src/lib/google-sign-in.ts",
+  "src/lib/applied.ts", "src/components/account", "src/components/SiteHeader.tsx", "src/components/MobileMenu.tsx",
+  "src/app/layout.tsx", "db/schema.sql", "e2e", "playwright.config.ts", "wrangler.jsonc", "next.config.ts",
+  "package.json", "package-lock.json",
+];
+// The fingerprint of those files the last time the tests passed. .wrangler/ is gitignored.
+const AUTH_TESTS_PASSED = join(ROOT, ".wrangler/auth-tests-passed");
 
 function fail(message) {
   console.error(`[deploy] ${message}`);
@@ -57,6 +73,28 @@ function readData() {
   }
   if (!jobs.jobs?.length || !stats.subreddits?.length || !jobs.synced_at) fail("data/ has no jobs or no subreddits.");
   return { texts, syncedAt: new Date(jobs.synced_at).toISOString(), count: jobs.jobs.length };
+}
+
+/** Run the auth tests on REF unless they've already passed on the same auth code. */
+function authTests() {
+  const listing = execFileSync("git", ["ls-tree", "-r", REF, "--", ...AUTH_PATHS], { cwd: ROOT, encoding: "utf8" });
+  const fingerprint = createHash("sha256").update(listing).digest("hex");
+  if (existsSync(AUTH_TESTS_PASSED) && readFileSync(AUTH_TESTS_PASSED, "utf8").trim() === fingerprint) {
+    return console.log("[deploy] auth code unchanged since the auth tests last passed");
+  }
+  if (process.argv.includes("--skip-auth-tests")) return console.log("[deploy] skipping the auth tests (--skip-auth-tests)");
+  console.log(`[deploy] the auth code changed, so running the auth tests on ${REF}`);
+  const result = spawnSync("npx", ["playwright", "test"], {
+    cwd: ROOT,
+    env: { ...process.env, E2E_REF: REF },
+    stdio: ["ignore", "inherit", "inherit"],
+    timeout: DEPLOY_TIMEOUT_MS,
+  });
+  if (result.error || result.status !== 0) {
+    fail("the auth tests failed, so nothing was deployed. See the output above, or run `npm run test:e2e`.");
+  }
+  mkdirSync(join(ROOT, ".wrangler"), { recursive: true });
+  writeFileSync(AUTH_TESTS_PASSED, fingerprint);
 }
 
 /** A clean copy of the branch plus the data, outside the repo, so nothing uncommitted is built. */
@@ -116,6 +154,7 @@ if (existsSync(join(ROOT, ".env.local"))) process.loadEnvFile(join(ROOT, ".env.l
 const lastSync = existsSync(LAST_SYNC_FILE) ? readFileSync(LAST_SYNC_FILE, "utf8") : null;
 const { texts, syncedAt, count } = readData();
 const commit = execFileSync("git", ["log", "-1", "--format=%h %s", REF], { cwd: ROOT, encoding: "utf8" }).trim();
+if (!process.argv.includes("--dry-run")) authTests();
 const dir = stage(texts);
 console.log(`[deploy] ${REF} at ${commit}, with ${count} jobs exported ${syncedAt}${TEST ? " (test deploy)" : ""}`);
 

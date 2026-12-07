@@ -1,4 +1,4 @@
-import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import { neon, neonConfig, type NeonQueryFunction } from "@neondatabase/serverless";
 import {
   PostgresAdapter,
   PostgresIntrospector,
@@ -23,6 +23,17 @@ import {
 export type Db = {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
 };
+
+// The auth tests (e2e/) run the accounts database in Docker, behind Neon's HTTP API on port 4444, at the host
+// db.localtest.me (which resolves to 127.0.0.1). Every other host keeps the driver's own endpoint.
+const LOCAL_HOST = "db.localtest.me";
+const neonEndpoint = neonConfig.fetchEndpoint;
+neonConfig.fetchEndpoint = (host, port, options) =>
+  host === LOCAL_HOST
+    ? `http://${LOCAL_HOST}:4444/sql`
+    : typeof neonEndpoint === "function"
+      ? neonEndpoint(host, port, options)
+      : neonEndpoint;
 
 /** The query function for a connection string. Cheap: it holds no connection, only the URL. */
 export function neonHttp(url: string): NeonQueryFunction<false, true> {

@@ -76,6 +76,12 @@ In production the Worker reads these as secrets (see [Hosting on Cloudflare](#ho
 
 Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`.
 
+### Auth tests
+
+`npm run test:e2e` tests sign-up and sign-in in a real browser (Playwright): email and password, and Google. It needs Docker, and Chromium once (`npx playwright install chromium`). It never touches the real accounts database: `e2e/setup.ts` starts a fresh Postgres with `db/schema.sql` behind Neon's HTTP API in Docker, builds the working tree with made-up jobs (`e2e/fixtures/`) in `.e2e-build/`, and runs the Worker with wrangler on http://localhost:8788. Google is faked: an automated browser can't sign in to a real Google account, so the tests stand in for Google's sign-in page and token endpoint, and check what the site sends them. About a minute; `E2E_KEEP_BUILD=1` reuses the pages built last time.
+
+They run on GitHub Actions for every push and pull request that touches the auth code (`.github/workflows/auth-tests.yml`), and `npm run deploy` runs them first when that code changed since they last passed.
+
 `npm run dev` and `npm run build` first run `scripts/fetch-fonts.mjs`, which downloads the Pilcrow Rounded font files from Fontshare into `src/app/fonts/`. That folder is gitignored on purpose; see [License](#license).
 
 ### Code map
@@ -116,7 +122,7 @@ The site is a static export (`output: "export"` in `next.config.ts`): `next buil
 
 ### Deploying
 
-`npm run deploy` (`scripts/deploy.mjs`) builds the committed `main` branch plus `data/` in a temporary folder and deploys it to Cloudflare with wrangler. The pipeline runs it after every export, so uncommitted work is never deployed, and anything committed to `main` goes live with the next run. It then checks that the live site has the new data and announces new jobs to IndexNow. Wrangler must be signed in (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN` set.
+`npm run deploy` (`scripts/deploy.mjs`) builds the committed `main` branch plus `data/` in a temporary folder and deploys it to Cloudflare with wrangler. The pipeline runs it after every export, so uncommitted work is never deployed, and anything committed to `main` goes live with the next run. If the auth code changed since the [auth tests](#auth-tests) last passed, it runs them first and stops if they fail (`--skip-auth-tests` to deploy anyway). It then checks that the live site has the new data and announces new jobs to IndexNow. Wrangler must be signed in (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN` set.
 
 `npm run deploy -- --test --ref <branch>` deploys a branch to https://onlyhiring.hassanaziz0012.workers.dev instead, with `X-Robots-Tag: noindex` and no IndexNow. While the custom domain isn't on the Worker, that's the only address it has; once it is, a test deploy replaces production.
 
