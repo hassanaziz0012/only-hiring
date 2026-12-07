@@ -3,12 +3,12 @@
   "name": "io.github.hassanaziz0012/only-hiring",
   "title": "Only Hiring",
   "description": "Search scam-scored hiring posts from Reddit's job subreddits: freelance, remote and contract work.",
-  "websiteUrl": "https://onlyhiring.hassandev.me/about#ai-assistants",
+  "websiteUrl": "https://onlyhiring.hassandev.me",
   "repository": {
     "url": "https://github.com/hassanaziz0012/only-hiring",
     "source": "github"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "remotes": [
     {
       "type": "streamable-http",
