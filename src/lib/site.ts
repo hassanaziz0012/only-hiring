@@ -21,6 +21,13 @@ export const MAKER = {
   name: "Hassan Aziz",
   url: "https://www.hassandev.me",
   id: "https://www.hassandev.me/#person",
+  /** Profiles that confirm who the maker is. hassandev.me lists the same ones. */
+  sameAs: [
+    "https://github.com/hassanaziz0012",
+    "https://www.linkedin.com/in/hassan-aziz-web",
+    "https://x.com/nothassanaziz",
+    "https://dev.to/hassan_aziz_88b11714fef8b",
+  ],
 } as const;
 
 /** Jobs posted longer ago than this move to the collapsed "older posts" section. */

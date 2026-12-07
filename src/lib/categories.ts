@@ -101,7 +101,7 @@ export const ROLES: CategoryProfile[] = [
     noun: "design jobs",
     name: "Design jobs",
     blurb:
-      "Graphic, logo, brand and UI design jobs from r/DesignJobs and other subreddits, with the portfolio posts and [For Hire] ads taken out.",
+      "Freelance graphic, logo, brand and UI design jobs from r/DesignJobs and other subreddits, with the portfolio posts and [For Hire] ads taken out.",
     about: [
       "Most design jobs on Reddit come from r/DesignJobs, with more from r/hiringpakistan and small-gig boards like r/DoneDirtCheap and r/slavelabour. Designers advertising themselves post on the same boards, tagged [For Hire]; we skip those.",
       "The work is mostly short freelance projects at a fixed price, and most posts name a budget: logos and brand identities, social media graphics, packaging, brochures and print layouts, plus some UI work in Figma. A few posts are part-time or full-time roles, often for a small agency or an online shop.",

@@ -251,6 +251,7 @@ export default async function SubredditPage({ params }: PageProps<"/r/[sub]">) {
             description: description(profile, live.open.length),
             guide: { path: BEST_SUBS_PATH, name: "Best subreddits for jobs" },
             jobs: live.open,
+            modified: result.ok ? result.syncedAt : null,
           })}
         />
       )}

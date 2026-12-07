@@ -260,7 +260,7 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
       </main>
       {live && (
         <JsonLd
-          data={categoryGraph({ path: cat.path, name: cat.name, description: description(cat, live.open.length), jobs: live.open.slice(0, LIST_CAP) })}
+          data={categoryGraph({ path: cat.path, name: cat.name, description: description(cat, live.open.length), jobs: live.open.slice(0, LIST_CAP), modified: result.ok ? result.syncedAt : null })}
         />
       )}
     </>
