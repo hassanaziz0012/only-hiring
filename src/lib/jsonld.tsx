@@ -210,6 +210,56 @@ export function archiveGraph(page: { path: string; page: number; jobs: Job[] }):
   ];
 }
 
+/** The stats page: a WebPage about a Dataset (aggregate counts, as a CSV) by the maker, plus its breadcrumb. */
+export function statsGraph(page: {
+  path: string;
+  name: string;
+  description: string;
+  modified: string;
+  license: string;
+  csvPath: string;
+  keywords: string[];
+}): Node[] {
+  const url = abs(page.path);
+  return [
+    {
+      "@type": "WebPage",
+      "@id": url,
+      url,
+      name: page.name,
+      description: page.description,
+      inLanguage: "en-GB",
+      dateModified: page.modified,
+      isPartOf: { "@id": WEBSITE_ID() },
+      mainEntity: { "@id": `${url}#dataset` },
+      breadcrumb: { "@id": `${url}#breadcrumb` },
+    },
+    {
+      "@type": "Dataset",
+      "@id": `${url}#dataset`,
+      url,
+      name: page.name,
+      description: page.description,
+      inLanguage: "en-GB",
+      keywords: page.keywords,
+      creator: { "@id": MAKER.id },
+      license: page.license,
+      isAccessibleForFree: true,
+      dateModified: page.modified,
+      isPartOf: { "@id": WEBSITE_ID() },
+      distribution: { "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: abs(page.csvPath) },
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": `${url}#breadcrumb`,
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "All jobs", item: abs("/") },
+        { "@type": "ListItem", position: 2, name: page.name, item: url },
+      ],
+    },
+  ];
+}
+
 /** Job page: a WebPage about the Reddit post, plus its breadcrumb. */
 export function jobGraph(job: Job): Node[] {
   const url = abs(`/jobs/${job.id}`);

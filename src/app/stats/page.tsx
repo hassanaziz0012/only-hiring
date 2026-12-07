@@ -4,8 +4,10 @@ import { DataError } from "@/components/DataError";
 import { ProseSection } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { StatsShare } from "@/components/StatsShare";
-import { getSiteStats } from "@/lib/data";
-import { SITE_NAME } from "@/lib/site";
+import { getSiteStats, getSubredditStats } from "@/lib/data";
+import { statsGraph, JsonLd } from "@/lib/jsonld";
+import { MAKER, SITE_NAME, siteUrl } from "@/lib/site";
+import { STATS_CSV_PATH, STATS_LICENSE, summarise } from "@/lib/stats-csv";
 import {
   num,
   pct,
@@ -144,6 +146,13 @@ export default async function StatsPage() {
   ];
   const ofListed = `Of the ${num(stats.listed)} jobs on the site`;
 
+  // Everything below is worked out from the data at build time.
+  const subStats = await getSubredditStats();
+  const sum = summarise(subStats.ok ? subStats.subs : []);
+  const modified = stats.updatedAt ?? new Date().toISOString();
+  const pageUrl = new URL(STATS_PATH, siteUrl()).toString();
+  const citation = `${MAKER.name} (${modified.slice(0, 4)}). Reddit job post statistics [Data set]. ${SITE_NAME}. Data as of ${statsDate(modified)}. ${STATS_LICENSE.name}.`;
+
   return (
     <>
       <SiteHeader />
@@ -160,7 +169,52 @@ export default async function StatsPage() {
           </p>
         )}
 
+        <section aria-labelledby="summary" className="mt-10 max-w-[62ch]">
+          <h2 id="summary" className="sr-only">
+            Summary
+          </h2>
+          <p>
+            {SITE_NAME} has read {num(sum.read)} posts from {sum.subreddits} Reddit job subreddits
+            {stats.collectingSince && ` since ${statsMonth(stats.collectingSince)}`}. {num(sum.hiring)} of them (
+            {pct(sum.hiring, sum.read)}) were hiring posts. Of those, {pct(sum.payStated, sum.hiring)} state a pay amount
+            and {pct(sum.warned, sum.hiring)} ({num(sum.warned)}) got a scam warning or were hidden as likely scams.
+            {sum.topFlag &&
+              ` The most common red flag was "${sum.topFlag.label.toLowerCase()}", on ${num(sum.topFlag.n)} hiring posts.`}
+          </p>
+        </section>
+
         <StatsShare src={STATS_IMAGE_PATH} fileName={fileName} />
+
+        <section aria-labelledby="data" className="mt-6 grid gap-6 bg-surface p-6 md:p-8 lg:grid-cols-2 lg:gap-12">
+          <div>
+            <h2 id="data" className="text-lead font-bold tracking-tight">
+              Download the data
+            </h2>
+            <p className="mt-1">
+              Counts per subreddit and overall: posts read, hiring posts, the share that state pay, the share with a scam
+              warning, and the most common warning types. No usernames, titles or post text.
+            </p>
+            <p className="mt-3">
+              Licensed under{" "}
+              <a href={STATS_LICENSE.url} className="link font-bold" rel="license noopener">
+                {STATS_LICENSE.name}
+              </a>
+              : use it freely, with credit.
+            </p>
+            <a href={STATS_CSV_PATH} download="reddit-job-stats.csv" className="btn mt-6">
+              Download CSV
+            </a>
+          </div>
+          <div>
+            <h2 id="cite" className="text-lead font-bold tracking-tight">
+              Cite this
+            </h2>
+            <p className="mt-1">Suggested citation:</p>
+            <blockquote className="mt-3 border-l-4 border-accent pl-4 select-all">
+              {citation} {pageUrl}
+            </blockquote>
+          </div>
+        </section>
 
         <ul className="mt-14 grid grid-cols-2 gap-3 md:mt-20 lg:grid-cols-4">
           {tiles.map((tile) => (
@@ -305,6 +359,17 @@ export default async function StatsPage() {
           </Link>
         </div>
       </main>
+      <JsonLd
+        data={statsGraph({
+          path: STATS_PATH,
+          name: "Reddit job post statistics",
+          description: describe(stats),
+          modified,
+          license: STATS_LICENSE.url,
+          csvPath: STATS_CSV_PATH,
+          keywords: ["Reddit", "job posts", "hiring", "scam warnings", "pay transparency", "freelance"],
+        })}
+      />
     </>
   );
 }
