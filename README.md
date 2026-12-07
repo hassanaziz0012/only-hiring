@@ -25,6 +25,17 @@ About three in four posts on subreddits like r/forhire, r/slavelabour or r/Desig
 
 **The scraper and grader are not part of this repository.** A separate, private pipeline collects and grades posts on a schedule, writes the jobs to `data/` and deploys the site. This repo is only the website. The data isn't in it either: posts and usernames removed from Reddit would stay in its Git history.
 
+### MCP server
+
+The tools (`search_jobs`, `get_job`, `list_subreddits`) are in `src/lib/mcp-tools.ts`. Two servers use them:
+
+- **Remote:** `https://onlyhiring.hassandev.me/mcp`, Streamable HTTP, no auth (`worker/mcp.ts`).
+- **Local, over stdio:** `mcp-stdio/`, for clients that run servers themselves. It fetches `/api/jobs.json` and the job shards from the live site (or from `ONLY_HIRING_URL`), so it needs no database or keys.
+
+  ```bash
+  cd mcp-stdio && npm install && npm run build && node dist/server.mjs
+  ```
+
 ### Product rules
 
 | Rule | Value | Where |
@@ -95,6 +106,7 @@ worker/
   auth.ts                 better-auth config
   db.ts                   the accounts database over Neon's HTTP API
   applied.ts, feedback.ts, mcp.ts, feed.ts
+mcp-stdio/                the same MCP tools over stdio, reading the public JSON API (see "MCP server")
 scripts/
   cloudflare-assets.mjs   after the build: writes out/_headers, trims out/ to fit the free plan
   deploy.mjs              builds and deploys to Cloudflare
