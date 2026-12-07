@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
+import { JsonLd, pageGraph } from "@/lib/jsonld";
 import { MAKER, removalEmail, SITE_NAME } from "@/lib/site";
 
 const description = `What ${SITE_NAME} stores about you, who processes it, and how to delete it.`;
@@ -22,8 +23,9 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: `${SITE_NAME} privacy policy`, description, images: ["/opengraph-image"] },
 };
 
-// Update this when the policy's substance changes.
+// Update both when the policy's substance changes.
 const UPDATED = "1 December 2026";
+const UPDATED_ISO = "2026-12-01";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -171,6 +173,9 @@ export default function PrivacyPage() {
           </Section>
         </div>
       </main>
+      <JsonLd
+        data={pageGraph({ type: "WebPage", path: "/privacy", name: `${SITE_NAME} privacy policy`, description, modified: UPDATED_ISO })}
+      />
     </>
   );
 }
