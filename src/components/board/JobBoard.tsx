@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useAppliedIds } from "@/lib/applied";
 import { countLabel } from "@/lib/format";
 import { isExpired, isLikelyScam, type Job } from "@/lib/jobs";
@@ -16,6 +16,7 @@ import {
   filtersFromSearch,
   groupJobs,
   isFiltered,
+  filtersToSearch,
   matches,
   visibleByScamRule,
   type Filters,
@@ -25,6 +26,12 @@ import { loadBoard, loadedBoard } from "./load";
 
 // How long typing has to pause before the search is written to the URL.
 const URL_WRITE_DELAY_MS = 200;
+
+// Cards drawn at first, and added each time the reader nears the end of what is drawn. Drawing the whole
+// board at once (1,000+ cards) is what made the page slow to respond on phones.
+const PAGE_SIZE = 40;
+// How long after load the full list is fetched if the visitor hasn't touched anything yet.
+const PREFETCH_DELAY_MS = 2500;
 
 const LOAD_FAILED = "The rest of the list didn't load. Reload the page to try again.";
 
@@ -36,21 +43,44 @@ const LOAD_FAILED = "The rest of the list didn't load. Reload the page to try ag
 export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetchedAt: string }) {
   const [full, setFull] = useState<Job[] | null>(loadedBoard);
   const [failed, setFailed] = useState(false);
+  const [urlFilters, setFilters] = useUrlFilters();
+  // A filtered or re-sorted board can't be shown from the preview, so that fetch starts at once. Otherwise it
+  // waits for the first touch, key press or scroll, or for the browser to be idle some time after load.
+  const needsFull = isFiltered(urlFilters) || urlFilters.sort !== "newest";
+  const [wanted, setWanted] = useState(false);
   useEffect(() => {
-    if (full) return;
+    if (full || wanted || needsFull) return;
+    const go = () => setWanted(true);
+    const events = ["pointerdown", "keydown", "scroll", "touchstart", "focusin"] as const;
+    for (const e of events) window.addEventListener(e, go, { once: true, passive: true });
+    let idle: number | undefined;
+    let idleTimer: number | undefined;
+    const timer = window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === "function") idle = window.requestIdleCallback(go, { timeout: 4000 });
+      else idleTimer = window.setTimeout(go, 0);
+    }, PREFETCH_DELAY_MS);
+    return () => {
+      for (const e of events) window.removeEventListener(e, go);
+      window.clearTimeout(timer);
+      window.clearTimeout(idleTimer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
+  }, [full, wanted, needsFull]);
+  useEffect(() => {
+    if (full || !(wanted || needsFull)) return;
     let live = true;
     loadBoard().then(
-      (jobs) => live && setFull(jobs),
+      // A transition, so React can pause rendering the full list when the visitor taps or types.
+      (jobs) => live && startTransition(() => setFull(jobs)),
       () => live && setFailed(true),
     );
     return () => {
       live = false;
     };
-  }, [full]);
+  }, [full, wanted, needsFull]);
   const jobs = full ?? preview.jobs;
   const loading = full === null;
 
-  const [urlFilters, setFilters] = useUrlFilters();
   const applied = useAppliedIds();
   const clock = useMinuteClock();
   // Until hydration finishes, render against the snapshot time in UTC so the HTML matches.
@@ -68,7 +98,10 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
     setQuery(urlFilters.q);
   }
   const deferredQuery = useDeferredValue(query);
-  const filters = useMemo(() => ({ ...urlFilters, q: deferredQuery }), [urlFilters, deferredQuery]);
+  // Keyed on the filters' content, so the URL catching up with the search box doesn't redo the filtering.
+  const filtersKey = filtersToSearch({ ...urlFilters, q: deferredQuery });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const filters = useMemo(() => ({ ...urlFilters, q: deferredQuery }), [filtersKey]);
 
   const writeTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(writeTimer.current), []);
@@ -123,6 +156,21 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
   }, [jobs, fresh, older, filters, applied]);
 
   const groups = useMemo(() => groupJobs(view.visible, filters.sort, now, timeZone), [view.visible, filters.sort, now, timeZone]);
+  // How many cards are drawn. Back to the first page whenever the filters or sort change.
+  const [paging, setPaging] = useState({ filters, size: PAGE_SIZE });
+  const size = paging.filters === filters ? paging.size : PAGE_SIZE;
+  const showMore = () => startTransition(() => setPaging({ filters, size: size + PAGE_SIZE }));
+  const shown = useMemo(() => {
+    let left = Math.max(size, preview.jobs.length);
+    const out: typeof groups = [];
+    for (const group of groups) {
+      if (left <= 0) break;
+      out.push(group.jobs.length <= left ? group : { ...group, jobs: group.jobs.slice(0, left) });
+      left -= group.jobs.length;
+    }
+    return out;
+  }, [groups, size, preview.jobs.length]);
+  const remaining = view.visible.length - shown.reduce((n, g) => n + g.jobs.length, 0);
   const filtered = isFiltered(filters);
   const filterCount = activeFilterCount(filters);
   // The same filters as an RSS feed, when any of them carry over (the applied filter doesn't).
@@ -245,7 +293,7 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
               />
             ) : (
               <div className="mt-10 md:mt-14">
-                {groups.map((group) => (
+                {shown.map((group) => (
                   <section key={group.key} aria-labelledby={`g-${group.key}`} className="mt-20 first:mt-0 md:mt-28">
                     <div className="flex items-baseline justify-between gap-4">
                       <h2 id={`g-${group.key}`} className={`head ${group.lowercase ? "lowercase" : ""}`}>
@@ -260,6 +308,7 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
                     </div>
                   </section>
                 ))}
+                {remaining > 0 && <MoreJobs count={remaining} onMore={showMore} />}
               </div>
             )}
 
@@ -405,6 +454,7 @@ function OlderPosts({
   timeZone?: string;
   applied: ReadonlySet<string>;
 }) {
+  const [size, setSize] = useState(PAGE_SIZE);
   return (
     <details className="group mt-28 bg-surface md:mt-36">
       <summary className="shell block py-8 md:py-12">
@@ -429,13 +479,37 @@ function OlderPosts({
           <div className="space-y-12 lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:gap-14 xl:grid-cols-[19rem_minmax(0,1fr)] xl:gap-20">
             <div className="hidden lg:block" />
             <div className="space-y-12 md:space-y-14">
-              {jobs.map((job) => (
+              {jobs.slice(0, size).map((job) => (
                 <JobItem key={job.id} job={job} now={now} timeZone={timeZone} applied={applied.has(job.id)} headingLevel={3} />
               ))}
+              {jobs.length > size && <MoreJobs count={jobs.length - size} onMore={() => setSize(size + PAGE_SIZE)} />}
             </div>
           </div>
         )}
       </div>
     </details>
+  );
+}
+
+/** The end of the drawn cards: draws the next page when it scrolls near, and is a button for anyone who'd rather press it. */
+function MoreJobs({ count, onMore }: { count: number; onMore: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const more = useRef(onMore);
+  useEffect(() => {
+    more.current = onMore;
+  });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && more.current(), {
+      rootMargin: "1200px 0px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [count]);
+  return (
+    <button ref={ref} type="button" className="btn btn-quiet" onClick={onMore}>
+      Show {Math.min(count, PAGE_SIZE)} more ({countLabel(count, "job")} left)
+    </button>
   );
 }
