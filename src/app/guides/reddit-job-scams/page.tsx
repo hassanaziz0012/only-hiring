@@ -375,7 +375,7 @@ export default async function ScamGuidePage() {
         </div>
       </main>
       <JsonLd
-        data={guideGraph({ path: SCAM_GUIDE_PATH, headline, description, published: SCAM_GUIDE_PUBLISHED, updated })}
+        data={guideGraph({ path: SCAM_GUIDE_PATH, headline, description, published: SCAM_GUIDE_PUBLISHED, updated, image: "/opengraph-image" })}
       />
     </>
   );

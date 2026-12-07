@@ -68,6 +68,8 @@ export function guideGraph(guide: {
   description: string;
   published: string;
   updated: string;
+  /** Path of the guide's social image, e.g. "/opengraph-image". */
+  image: string;
 }): Node[] {
   const url = abs(guide.path);
   return [
@@ -77,6 +79,7 @@ export function guideGraph(guide: {
       url,
       headline: guide.headline,
       description: guide.description,
+      image: abs(guide.image),
       inLanguage: "en-GB",
       datePublished: guide.published,
       dateModified: guide.updated,
