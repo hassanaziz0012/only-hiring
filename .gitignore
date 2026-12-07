@@ -68,3 +68,8 @@ next-env.d.ts
 
 # Database backups: emails, password hashes and sign-in tokens. Never commit (this repo is public).
 /backups/
+
+# Outreach and journalist drafts hold third-party contact details
+/marketing/outreach-*.md
+/marketing/drafts-*.md
+/marketing/journalist-opportunities.md
