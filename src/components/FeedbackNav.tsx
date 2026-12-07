@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { SITE_NAME } from "@/lib/site";
 
 type Status = "editing" | "sending" | "sent";
 
@@ -8,15 +9,29 @@ type Status = "editing" | "sending" | "sent";
 // can both open the one dialog, which is mounted once in the root layout.
 const listeners = new Set<() => void>();
 let feedbackOpen = false;
+let feedbackSource: "manual" | "auto" = "manual";
 
-function setFeedbackOpen(next: boolean) {
+function setFeedbackOpen(next: boolean, source: "manual" | "auto" = "manual") {
   feedbackOpen = next;
+  if (next) feedbackSource = source;
   listeners.forEach((listener) => listener());
 }
 
 function subscribe(onChange: () => void) {
   listeners.add(onChange);
   return () => listeners.delete(onChange);
+}
+
+// Auto-prompt: after enough active time, ask once per cooldown. State lives only in the browser.
+const ACTIVE_KEY = "oh-feedback-active-ms";
+const PROMPTED_KEY = "oh-feedback-prompted-at";
+const ACTIVE_THRESHOLD_MS = 45_000;
+const COOLDOWN_MS = 10 * 24 * 60 * 60 * 1000;
+
+function markPrompted() {
+  try {
+    localStorage.setItem(PROMPTED_KEY, String(Date.now()));
+  } catch {}
 }
 
 /** The "Feedback" button. Bolder, with an accent underline: feedback is the thing we most want people to find. */
@@ -50,7 +65,39 @@ export function FeedbackDialog() {
     () => feedbackOpen,
     () => false,
   );
+  const source = useSyncExternalStore(
+    subscribe,
+    () => feedbackSource,
+    () => "manual" as const,
+  );
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    // `?feedback-prompt=now` is a QA hook: skip the wait and the cooldown.
+    const force = new URLSearchParams(window.location.search).get("feedback-prompt") === "now";
+    try {
+      const last = Number(localStorage.getItem(PROMPTED_KEY));
+      if (!force && last && Date.now() - last < COOLDOWN_MS) return;
+    } catch {
+      return; // storage unavailable (private mode): never auto-prompt
+    }
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      let active = 0;
+      try {
+        active = (Number(sessionStorage.getItem(ACTIVE_KEY)) || 0) + 1000;
+        sessionStorage.setItem(ACTIVE_KEY, String(active));
+      } catch {
+        active += 1000;
+      }
+      if (!force && active < ACTIVE_THRESHOLD_MS) return;
+      if (feedbackOpen || document.querySelector("dialog[open]")) return; // retry next tick
+      markPrompted();
+      setFeedbackOpen(true, "auto");
+      window.clearInterval(id);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -71,14 +118,14 @@ export function FeedbackDialog() {
     >
       {open && (
         <div className="p-6 md:p-8">
-          <FeedbackForm onClose={() => setFeedbackOpen(false)} />
+          <FeedbackForm auto={source === "auto"} onClose={() => setFeedbackOpen(false)} />
         </div>
       )}
     </dialog>
   );
 }
 
-function FeedbackForm({ onClose }: { onClose: () => void }) {
+function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean }) {
   const [status, setStatus] = useState<Status>("editing");
   const [error, setError] = useState<string | null>(null);
   const ids = useId();
@@ -99,6 +146,7 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
       }),
     }).catch(() => null);
     if (res?.ok) {
+      markPrompted();
       setStatus("sent");
       return;
     }
@@ -128,12 +176,14 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
     <>
       <div className="flex items-start justify-between gap-4">
         <h2 id="feedback-title" className="text-lead font-bold tracking-tight">
-          Send feedback
+          {auto ? `Got a minute? How's ${SITE_NAME} working for you?` : "Send feedback"}
         </h2>
         <CloseButton onClose={onClose} />
       </div>
       <p className="mt-2">
-        Something broken, missing or just good? Tell us. It&apos;s anonymous unless you leave an email.
+        {auto
+          ? `Quick question while you're here. What's working, what's annoying, what's missing? One honest sentence helps a lot. It's anonymous unless you leave an email.`
+          : "Something broken, missing or just good? Tell us. It's anonymous unless you leave an email."}
       </p>
 
       <form className="mt-6 space-y-4" onSubmit={submit}>
@@ -145,7 +195,7 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
             required
             maxLength={4000}
             rows={5}
-            autoFocus
+            autoFocus={!auto}
             className="field mt-1.5 block resize-y p-3"
           />
         </label>
@@ -174,6 +224,11 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
         <button type="submit" className="btn w-full" disabled={status === "sending"}>
           {status === "sending" ? "Sending…" : "Send feedback"}
         </button>
+        {auto && (
+          <button type="button" className="btn btn-quiet w-full" onClick={onClose}>
+            Not now
+          </button>
+        )}
       </form>
     </>
   );
