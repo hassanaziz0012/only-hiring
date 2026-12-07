@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getJobs } from "@/lib/data";
+import { JsonLd, pageGraph } from "@/lib/jsonld";
 import { countLabel } from "@/lib/format";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { BEST_SUBS_PATH, subredditPath, subredditProfile } from "@/lib/subreddits";
@@ -379,6 +380,7 @@ export default async function AboutPage() {
           See all jobs
         </Link>
       </main>
+      <JsonLd data={pageGraph({ type: "AboutPage", path: "/about", name: `How ${SITE_NAME} works`, description })} />
     </>
   );
 }
