@@ -29,7 +29,10 @@ About three in four posts on subreddits like r/forhire, r/slavelabour or r/Desig
 
 | Rule | Value | Where |
 | --- | --- | --- |
-| Jobs older than this move to a collapsed "older posts" section | 14 days | `src/lib/site.ts` |
+| Jobs older than this move to a collapsed "older posts" section, and the job page shows an "older post, may be filled" banner | 14 days (`EXPIRY_DAYS`) | `src/lib/site.ts` |
+| Substantive jobs stay indexable (robots, sitemap, `/all-jobs`) this long | 30 days (`INDEX_DAYS_SUBSTANTIVE`) | `src/lib/site.ts` |
+| Only substantive jobs are indexable: not thin, pay or budget stated, post excerpt of 50+ words (the pipeline cuts it to about 320 characters), scam score under the warning threshold, not flagged filled or closed. Everything else is `noindex, follow` from day 0 and left out of the sitemap, `/all-jobs`, the feed's unfiltered list and IndexNow | rule | `isSubstantive()` / `isIndexable()` in `src/lib/jobs.ts` |
+| A "filled", "closed" or "hired" flair, or `[Filled]` or "position filled" in the title, counts as expired at once | rule | `isFilled()` in `src/lib/jobs.ts` |
 | Jobs at or above this scam score are hidden by default | 0.6 | `src/lib/site.ts` |
 | Jobs at or above this scam score show a warning | 0.4 | `src/lib/site.ts` |
 | Jobs, counts, stats and what counts as expired change | with every deploy | `scripts/deploy.mjs` |

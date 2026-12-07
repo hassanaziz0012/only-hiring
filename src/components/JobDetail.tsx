@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatPay, languageText, workModeText } from "@/lib/format";
-import { hasScamWarning, isExpired, isLikelyScam, scamWarningLabel, type Job } from "@/lib/jobs";
+import { hasScamWarning, isExpired, isFilled, isLikelyScam, scamWarningLabel, type Job } from "@/lib/jobs";
 import { categoryForRole, REMOTE } from "@/lib/categories";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { subredditPath, subredditProfile } from "@/lib/subreddits";
@@ -120,9 +120,13 @@ export function JobDetail({ job, fetchedAt }: { job: Job; fetchedAt: string }) {
           {isExpired(job, Date.parse(fetchedAt)) && (
             <p className="mt-10 max-w-[62ch] bg-surface p-5 md:p-7">
               <span className="font-bold">
-                {job.postedAt ? `Posted more than ${EXPIRY_DAYS} days ago.` : "We don't know when this was posted."}
+                {isFilled(job)
+                  ? "The poster marked this as filled or closed."
+                  : job.postedAt
+                    ? `Posted more than ${EXPIRY_DAYS} days ago.`
+                    : "We don't know when this was posted."}
               </span>{" "}
-              It may already be filled. Check the original post and its comments before you reply.
+              {isFilled(job) ? "It is probably no longer open." : "It may already be filled."} Check the original post and its comments before you reply.
             </p>
           )}
 
