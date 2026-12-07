@@ -1,0 +1,22 @@
+subreddit,posts_read,hiring_posts,hiring_posts_stating_pay,share_stating_pay,hiring_posts_scam_flagged,share_scam_flagged,top_warning_types
+r/hiringpakistan,500,337,126,0.3739,32,0.0950,"Vague about the work (22); Free work: samples, tests (2); Handling money for them (1)"
+r/gameDevClassifieds,426,262,82,0.3130,15,0.0573,"Free work: samples, tests (8); Vague about the work (7); Low pay for the work (3)"
+r/forhire,204,191,158,0.8272,37,0.1937,"Vague about the work (13); Low pay for the work (6); Free work: samples, tests (3)"
+r/HungryArtists,198,179,171,0.9553,6,0.0335,"Free work: samples, tests (2); Low pay for the work (2); Vague about the work (2)"
+r/developerjobs,633,136,55,0.4044,29,0.2132,"Vague about the work (17); Pay that seems too high (2); Free work: samples, tests (1)"
+r/slavelabour,145,127,109,0.8583,27,0.2126,Low pay for the work (6); Vague about the work (6); Pay that seems too high (2)
+r/hiring,144,126,85,0.6746,12,0.0952,Vague about the work (9); Low pay for the work (2); Pay that seems too high (1)
+r/DoneDirtCheap,183,105,81,0.7714,28,0.2667,"Vague about the work (9); Low pay for the work (6); Free work: samples, tests (2)"
+r/softwareengineerjobs,1063,100,48,0.4800,10,0.1000,Vague about the work (6); Pay that seems too high (2)
+r/DesignJobs,100,92,77,0.8370,4,0.0435,Low pay for the work (1); Vague about the work (1)
+r/MachineLearningJobs,386,85,43,0.5059,11,0.1294,Vague about the work (3); Pay that seems too high (1)
+r/RemoteJobs,484,81,52,0.6420,12,0.1481,"Vague about the work (14); Free work: samples, tests (1); Low pay for the work (1)"
+r/artcommissions,93,68,67,0.9853,0,0.0000,
+r/devjobs,88,62,31,0.5000,11,0.1774,"Vague about the work (11); Free work: samples, tests (1); Low pay for the work (1)"
+r/HireaWriter,40,35,32,0.9143,2,0.0571,"Free work: samples, tests (4)"
+r/remotepython,72,28,23,0.8214,3,0.1071,Vague about the work (3); Low pay for the work (1)
+r/jobbit,38,26,20,0.7692,2,0.0769,"Free work: samples, tests (1); Handling money for them (1); Vague about the work (1)"
+r/PythonJobs,55,19,12,0.6316,2,0.1053,Vague about the work (1)
+r/Artistsforhire,23,16,9,0.5625,2,0.1250,
+r/remotejs,36,11,7,0.6364,1,0.0909,Vague about the work (1)
+ALL,4911,2086,1288,0.6174,246,0.1179,"Vague about the work (126); Low pay for the work (31); Free work: samples, tests (26)"
