@@ -97,9 +97,18 @@ async function accountsFor(email: string) {
 
 test.describe("email and password", () => {
   test("sign up, stay signed in, sign out, sign back in", async ({ page }) => {
+    // Stands in for Google Analytics, which isn't loaded in this build, to see the events the dialog reports.
+    await page.addInitScript(() => {
+      const w = window as unknown as { gtagCalls: unknown[][]; gtag: (...args: unknown[]) => void };
+      w.gtagCalls = [];
+      w.gtag = (...args) => void w.gtagCalls.push(args);
+    });
+    const gtagCalls = () => page.evaluate(() => (window as unknown as { gtagCalls: unknown[][] }).gtagCalls);
+
     const email = uniqueEmail("signup");
     await signUpWithEmail(page, email);
     await expectSignedInAs(page, email);
+    expect(await gtagCalls()).toEqual([["event", "sign_up", { method: "email" }]]);
 
     const accounts = await accountsFor(email);
     expect(accounts).toHaveLength(1);
@@ -119,6 +128,8 @@ test.describe("email and password", () => {
     await openDialog(page, "Sign in");
     await submitCredentials(page, email, PASSWORD, "Sign in");
     await expectSignedInAs(page, email);
+    // The page reloaded after signing out, so only this sign-in's event is in the list.
+    expect(await gtagCalls()).toEqual([["event", "login", { method: "email" }]]);
     await page.reload();
     await expect(headerButton(page, "Account")).toBeVisible();
   });
