@@ -11,6 +11,7 @@ import {
 } from "@/lib/account-dialog";
 import { useAppliedIds } from "@/lib/applied";
 import { authClient } from "@/lib/auth-client";
+import { track } from "@/lib/track";
 import { enableSession, markSignInStarted, useAccountSession } from "@/lib/session";
 import { countLabel } from "@/lib/format";
 import { showFilteredBoard } from "../board/hooks";
@@ -69,6 +70,7 @@ function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "
       setError(errorMessage(error, signingUp, googleEnabled));
       return;
     }
+    track(signingUp ? "sign_up" : "login", { method: "email" });
     enableSession();
     openAccountDialog("account");
   }
