@@ -11,7 +11,7 @@ export interface Env {
   NOINDEX?: string;
 
   // Secrets
-  /** Accounts database (users, sessions, applied marks, feedback, job reports). Tables in db/schema.sql. */
+  /** Accounts database (users, sessions, applied marks, activity, feedback, job reports). Tables in db/schema.sql. */
   DATABASE_URL: string;
   BETTER_AUTH_SECRET: string;
   GOOGLE_CLIENT_ID?: string;

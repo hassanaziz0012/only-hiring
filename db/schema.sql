@@ -56,3 +56,21 @@ create table job_report (
 );
 
 create index job_report_ip_hash_created_at_idx on job_report (ip_hash, created_at);
+
+-- How each signed-in user uses the site, one row per user per UTC day. sign_ins counts new sessions (email, Google,
+-- or sign-up), written by a better-auth hook in worker/auth.ts. The rest comes from the browser while signed in
+-- (src/lib/activity.ts, through /api/activity): visits (a page after 30 minutes away), page views, and active seconds
+-- (the tab visible and touched in the last minute). scripts/activity.mjs prints them. Deleted with the account.
+create table user_activity (
+  user_id text not null references "user" ("id") on delete cascade,
+  day date not null,
+  sign_ins integer not null default 0,
+  visits integer not null default 0,
+  page_views integer not null default 0,
+  active_seconds integer not null default 0,
+  last_sign_in_at timestamptz,
+  last_seen_at timestamptz,
+  primary key (user_id, day)
+);
+
+create index user_activity_day_idx on user_activity (day);

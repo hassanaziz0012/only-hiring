@@ -1,6 +1,8 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { recordPageView, trackActivity } from "@/lib/activity";
 import { openAccountDialog, setSignedOut } from "@/lib/account-dialog";
 import { connectAccount, disconnectAccount } from "@/lib/applied";
 import { authClient } from "@/lib/auth-client";
@@ -35,6 +37,7 @@ export function AccountLayer({ googleEnabled }: { googleEnabled: boolean }) {
   return (
     <>
       {fetchSession && <SessionFetcher />}
+      {userId && <ActivityTracker userId={userId} />}
       <AccountDialog googleEnabled={googleEnabled} />
     </>
   );
@@ -46,6 +49,16 @@ function SessionFetcher() {
   useEffect(() => {
     publishSession({ data, isPending });
   }, [data, isPending]);
+  return null;
+}
+
+/** Counts the signed-in user's page views, visits and active time (see lib/activity.ts). */
+function ActivityTracker({ userId }: { userId: string }) {
+  const pathname = usePathname();
+  useEffect(() => trackActivity(userId), [userId]);
+  useEffect(() => {
+    recordPageView(userId);
+  }, [userId, pathname]);
   return null;
 }
 

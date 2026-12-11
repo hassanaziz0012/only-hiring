@@ -14,7 +14,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test:e2e": "playwright test",
-    "reports": "node scripts/reports.mjs"
+    "reports": "node scripts/reports.mjs",
+    "activity": "node scripts/activity.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",

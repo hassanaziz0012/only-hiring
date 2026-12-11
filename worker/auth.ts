@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
-import { NeonHttpDialect } from "./db";
+import { recordSignIn } from "./activity";
+import { accountsDb, NeonHttpDialect } from "./db";
 import type { Env } from "./env";
 
 // Optional accounts, so "applied" marks survive cleared browser data and follow the visitor
@@ -43,6 +44,20 @@ function createAuth(env: Env) {
         }
       : {},
     user: { deleteUser: { enabled: true } },
+    // Each new session is a sign-in (email, Google, or the sign-up's automatic one), counted per day in
+    // user_activity. Refreshing a session updates it rather than creating one, so it doesn't count. A failed count
+    // never fails the sign-in.
+    databaseHooks: {
+      session: {
+        create: {
+          after: async (session) => {
+            await recordSignIn(accountsDb(env.DATABASE_URL), session.userId).catch((error) =>
+              console.error("[activity] sign-in not counted", error),
+            );
+          },
+        },
+      },
+    },
     session: {
       expiresIn: 60 * 60 * 24 * 60,
       updateAge: 60 * 60 * 24,
