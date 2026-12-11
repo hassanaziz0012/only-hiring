@@ -7,6 +7,7 @@ import type { Env } from "./env";
 import { feed } from "./feed";
 import { feedback } from "./feedback";
 import { mcp } from "./mcp";
+import { report } from "./report";
 import { reportError } from "./sentry";
 import { agentHome, AGENT_HOME_PATH, markdownNotFound, notFoundPage } from "./markdown";
 import { prefersMarkdown } from "@/lib/markdown";
@@ -45,6 +46,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname.startsWith("/api/auth/")) return auth(env).handler(request);
   if (pathname === "/api/applied") return applied(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/feedback") return feedback(request, env, accountsDb(env.DATABASE_URL));
+  if (pathname === "/api/report") return report(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/mcp") return mcp(request, env);
   if (pathname === "/feed.xml") return feed(request, env);
   if (pathname.startsWith("/api/jobs/")) return jobDetail(env, decodeURIComponent(pathname.slice("/api/jobs/".length)));

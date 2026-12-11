@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
 import { SITE_NAME } from "@/lib/site";
 import type { Db } from "./db";
 import type { Env } from "./env";
+import { ipHash } from "./ip";
 
 // /api/feedback: anonymous feedback from the header's Feedback dialog. Each message is stored in the accounts
 // database, then emailed to REMOVAL_EMAIL through Resend (RESEND_API_KEY). The sender's account, if they're
@@ -10,11 +10,6 @@ import type { Env } from "./env";
 const MAX_MESSAGE = 4000;
 const MAX_PER_HOUR = 5;
 const FROM = `${SITE_NAME} feedback <feedback@hassandev.me>`;
-
-function ipHash(env: Env, headers: Headers): string {
-  const ip = headers.get("cf-connecting-ip") || headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  return createHash("sha256").update(`${env.BETTER_AUTH_SECRET ?? ""}:${ip}`).digest("hex");
-}
 
 function text(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
