@@ -1,4 +1,5 @@
 import { jobShard, jobShardPath, type ApiJobShard } from "@/lib/api";
+import { activity } from "./activity";
 import { applied } from "./applied";
 import { assetJson } from "./assets";
 import { auth } from "./auth";
@@ -44,6 +45,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
 
   if (pathname.startsWith("/api/auth/")) return auth(env).handler(request);
+  if (pathname === "/api/activity") return activity(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/applied") return applied(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/feedback") return feedback(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/report") return report(request, env, accountsDb(env.DATABASE_URL));

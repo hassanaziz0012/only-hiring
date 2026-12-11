@@ -100,6 +100,10 @@ export default function PrivacyPage() {
                 Your sign-in sessions, each with the IP address and browser it came from. A cookie keeps you signed in
                 for up to 60 days.
               </li>
+              <li>
+                How you use the site while signed in, counted per day: how many times you sign in, how many visits and
+                page views, and how long the site was open and in use. Not which pages or jobs you looked at.
+              </li>
             </List>
             <p>
               Sign-in attempts are counted per IP address for a short time to block abuse. We may occasionally email you, for example to ask for feedback.
@@ -125,8 +129,8 @@ export default function PrivacyPage() {
 
           <Section id="delete" title="Deleting your data">
             <p>
-              Delete your account from the account menu. That removes your account, sessions, sign-in details and
-              applied marks straight away. Feedback isn&apos;t linked to accounts.
+              Delete your account from the account menu. That removes your account, sessions, sign-in details, usage
+              counts and applied marks straight away. Feedback isn&apos;t linked to accounts.
               {email && (
                 <>
                   {" "}

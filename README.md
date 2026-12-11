@@ -78,6 +78,7 @@ Few people write feedback, so the site also learns from what they do:
 
 - **Job reports.** Each job page has three one-tap buttons under the apply box: "Already filled", "Not really hiring" and "Looks like a scam". The Worker (`/api/report`, `worker/report.ts`) stores them in the accounts database's `job_report` table: job ID, reason, a salted IP hash and the time, no account. A visitor counts once per job and reason, and can send 30 an hour. `npm run reports` prints the last 30 days, most-reported jobs first (`-- --days 7`, `-- --json`).
 - **Board events, in Google Analytics** (`src/components/board/tracking.ts`): `search` (`search_term`, `results`) for each search once typing settles, `board_no_results` (`search_term`, `filters`, `older_matches`, `hidden_scams`) when a search or filter finds nothing, `filter_change` (`filter`, `value`), `filters_clear`, `rss_click`, `older_posts_open`, `new_jobs_toggle` and `job_report` (`reason`). The site stores none of these itself. To see the parameters in GA's reports, register them as event-scoped custom dimensions (Admin, Custom definitions); `search_term` is built in.
+- **Signed-in activity.** For each signed-in user, one row per UTC day in the accounts database's `user_activity` table: sign-ins (counted by a better-auth hook on every new session, `worker/auth.ts`), visits (a page after 30 minutes away), page views, and active seconds (the tab visible and touched in the last minute). The browser batches the last three in localStorage (`src/lib/activity.ts`) and posts them to `/api/activity` (`worker/activity.ts`) when the tab is hidden, at most once a minute, or every 15 minutes of use. Anonymous visitors send nothing. `npm run activity` prints each user's last sign-in and last visit, and their counts today and over the last 7 and 30 days (`-- --user EMAIL` adds a day-by-day table, `-- --all` includes users not seen in 30 days, `-- --json`).
 - **New since your last visit.** The board marks jobs that weren't there at the browser's last visit, and can show them alone. It's kept only in `localStorage` (`src/lib/new-since.ts`): a visit starts after 30 minutes away.
 
 In production the Worker reads these as secrets (see [Hosting on Cloudflare](#hosting-on-cloudflare)), and the build reads `REMOVAL_EMAIL` and the Google pair from `.env.local`.
@@ -114,18 +115,20 @@ src/
     labels.ts             human labels for enum-like columns
     format.ts             pay, date and time formatting
     applied.ts            the "applied" store: localStorage, or the account when signed in
+    activity.ts           counts a signed-in user's visits, page views and active time
     google-sign-in.ts     whether Google sign-in is set up, read at build time
     site.ts               site name, thresholds, removal contact
 worker/
   index.ts                the Cloudflare Worker: routes the few requests that aren't static files
   auth.ts                 better-auth config
   db.ts                   the accounts database over Neon's HTTP API
-  applied.ts, feedback.ts, report.ts, mcp.ts, feed.ts
+  activity.ts, applied.ts, feedback.ts, report.ts, mcp.ts, feed.ts
 mcp-stdio/                the same MCP tools over stdio, reading the public JSON API (see "MCP server")
 scripts/
   cloudflare-assets.mjs   after the build: writes out/_headers, trims out/ to fit the free plan
   deploy.mjs              builds and deploys to Cloudflare
   reports.mjs             prints the job reports (npm run reports)
+  activity.mjs            prints signed-in users' activity (npm run activity)
 ```
 
 The site is a static export (`output: "export"` in `next.config.ts`): `next build` writes every page to `out/`, and nothing renders per request. A static export ignores `headers()`, `redirects()` and `rewrites()`, so `out/_headers` comes from `scripts/cloudflare-assets.mjs` and `out/_redirects` from `src/app/%5Fredirects`.
