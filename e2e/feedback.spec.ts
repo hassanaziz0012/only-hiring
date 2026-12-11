@@ -69,7 +69,7 @@ test.describe("job reports", () => {
     await expect(page.getByRole("button", { name: "Not really hiring" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("a second tap takes a report back, from the database and the page", async ({ page }) => {
+  test("another reason replaces the report, and a second tap takes it back", async ({ page }) => {
     await fakeGtag(page);
     await page.goto("/jobs/e2etest1");
     const count = async (reason: string) =>
@@ -81,26 +81,43 @@ test.describe("job reports", () => {
 
     await scam.click();
     await expect(status).toContainText("Reported as looking like a scam.");
-    await notHiring.click();
-    await expect(status).toContainText("Reported as not really hiring.");
     expect(await count("scam")).toBe(before.scam + 1);
 
-    await scam.click();
-    await expect(status).toHaveText("Taken back. No longer reported as looking like a scam.");
-    await expect(scam).toHaveAttribute("aria-pressed", "false");
+    // Picking another reason replaces it, on the page and in the database.
+    await notHiring.click();
+    await expect(status).toContainText("Reported as not really hiring instead of looking like a scam.");
     await expect(notHiring).toHaveAttribute("aria-pressed", "true");
+    await expect(scam).toHaveAttribute("aria-pressed", "false");
     expect(await count("scam")).toBe(before.scam);
     expect(await count("not_hiring")).toBe(before.not_hiring + 1);
-    expect(await gaEvents(page)).toContainEqual({ name: "job_report_undo", params: { reason: "scam" } });
+    expect(await gaEvents(page)).toContainEqual({ name: "job_report", params: { reason: "not_hiring", replaced: "scam" } });
 
     await page.reload();
-    await expect(scam).toHaveAttribute("aria-pressed", "false");
     await expect(notHiring).toHaveAttribute("aria-pressed", "true");
+    await expect(scam).toHaveAttribute("aria-pressed", "false");
+
+    // A second tap takes it back.
+    await notHiring.click();
+    await expect(status).toHaveText("Taken back. No longer reported as not really hiring.");
+    await expect(notHiring).toHaveAttribute("aria-pressed", "false");
+    expect(await count("not_hiring")).toBe(before.not_hiring);
+    expect(await count("scam")).toBe(before.scam);
+    expect(await gaEvents(page)).toContainEqual({ name: "job_report_undo", params: { reason: "not_hiring" } });
+
+    await page.reload();
+    await expect(notHiring).toHaveAttribute("aria-pressed", "false");
 
     // And it can be sent again.
     await scam.click();
     await expect(scam).toHaveAttribute("aria-pressed", "true");
     expect(await count("scam")).toBe(before.scam + 1);
+  });
+
+  test("a browser that ticked two reasons before shows only the last one", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("oh-job-reports", JSON.stringify({ e2etest0: ["filled", "scam"] })));
+    await page.goto("/jobs/e2etest0");
+    await expect(page.getByRole("button", { name: "Looks like a scam" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Already filled" })).toHaveAttribute("aria-pressed", "false");
   });
 
   test("the Worker refuses jobs that aren't on the board and unknown reasons", async ({ request }) => {

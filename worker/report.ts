@@ -7,12 +7,13 @@ import { ipHash } from "./ip";
 
 // /api/report: the one-tap reports on a job page ("Already filled", "Not really hiring", "Looks like a scam").
 // Stored in the accounts database's job_report table, anonymously; scripts/reports.mjs prints them. A visitor
-// reporting the same job for the same reason again counts once, and can take a report back by tapping it again.
+// has one report per job: the same reason again counts once, another reason replaces it, and tapping the marked
+// one again takes it back.
 
 const MAX_PER_HOUR = 30;
 
 /**
- * POST sends a report, DELETE withdraws it. Body { jobId: string, reason: "filled" | "not_hiring" | "scam" }.
+ * POST sends a report (replacing this visitor's earlier one on the job), DELETE withdraws it. Body { jobId: string, reason: "filled" | "not_hiring" | "scam" }.
  * A withdrawal removes the row this visitor (by IP hash) sent; one from a different IP can't be matched.
  */
 export async function report(request: Request, env: Env, db: Db): Promise<Response> {
@@ -50,8 +51,10 @@ export async function report(request: Request, env: Env, db: Db): Promise<Respon
     return Response.json({ error: "That's a lot of reports at once. Try again in an hour." }, { status: 429 });
   }
 
+  // One report per visitor per job: a different reason replaces the earlier one. One statement, so it's atomic.
   await db.query(
-    "INSERT INTO job_report (job_id, reason, ip_hash) VALUES ($1, $2, $3) ON CONFLICT (job_id, reason, ip_hash) DO NOTHING",
+    `WITH replaced AS (DELETE FROM job_report WHERE job_id = $1 AND ip_hash = $3 AND reason <> $2)
+     INSERT INTO job_report (job_id, reason, ip_hash) VALUES ($1, $2, $3) ON CONFLICT (job_id, reason, ip_hash) DO NOTHING`,
     [jobId, reason, hash],
   );
   return Response.json({ ok: true });
