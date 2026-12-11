@@ -15,6 +15,7 @@ import {
   TEST_TASK_LABELS,
 } from "@/lib/labels";
 import { AppliedToggle } from "./AppliedToggle";
+import { JobReport } from "./JobReport";
 import { RedditLink } from "./RedditLink";
 import { ScamScore, scoreText } from "./ScamScore";
 import { ExactTime, RelativeTime } from "./RelativeTime";
@@ -152,24 +153,27 @@ export function JobDetail({ job, fetchedAt }: { job: Job; fetchedAt: string }) {
           </div>
 
           <aside className="lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1" aria-label="Apply">
-            <div className="bg-mint p-6 text-mint-ink lg:sticky lg:top-6 md:p-8">
-              <p className="text-lead font-bold">Apply on Reddit</p>
-              <p className="mt-2">
-                {job.applyMethod ? `${labelFor(APPLY_METHOD_LABELS, job.applyMethod)}.` : "The post explains how to apply."} Read
-                the full post first.
-              </p>
-              <RedditLink className="btn mt-6 w-full" href={job.redditUrl} />
-              {(profileUrl || communityUrl) && (
-                <div className="mt-2 flex gap-2">
-                  {profileUrl && <SecondaryRedditLink href={profileUrl} label="View user profile" detail={`u/${job.author}`} />}
-                  {communityUrl && (
-                    <SecondaryRedditLink href={communityUrl} label="View community" detail={`r/${job.subreddit}`} />
-                  )}
+            <div className="lg:sticky lg:top-6">
+              <div className="bg-mint p-6 text-mint-ink md:p-8">
+                <p className="text-lead font-bold">Apply on Reddit</p>
+                <p className="mt-2">
+                  {job.applyMethod ? `${labelFor(APPLY_METHOD_LABELS, job.applyMethod)}.` : "The post explains how to apply."} Read
+                  the full post first.
+                </p>
+                <RedditLink className="btn mt-6 w-full" href={job.redditUrl} />
+                {(profileUrl || communityUrl) && (
+                  <div className="mt-2 flex gap-2">
+                    {profileUrl && <SecondaryRedditLink href={profileUrl} label="View user profile" detail={`u/${job.author}`} />}
+                    {communityUrl && (
+                      <SecondaryRedditLink href={communityUrl} label="View community" detail={`r/${job.subreddit}`} />
+                    )}
+                  </div>
+                )}
+                <div className="mt-3">
+                  <AppliedToggle id={job.id} title={job.jobTitle} size="large" />
                 </div>
-              )}
-              <div className="mt-3">
-                <AppliedToggle id={job.id} title={job.jobTitle} size="large" />
               </div>
+              <JobReport jobId={job.id} />
             </div>
           </aside>
 

@@ -13,7 +13,8 @@
     "deploy": "node scripts/deploy.mjs",
     "lint": "eslint",
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "reports": "node scripts/reports.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",

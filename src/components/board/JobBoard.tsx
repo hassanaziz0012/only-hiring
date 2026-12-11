@@ -4,7 +4,9 @@ import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState
 import { useAppliedIds } from "@/lib/applied";
 import { countLabel } from "@/lib/format";
 import { isExpired, isLikelyScam, type Job } from "@/lib/jobs";
+import { recordBoardLook, type NewSince } from "@/lib/new-since";
 import { EXPIRY_DAYS } from "@/lib/site";
+import { track } from "@/lib/track";
 import { JobItem } from "../JobItem";
 import { FilterPanel } from "./FilterPanel";
 import {
@@ -23,6 +25,7 @@ import {
 } from "./filters";
 import { useMinuteClock, useUrlFilters } from "./hooks";
 import { loadBoard, loadedBoard } from "./load";
+import { trackFilterChange, useBoardTracking } from "./tracking";
 
 // How long typing has to pause before the search is written to the URL.
 const URL_WRITE_DELAY_MS = 200;
@@ -107,10 +110,13 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
   useEffect(() => () => window.clearTimeout(writeTimer.current), []);
 
   const update = (patch: Partial<Filters>) => {
+    trackFilterChange(urlFilters, patch);
     window.clearTimeout(writeTimer.current);
     setFilters({ ...urlFilters, q: query, ...patch });
   };
   const clear = () => {
+    track("filters_clear");
+    setOnlyNew(false);
     window.clearTimeout(writeTimer.current);
     setQuery("");
     setFilters({ ...DEFAULT_FILTERS, sort: urlFilters.sort });
@@ -131,6 +137,16 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
     for (const job of jobs) (isExpired(job, now) ? older : fresh).push(job);
     return { fresh, older };
   }, [jobs, now]);
+
+  // Jobs that weren't on the board at this browser's last visit. Worked out once, when the full list arrives.
+  const [newSince, setNewSince] = useState<NewSince | null>(null);
+  const [onlyNew, setOnlyNew] = useState(false);
+  const lookedRef = useRef(false);
+  useEffect(() => {
+    if (!full || lookedRef.current) return;
+    lookedRef.current = true;
+    setNewSince(recordBoardLook(fresh.map((j) => j.id)));
+  }, [full, fresh]);
 
   const view = useMemo(() => {
     const pool = fresh.filter((j) => visibleByScamRule(j, filters));
@@ -155,7 +171,14 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
     };
   }, [jobs, fresh, older, filters, applied]);
 
-  const groups = useMemo(() => groupJobs(view.visible, filters.sort, now, timeZone), [view.visible, filters.sort, now, timeZone]);
+  const newVisible = useMemo(
+    () => (newSince ? view.visible.filter((j) => newSince.ids.has(j.id)) : []),
+    [newSince, view.visible],
+  );
+  // "Show only new" lasts while anything new matches; it isn't a filter in the URL.
+  const showingNew = onlyNew && newVisible.length > 0;
+  const listed = showingNew ? newVisible : view.visible;
+  const groups = useMemo(() => groupJobs(listed, filters.sort, now, timeZone), [listed, filters.sort, now, timeZone]);
   // How many cards are drawn. Back to the first page whenever the filters or sort change.
   const [paging, setPaging] = useState({ filters, size: PAGE_SIZE });
   const size = paging.filters === filters ? paging.size : PAGE_SIZE;
@@ -170,15 +193,23 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
     }
     return out;
   }, [groups, size, preview.jobs.length]);
-  const remaining = view.visible.length - shown.reduce((n, g) => n + g.jobs.length, 0);
+  const remaining = listed.length - shown.reduce((n, g) => n + g.jobs.length, 0);
   const filtered = isFiltered(filters);
   const filterCount = activeFilterCount(filters);
   // The same filters as an RSS feed, when any of them carry over (the applied filter doesn't).
   const feedQuery = feedSearch(urlFilters);
   // Before the full list arrives, only the unfiltered, newest-first board can be shown.
   const waiting = loading && (filtered || filters.sort !== "newest");
-  const count = loading ? (waiting ? null : preview.open) : view.visible.length;
+  const count = loading ? (waiting ? null : preview.open) : listed.length;
   const hiddenScams = loading ? preview.scams : view.hiddenScams;
+
+  useBoardTracking({
+    filters,
+    count: view.visible.length,
+    ready: !loading,
+    olderMatches: view.olderVisible.length,
+    hiddenScams: view.hiddenScams,
+  });
 
   const panel = (
     <FilterPanel
@@ -252,14 +283,23 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
                   <>
                     <strong className="tabular-nums">{countLabel(count, "job")}</strong>{" "}
                     <span className="text-muted">
-                      {filtered ? "match" : `posted in the last ${EXPIRY_DAYS} days`}
+                      {showingNew
+                        ? `new since your last visit${filtered ? ", matching your filters" : ""}`
+                        : filtered
+                          ? "match"
+                          : `posted in the last ${EXPIRY_DAYS} days`}
                     </span>
                   </>
                 )}
               </p>
               <div className="flex items-center gap-5">
                 {feedQuery && (
-                  <a href={`/feed.xml${feedQuery}`} className="link text-body" type="application/rss+xml">
+                  <a
+                    href={`/feed.xml${feedQuery}`}
+                    className="link text-body"
+                    type="application/rss+xml"
+                    onClick={() => track("rss_click")}
+                  >
                     RSS for these filters
                   </a>
                 )}
@@ -276,6 +316,27 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
             {filters.sort === "pay" && (
               <p className="mt-2 max-w-[60ch] text-small text-muted">
                 Grouped by pay type and currency, so hourly and yearly rates aren&apos;t mixed. Amounts aren&apos;t converted.
+              </p>
+            )}
+
+            {!loading && newVisible.length > 0 && (
+              <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-body">
+                {!showingNew && (
+                  <span>
+                    <strong className="text-accent tabular-nums">{newVisible.length} new</strong> since your last visit
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="link font-bold"
+                  aria-pressed={showingNew}
+                  onClick={() => {
+                    track("new_jobs_toggle", { only_new: showingNew ? 0 : 1, new_count: newVisible.length });
+                    setOnlyNew(!showingNew);
+                  }}
+                >
+                  {showingNew ? "Show all jobs" : "Show only new"}
+                </button>
               </p>
             )}
 
@@ -303,7 +364,14 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
                     </div>
                     <div className="mt-8 space-y-12 md:mt-10 md:space-y-14">
                       {group.jobs.map((job) => (
-                        <JobItem key={job.id} job={job} now={now} timeZone={timeZone} applied={applied.has(job.id)} />
+                        <JobItem
+                          key={job.id}
+                          job={job}
+                          now={now}
+                          timeZone={timeZone}
+                          applied={applied.has(job.id)}
+                          isNew={newSince?.ids.has(job.id)}
+                        />
                       ))}
                     </div>
                   </section>
@@ -456,7 +524,10 @@ function OlderPosts({
 }) {
   const [size, setSize] = useState(PAGE_SIZE);
   return (
-    <details className="group mt-28 bg-surface md:mt-36">
+    <details
+      className="group mt-28 bg-surface md:mt-36"
+      onToggle={(e) => e.currentTarget.open && track("older_posts_open", { count: jobs.length })}
+    >
       <summary className="shell block py-8 md:py-12">
         <span className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
           <span className="head lowercase">

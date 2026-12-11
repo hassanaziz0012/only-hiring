@@ -44,7 +44,8 @@ const DEPLOY_TIMEOUT_MS = 20 * 60 * 1000;
 // What the auth tests cover. Keep in step with the paths in .github/workflows/auth-tests.yml.
 const AUTH_PATHS = [
   "worker", "src/lib/auth-client.ts", "src/lib/session.ts", "src/lib/account-dialog.ts", "src/lib/google-sign-in.ts",
-  "src/lib/applied.ts", "src/components/account", "src/components/SiteHeader.tsx", "src/components/MobileMenu.tsx",
+  "src/lib/applied.ts", "src/components/account", "src/components/JobReport.tsx", "src/lib/job-report.ts",
+  "src/lib/new-since.ts", "src/components/board", "src/components/JobDetail.tsx", "src/components/SiteHeader.tsx", "src/components/MobileMenu.tsx",
   "src/app/layout.tsx", "db/schema.sql", "e2e", "playwright.config.ts", "wrangler.jsonc", "next.config.ts",
   "package.json", "package-lock.json",
 ];

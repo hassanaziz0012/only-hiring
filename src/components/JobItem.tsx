@@ -41,12 +41,15 @@ export const JobItem = memo(function JobItem({
   now,
   timeZone,
   applied,
+  isNew = false,
   headingLevel = 3,
 }: {
   job: Job;
   now: number;
   timeZone?: string;
   applied: boolean;
+  /** Not on the board at this browser's last visit. */
+  isNew?: boolean;
   headingLevel?: 2 | 3;
 }) {
   const pay = formatPay(job);
@@ -76,6 +79,7 @@ export const JobItem = memo(function JobItem({
         <span className="text-body md:absolute md:top-0 md:left-0">
           <JobAge postedAt={job.postedAt} now={now} timeZone={timeZone} />
         </span>
+        {isNew && <span className="font-bold text-accent">New</span>}
         <span>r/{job.subreddit}</span>
         {applied && <span className="font-bold text-ink">You applied</span>}
       </p>

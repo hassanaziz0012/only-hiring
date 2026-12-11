@@ -72,13 +72,21 @@ The jobs come from `data/jobs.json` and `data/subreddit-stats.json`, which the p
 
 `RESEND_API_KEY` is optional: it emails each message from the header's Feedback dialog to `REMOVAL_EMAIL`, sent from `feedback@hassandev.me` (a domain verified in Resend). Messages are also stored in the accounts database's `feedback` table, so a failed email loses nothing (`emailed` stays false). Each IP can send 5 an hour.
 
+### Quiet feedback
+
+Few people write feedback, so the site also learns from what they do:
+
+- **Job reports.** Each job page has three one-tap buttons under the apply box: "Already filled", "Not really hiring" and "Looks like a scam". The Worker (`/api/report`, `worker/report.ts`) stores them in the accounts database's `job_report` table: job ID, reason, a salted IP hash and the time, no account. A visitor counts once per job and reason, and can send 30 an hour. `npm run reports` prints the last 30 days, most-reported jobs first (`-- --days 7`, `-- --json`).
+- **Board events, in Google Analytics** (`src/components/board/tracking.ts`): `search` (`search_term`, `results`) for each search once typing settles, `board_no_results` (`search_term`, `filters`, `older_matches`, `hidden_scams`) when a search or filter finds nothing, `filter_change` (`filter`, `value`), `filters_clear`, `rss_click`, `older_posts_open`, `new_jobs_toggle` and `job_report` (`reason`). The site stores none of these itself. To see the parameters in GA's reports, register them as event-scoped custom dimensions (Admin, Custom definitions); `search_term` is built in.
+- **New since your last visit.** The board marks jobs that weren't there at the browser's last visit, and can show them alone. It's kept only in `localStorage` (`src/lib/new-since.ts`): a visit starts after 30 minutes away.
+
 In production the Worker reads these as secrets (see [Hosting on Cloudflare](#hosting-on-cloudflare)), and the build reads `REMOVAL_EMAIL` and the Google pair from `.env.local`.
 
 Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`.
 
 ### Auth tests
 
-`npm run test:e2e` tests sign-up and sign-in in a real browser (Playwright): email and password, and Google. It needs Docker, and Chromium once (`npx playwright install chromium`). It never touches the real accounts database: `e2e/setup.ts` starts a fresh Postgres with `db/schema.sql` behind Neon's HTTP API in Docker, builds the working tree with made-up jobs (`e2e/fixtures/`) in `.e2e-build/`, and runs the Worker with wrangler on http://localhost:8788. Google is faked: an automated browser can't sign in to a real Google account, so the tests stand in for Google's sign-in page and token endpoint, and check what the site sends them. About a minute; `E2E_KEEP_BUILD=1` reuses the pages built last time.
+`npm run test:e2e` tests sign-up and sign-in in a real browser (Playwright): email and password, and Google. `e2e/feedback.spec.ts` also covers the job reports, the board events and "new since your last visit". It needs Docker, and Chromium once (`npx playwright install chromium`). It never touches the real accounts database: `e2e/setup.ts` starts a fresh Postgres with `db/schema.sql` behind Neon's HTTP API in Docker, builds the working tree with made-up jobs (`e2e/fixtures/`) in `.e2e-build/`, and runs the Worker with wrangler on http://localhost:8788. Google is faked: an automated browser can't sign in to a real Google account, so the tests stand in for Google's sign-in page and token endpoint, and check what the site sends them. About a minute; `E2E_KEEP_BUILD=1` reuses the pages built last time.
 
 They run on GitHub Actions for every push and pull request that touches the auth code (`.github/workflows/auth-tests.yml`), and `npm run deploy` runs them first when that code changed since they last passed.
 
@@ -96,6 +104,7 @@ src/
   components/
     account/              sign-in dialog, header link, session sync
     FeedbackNav.tsx       header Feedback link and dialog (posts to /api/feedback, in the Worker)
+    JobReport.tsx         the job page's one-tap reports (posts to /api/report)
     board/                client-side filters, search, sorting, grouping
     JobItem.tsx           one job in the list
     JobDetail.tsx         the detail view
@@ -111,11 +120,12 @@ worker/
   index.ts                the Cloudflare Worker: routes the few requests that aren't static files
   auth.ts                 better-auth config
   db.ts                   the accounts database over Neon's HTTP API
-  applied.ts, feedback.ts, mcp.ts, feed.ts
+  applied.ts, feedback.ts, report.ts, mcp.ts, feed.ts
 mcp-stdio/                the same MCP tools over stdio, reading the public JSON API (see "MCP server")
 scripts/
   cloudflare-assets.mjs   after the build: writes out/_headers, trims out/ to fit the free plan
   deploy.mjs              builds and deploys to Cloudflare
+  reports.mjs             prints the job reports (npm run reports)
 ```
 
 The site is a static export (`output: "export"` in `next.config.ts`): `next build` writes every page to `out/`, and nothing renders per request. A static export ignores `headers()`, `redirects()` and `rewrites()`, so `out/_headers` comes from `scripts/cloudflare-assets.mjs` and `out/_redirects` from `src/app/%5Fredirects`.

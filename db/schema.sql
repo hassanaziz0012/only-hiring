@@ -41,3 +41,18 @@ create table feedback (
 );
 
 create index feedback_ip_hash_created_at_idx on feedback (ip_hash, created_at);
+
+-- One-tap reports from a job page: "Already filled", "Not really hiring", "Looks like a scam". Anonymous, like
+-- feedback: ip_hash (the same salted hash) only rate-limits and stops one visitor counting twice for the same
+-- reason. job_id matches the job's ID on the board; there's no jobs table here to point at. scripts/reports.mjs
+-- prints them.
+create table job_report (
+  id bigint generated always as identity primary key,
+  job_id text not null,
+  reason text not null check (reason in ('filled', 'not_hiring', 'scam')),
+  ip_hash text not null,
+  created_at timestamptz not null default now(),
+  unique (job_id, reason, ip_hash)
+);
+
+create index job_report_ip_hash_created_at_idx on job_report (ip_hash, created_at);
