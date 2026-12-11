@@ -24,8 +24,8 @@ export const metadata: Metadata = {
 };
 
 // Update both when the policy's substance changes.
-const UPDATED = "1 December 2026";
-const UPDATED_ISO = "2026-12-01";
+const UPDATED = "11 December 2026";
+const UPDATED_ISO = "2026-12-11";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -102,7 +102,7 @@ export default function PrivacyPage() {
               </li>
             </List>
             <p>
-              Sign-in attempts are counted per IP address for a short time to block abuse. We never send you email.
+              Sign-in attempts are counted per IP address for a short time to block abuse. We may occasionally email you, for example to ask for feedback.
             </p>
           </Section>
 
@@ -118,7 +118,7 @@ export default function PrivacyPage() {
             <List>
               <li>Cloudflare hosts the site and runs the page-view counts.</li>
               <li>Neon hosts the accounts database, in the US.</li>
-              <li>Resend delivers feedback messages to my inbox.</li>
+              <li>Resend delivers feedback messages to my inbox, and any emails I send you.</li>
               <li>Google runs Google Analytics, and handles sign-in if you choose it.</li>
             </List>
           </Section>
