@@ -4,8 +4,9 @@ import { useState, useSyncExternalStore } from "react";
 import { REPORT_PATH, REPORT_REASONS, type ReportReason } from "@/lib/job-report";
 import { track } from "@/lib/track";
 
-// One-tap reports under the apply box. No form and no text: a tap sends it. Which reasons this browser has
-// already sent for each job is kept in localStorage, so the buttons stay marked on the next visit.
+// One-tap reports under the apply box. No form and no text: a tap sends it, and tapping it again takes it back.
+// Which reasons this browser has sent for each job is kept in localStorage, so the buttons stay marked on the
+// next visit.
 
 const KEY = "oh-job-reports";
 const MAX_JOBS = 300;
@@ -30,9 +31,15 @@ function read(): Record<string, ReportReason[]> {
   return cachedMap;
 }
 
-function remember(jobId: string, reason: ReportReason) {
+function remember(jobId: string, reason: ReportReason, reported: boolean) {
   const map = { ...read() };
-  map[jobId] = [...new Set([...(map[jobId] ?? []), reason])];
+  const reasons = (map[jobId] ?? []).filter((r) => r !== reason);
+  if (reported) {
+    // Re-added at the end, so a job reported again counts as recent.
+    delete map[jobId];
+    map[jobId] = [...reasons, reason];
+  } else if (reasons.length) map[jobId] = reasons;
+  else delete map[jobId];
   // Keep the most recent jobs only; the order of keys is insertion order.
   const ids = Object.keys(map);
   for (const id of ids.slice(0, Math.max(0, ids.length - MAX_JOBS))) delete map[id];
@@ -53,19 +60,22 @@ export function JobReport({ jobId }: { jobId: string }) {
   const [sending, setSending] = useState<ReportReason | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
-  async function send(reason: ReportReason) {
+  // A tap on a marked report withdraws it.
+  async function toggle(reason: ReportReason) {
+    const withdraw = reported.includes(reason);
     setSending(reason);
     setMessage(null);
     const res = await fetch(REPORT_PATH, {
-      method: "POST",
+      method: withdraw ? "DELETE" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jobId, reason }),
     }).catch(() => null);
     setSending(null);
     if (res?.ok) {
-      remember(jobId, reason);
-      track("job_report", { reason });
-      setMessage({ text: `Thanks. Reported as ${REPORT_REASONS[reason].done}.`, error: false });
+      remember(jobId, reason, !withdraw);
+      track(withdraw ? "job_report_undo" : "job_report", { reason });
+      const done = REPORT_REASONS[reason].done;
+      setMessage({ text: withdraw ? `Taken back. No longer reported as ${done}.` : `Thanks. Reported as ${done}. Tap it again to take it back.`, error: false });
       return;
     }
     const data: { error?: string } | null = await res?.json().catch(() => null);
@@ -85,12 +95,10 @@ export function JobReport({ jobId }: { jobId: string }) {
               key={reason}
               type="button"
               aria-pressed={done}
-              disabled={done || sending !== null}
-              onClick={() => send(reason)}
-              className={`inline-flex min-h-11 items-center gap-1.5 px-3 text-small font-bold transition-colors duration-150 ${
-                done
-                  ? "bg-ink text-ground"
-                  : "shadow-[inset_0_0_0_2px_currentColor] hover:bg-surface disabled:cursor-wait disabled:opacity-60"
+              disabled={sending !== null}
+              onClick={() => toggle(reason)}
+              className={`inline-flex min-h-11 items-center gap-1.5 px-3 text-small font-bold transition-colors duration-150 disabled:cursor-wait disabled:opacity-60 ${
+                done ? "bg-ink text-ground hover:opacity-85" : "shadow-[inset_0_0_0_2px_currentColor] hover:bg-surface"
               }`}
             >
               {done && (
