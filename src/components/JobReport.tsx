@@ -1,45 +1,46 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { REPORT_PATH, REPORT_REASONS, type ReportReason } from "@/lib/job-report";
+import { isReportReason, REPORT_PATH, REPORT_REASONS, type ReportReason } from "@/lib/job-report";
 import { track } from "@/lib/track";
 
-// One-tap reports under the apply box. No form and no text: a tap sends it, and tapping it again takes it back.
-// Which reasons this browser has sent for each job is kept in localStorage, so the buttons stay marked on the
-// next visit.
+// One-tap reports under the apply box. No form and no text: a tap sends it, tapping it again takes it back, and
+// tapping another reason replaces it (one report per job). The reason this browser sent for each job is kept in
+// localStorage, so the button stays marked on the next visit.
 
 const KEY = "oh-job-reports";
 const MAX_JOBS = 300;
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
-let cachedMap: Record<string, ReportReason[]> = {};
+let cachedMap: Record<string, ReportReason> = {};
 
-function read(): Record<string, ReportReason[]> {
+function read(): Record<string, ReportReason> {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(KEY);
   } catch {}
   if (raw !== cachedRaw) {
     cachedRaw = raw;
+    cachedMap = {};
     try {
       const parsed: unknown = raw ? JSON.parse(raw) : {};
-      cachedMap = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, ReportReason[]>) : {};
-    } catch {
-      cachedMap = {};
-    }
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [id, value] of Object.entries(parsed)) {
+          // Earlier versions kept a list per job; the last one sent wins.
+          const reason: unknown = Array.isArray(value) ? value.at(-1) : value;
+          if (isReportReason(reason)) cachedMap[id] = reason;
+        }
+      }
+    } catch {}
   }
   return cachedMap;
 }
 
-function remember(jobId: string, reason: ReportReason, reported: boolean) {
+function remember(jobId: string, reason: ReportReason | null) {
   const map = { ...read() };
-  const reasons = (map[jobId] ?? []).filter((r) => r !== reason);
-  if (reported) {
-    // Re-added at the end, so a job reported again counts as recent.
-    delete map[jobId];
-    map[jobId] = [...reasons, reason];
-  } else if (reasons.length) map[jobId] = reasons;
-  else delete map[jobId];
+  // Re-added at the end, so a job reported again counts as recent.
+  delete map[jobId];
+  if (reason) map[jobId] = reason;
   // Keep the most recent jobs only; the order of keys is insertion order.
   const ids = Object.keys(map);
   for (const id of ids.slice(0, Math.max(0, ids.length - MAX_JOBS))) delete map[id];
@@ -53,16 +54,16 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };
-const NONE: ReportReason[] = [];
 
 export function JobReport({ jobId }: { jobId: string }) {
-  const reported = useSyncExternalStore(subscribe, () => read()[jobId] ?? NONE, () => NONE);
+  const reported = useSyncExternalStore(subscribe, () => read()[jobId] ?? null, () => null);
   const [sending, setSending] = useState<ReportReason | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
-  // A tap on a marked report withdraws it.
+  // A tap on the marked report withdraws it; a tap on another one replaces it (the Worker drops the old row).
   async function toggle(reason: ReportReason) {
-    const withdraw = reported.includes(reason);
+    const withdraw = reported === reason;
+    const replaced = withdraw ? null : reported;
     setSending(reason);
     setMessage(null);
     const res = await fetch(REPORT_PATH, {
@@ -72,10 +73,15 @@ export function JobReport({ jobId }: { jobId: string }) {
     }).catch(() => null);
     setSending(null);
     if (res?.ok) {
-      remember(jobId, reason, !withdraw);
-      track(withdraw ? "job_report_undo" : "job_report", { reason });
+      remember(jobId, withdraw ? null : reason);
+      track(withdraw ? "job_report_undo" : "job_report", replaced ? { reason, replaced } : { reason });
       const done = REPORT_REASONS[reason].done;
-      setMessage({ text: withdraw ? `Taken back. No longer reported as ${done}.` : `Thanks. Reported as ${done}. Tap it again to take it back.`, error: false });
+      setMessage({
+        text: withdraw
+          ? `Taken back. No longer reported as ${done}.`
+          : `Thanks. Reported as ${done}${replaced ? ` instead of ${REPORT_REASONS[replaced].done}` : ""}. Tap it again to take it back.`,
+        error: false,
+      });
       return;
     }
     const data: { error?: string } | null = await res?.json().catch(() => null);
@@ -89,7 +95,7 @@ export function JobReport({ jobId }: { jobId: string }) {
       </h2>
       <div className="mt-2 flex flex-wrap gap-2">
         {(Object.keys(REPORT_REASONS) as ReportReason[]).map((reason) => {
-          const done = reported.includes(reason);
+          const done = reported === reason;
           return (
             <button
               key={reason}
