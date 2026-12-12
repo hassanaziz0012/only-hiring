@@ -235,6 +235,8 @@ function whereText(j) {
       return `Remote (${shown.join(", ")}${more > 0 ? ` +${more}` : ""})`;
     }
   }
+  // "Remote; eligible countries not specified" already names the mode, so don't print "Remote, Remote; …"
+  if (mode && j.location?.toLowerCase().startsWith(mode.toLowerCase())) return j.location;
   return [mode, j.location].filter(Boolean).join(", ") || null;
 }
 
