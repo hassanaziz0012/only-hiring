@@ -16,6 +16,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { SOCIAL } from "./social-fakes";
 import * as miniflare from "miniflare";
 import { unstable_startWorker } from "wrangler";
 import {
@@ -191,6 +192,8 @@ export default async function globalSetup() {
   const worker = await unstable_startWorker({
     config: join(dir, "wrangler.jsonc"),
     bindings: {
+      // Telegram and Bluesky, faked by social.spec.ts (social-fakes.ts). The cron only runs when a test triggers it.
+      ...Object.fromEntries(Object.entries(SOCIAL).map(([name, value]) => [name, { type: "plain_text" as const, value }])),
       SITE_URL: { type: "plain_text", value: BASE_URL },
       EXTRA_HOSTS: { type: "plain_text", value: "localhost:*,127.0.0.1:*" },
       NOINDEX: { type: "plain_text", value: "1" },
