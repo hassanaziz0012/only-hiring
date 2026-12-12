@@ -5,7 +5,8 @@ import type { Env } from "./env";
 
 // Optional accounts, so "applied" marks survive cleared browser data and follow the visitor
 // across devices. Email and password, plus Google when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET
-// are set. No email is ever sent, so there's no verification or password reset. Users and their
+// are set. Accounts send no email, so there's no verification or password reset (the weekly email,
+// worker/newsletter.ts, is separate). Users and their
 // marks live in the accounts database (DATABASE_URL). Schema: db/schema.sql.
 //
 // Password accounts are never email-verified, so better-auth refuses to link a Google sign-in to

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DataError } from "@/components/DataError";
 import { JobRow, StatTile } from "@/components/JobRow";
+import { NewsletterBox } from "@/components/newsletter/NewsletterBox";
 import { ProseSection } from "@/components/ProseSection";
 import { ExactTime } from "@/components/RelativeTime";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -201,6 +202,11 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
             </>
           )}
         </section>
+
+        {/* The weekly email leads with remote jobs open worldwide, so it's offered where people look for them. */}
+        {cat.role === null && (
+          <NewsletterBox source="remote" title="Remote jobs open worldwide, once a week" className="mt-14 md:mt-20" />
+        )}
 
         <div className="mt-24 space-y-14 md:mt-32">
           <ProseSection id="about" title={`About ${cat.noun} on Reddit`}>

@@ -8,6 +8,7 @@ import type { Env } from "./env";
 import { feed } from "./feed";
 import { feedback } from "./feedback";
 import { mcp } from "./mcp";
+import { newsletter } from "./newsletter";
 import { report } from "./report";
 import { reportError } from "./sentry";
 import { socialJobFeed } from "./social";
@@ -50,6 +51,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === "/api/applied") return applied(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/feedback") return feedback(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/report") return report(request, env, accountsDb(env.DATABASE_URL));
+  if (pathname === "/api/subscribe" || pathname === "/api/subscribe/confirm") return newsletter(request, env);
   if (pathname === "/mcp") return mcp(request, env);
   if (pathname === "/feed.xml") return feed(request, env);
   if (pathname.startsWith("/api/jobs/")) return jobDetail(env, decodeURIComponent(pathname.slice("/api/jobs/".length)));

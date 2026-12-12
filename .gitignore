@@ -74,6 +74,9 @@ next-env.d.ts
 /marketing/drafts-*.md
 /marketing/journalist-opportunities.md
 
+# The weekly email's dry runs (npm run newsletter)
+/.newsletter/
+
 # Playwright (npm run test:e2e)
 /test-results/
 /playwright-report/
