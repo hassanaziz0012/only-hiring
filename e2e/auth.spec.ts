@@ -2,7 +2,7 @@
 // local copy of the accounts database. setup.ts starts them. Google itself is faked (see fakeGoogle below).
 
 import { expect, test, type Page } from "@playwright/test";
-import { BASE_URL, GOOGLE_CLIENT_ID, googleCode, sql, type GoogleUser } from "./env";
+import { BASE_URL, GOOGLE_CLIENT_ID, googleCode, quietNewsletterPrompt, sql, type GoogleUser } from "./env";
 
 let counter = 0;
 /** An address no other test uses, in this run or an earlier one against the same database. */
@@ -14,6 +14,7 @@ const PASSWORD = "correct horse battery";
 test.beforeEach(async ({ context }, testInfo) => {
   const n = counter++;
   await context.setExtraHTTPHeaders({ "cf-connecting-ip": `10.${testInfo.workerIndex % 256}.${(n >> 8) % 256}.${n % 256}` });
+  await quietNewsletterPrompt(context);
 });
 
 const dialog = (page: Page) => page.getByRole("dialog");

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { SITE_NAME } from "@/lib/site";
+import { claimVisitPrompt } from "@/lib/visit-prompt";
 
 type Status = "editing" | "sending" | "sent";
 
@@ -92,6 +93,11 @@ export function FeedbackDialog() {
       }
       if (!force && active < ACTIVE_THRESHOLD_MS) return;
       if (feedbackOpen || document.querySelector("dialog[open]")) return; // retry next tick
+      // Another prompt (the account nudge, the newsletter) already had this visit.
+      if (!force && !claimVisitPrompt("feedback")) {
+        window.clearInterval(id);
+        return;
+      }
       markPrompted();
       setFeedbackOpen(true, "auto");
       window.clearInterval(id);

@@ -9,16 +9,25 @@ export interface Env {
   EXTRA_HOSTS?: string;
   /** "1" on a test deploy: the Worker's responses get X-Robots-Tag: noindex (out/_headers does the same for files). */
   NOINDEX?: string;
+  /** Newsletter signups per IP, per minute (wrangler.jsonc "ratelimits"). Missing in tests that don't configure it. */
+  NEWSLETTER_SIGNUP_LIMIT?: RateLimit;
 
   // Secrets
-  /** Accounts database (users, sessions, applied marks, activity, feedback, job reports). Tables in db/schema.sql. */
+  /** Accounts database (users, sessions, applied marks, activity, feedback, job reports). Newsletter subscribers aren't in it: they're Resend contacts. Tables in db/schema.sql. */
   DATABASE_URL: string;
   BETTER_AUTH_SECRET: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   /** Feedback is emailed here through Resend. */
   REMOVAL_EMAIL?: string;
+  /** Sends feedback and the newsletter's confirmation emails. */
   RESEND_API_KEY?: string;
+  /** The newsletter's sender, e.g. "Only Hiring <newsletter@hassandev.me>" (the default). Its domain must be verified in Resend. */
+  NEWSLETTER_FROM?: string;
+  /** The Resend segment that holds the newsletter's subscribers. Printed by `npm run newsletter -- --setup`. */
+  RESEND_NEWSLETTER_SEGMENT_ID?: string;
+  /** Signs the newsletter's confirm links (HMAC-SHA256), e.g. `openssl rand -base64 32`. Changing it voids unclicked links. */
+  NEWSLETTER_SECRET?: string;
   /** Errors and 5xx responses are reported here (worker/sentry.ts). Not secret, but kept out of the repo. */
   SENTRY_DSN?: string;
 }
