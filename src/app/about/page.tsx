@@ -252,7 +252,9 @@ export default async function AboutPage() {
                   We count page views with Cloudflare Web Analytics and Google Analytics. Google Analytics sets cookies
                   with a random ID; neither is used for ads, and there are no ad trackers. Jobs you mark as applied are saved in your browser. If you create an
                   account (optional: sign in with Google, or an email and password), they&apos;re saved to it instead, so they survive
-                  cleared browser data and show up on any device. You can delete your account at any time. The{" "}
+                  cleared browser data and show up on any device. You can delete your account at any time. If you sign up for
+                  the weekly email, Resend, which sends it, keeps your address and whether you&apos;re subscribed; the
+                  unsubscribe link in any of them stops it. The{" "}
                   <Link href="/privacy" className="link font-bold">
                     privacy policy
                   </Link>{" "}

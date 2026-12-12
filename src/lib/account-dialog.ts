@@ -1,9 +1,11 @@
 "use client";
 
 // Which account dialog view is open, plus the one-time nudge to sign up after a signed-out
-// visitor applies to a job. Dismissing the nudge keeps it away for PROMPT_SNOOZE_DAYS.
+// visitor applies to a job. Dismissing the nudge keeps it away for PROMPT_SNOOZE_DAYS. It never shows in a visit
+// that already had the newsletter popup or the feedback question (lib/visit-prompt.ts).
 
 import { useSyncExternalStore } from "react";
+import { claimVisitPrompt } from "./visit-prompt";
 
 export type AccountView = "prompt" | "signup" | "signin" | "account";
 
@@ -78,6 +80,7 @@ function promptSnoozed(): boolean {
 /** Called when a signed-out visitor applies (marks a job, or opens a post on Reddit). */
 export function promptSignUp() {
   if (!signedOut || promptedThisVisit || view !== null || promptSnoozed()) return;
+  if (!claimVisitPrompt("account")) return;
   promptedThisVisit = true;
   openAccountDialog("prompt");
 }

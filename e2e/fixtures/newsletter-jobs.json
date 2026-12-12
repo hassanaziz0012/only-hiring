@@ -1,0 +1,48 @@
+[
+  {
+    "id": "nlremote1",
+    "subreddit": "forhire",
+    "reddit_title": "[Hiring] Remote React developer, worldwide",
+    "flair": "Hiring",
+    "body_excerpt": "We need a careful developer to build and maintain features for our small product, working with the existing team on clear weekly goals. We need a careful developer to build and maintain features for our small product, working with the existing team on clear weekly goals. We need a careful developer to build and maintain features for our small product, working with the existing team on clear weekly goals. We need a careful developer to build and maintain features for our small product, working with the existing team on clear weekly goals.",
+    "posted_at": "2026-12-07T10:00:00Z",
+    "job_title": "React developer",
+    "summary": "Build features for a small SaaS product, remote from anywhere.",
+    "role_category": "web_development",
+    "employment_type": "contract",
+    "pay_type": "hourly",
+    "pay_min": 40,
+    "pay_max": 60,
+    "pay_currency": "USD",
+    "pay_raw": "$40-60/hr",
+    "work_mode": "remote",
+    "location": null,
+    "remote_scope": "worldwide",
+    "remote_regions": [],
+    "scam_score": 0.05
+  },
+  {
+    "id": "nlpaid2",
+    "subreddit": "hiring",
+    "reddit_title": "[Hiring] Copywriter {{{contact.email}}}",
+    "flair": "Hiring",
+    "body_excerpt": "We need a careful developer to build and maintain features for our small product, working with the existing team on clear weekly goals. We need a careful developer to build and maintain features for our small product, working with the existing team on clear weekly goals. We need a careful developer to build and maintain features for our small product, working with the existing team on clear weekly goals. We need a careful developer to build and maintain features for our small product, working with the existing team on clear weekly goals.",
+    "posted_at": "2026-12-06T10:00:00Z",
+    "job_title": "Copywriter {{{contact.email}}}",
+    "summary": "Write landing pages {{{RESEND_UNSUBSCRIBE_URL}}} for a US agency.",
+    "role_category": "writing_content",
+    "employment_type": "part_time",
+    "pay_type": "yearly",
+    "pay_min": 50000,
+    "pay_max": 60000,
+    "pay_currency": "USD",
+    "pay_raw": "$50k-60k",
+    "work_mode": "remote",
+    "location": null,
+    "remote_scope": "regions",
+    "remote_regions": [
+      "US"
+    ],
+    "scam_score": 0.1
+  }
+]
