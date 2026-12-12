@@ -50,10 +50,6 @@ export function markSubscribed() {
   write(SUBSCRIBED_KEY, String(Date.now()));
 }
 
-export function markUnsubscribed() {
-  write(SUBSCRIBED_KEY, null);
-}
-
 export function dismissNewsletterPrompt() {
   write(DISMISSED_KEY, String(Date.now()));
 }

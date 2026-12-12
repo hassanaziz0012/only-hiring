@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
+import { CONFIRM_LINK_DAYS } from "@/lib/newsletter";
 import { MAKER, removalEmail, SITE_NAME } from "@/lib/site";
 
 const description = `What ${SITE_NAME} stores about you, who processes it, and how to delete it.`;
@@ -112,16 +113,19 @@ export default function PrivacyPage() {
 
           <Section id="newsletter" title="The weekly email">
             <p>
-              The weekly email is optional and separate from accounts. If you sign up, we store your email address,
-              when you signed up and confirmed it, when we last sent you the weekly email, a random code for your
-              confirm and unsubscribe links, and a salted hash of your IP address that&apos;s only used to limit how
-              many signups can come from one place.
+              The weekly email is optional and separate from accounts, and nothing about it is kept in our database.
+              The list of subscribers is kept by Resend, the service that sends the emails: your email address and
+              whether you&apos;re subscribed. Resend also records whether each email was delivered, as any email
+              service does.
             </p>
             <p>
-              We send one email to confirm your address, and nothing more unless you click its link. Signups that are
-              never confirmed are deleted after 30 days. Once confirmed, you get one email a week with new jobs from the
-              site. Every one has a link to unsubscribe, and many mail apps show an Unsubscribe button too. Either
-              deletes your address and the rest of it straight away. We never share or sell your address.
+              When you sign up, we send one email to confirm your address. Your address is added to the list only when
+              you click its link, which works for {CONFIRM_LINK_DAYS} days. Then you get one
+              email a week with new jobs from the site. Every one has a link to unsubscribe, and many mail apps show an
+              Unsubscribe button too. Either marks your address as unsubscribed straight away, and you won&apos;t get
+              the weekly email again. To have your address removed from the list entirely, ask using the contact
+              details below. We never share or sell your address. Signups are counted per IP address for a minute to
+              block abuse; the IP address isn&apos;t stored.
             </p>
           </Section>
 
@@ -137,7 +141,10 @@ export default function PrivacyPage() {
             <List>
               <li>Cloudflare hosts the site and runs the page-view counts.</li>
               <li>Neon hosts the accounts database, in the US.</li>
-              <li>Resend delivers the weekly email and its confirmation, feedback messages to my inbox, and any emails I send you.</li>
+              <li>
+                Resend keeps the weekly email&apos;s list of subscribers and delivers the weekly email and its
+                confirmation, feedback messages to my inbox, and any emails I send you.
+              </li>
               <li>Google runs Google Analytics, and handles sign-in if you choose it.</li>
             </List>
           </Section>
@@ -145,12 +152,13 @@ export default function PrivacyPage() {
           <Section id="delete" title="Deleting your data">
             <p>
               Delete your account from the account menu. That removes your account, sessions, sign-in details, usage
-              counts and applied marks straight away. Feedback isn&apos;t linked to accounts. To stop the weekly email
-              and delete your address, use the unsubscribe link in any of them.
+              counts and applied marks straight away. Feedback isn&apos;t linked to accounts. To stop the weekly email,
+              use the unsubscribe link in any of them.
               {email && (
                 <>
                   {" "}
-                  To have a feedback message removed, or for anything else about your data, email{" "}
+                  To have a feedback message removed or your address taken off the weekly email&apos;s list, or for anything
+                  else about your data, email{" "}
                   <a className="link font-bold" href={`mailto:${email}?subject=Privacy%20request`}>
                     {email}
                   </a>

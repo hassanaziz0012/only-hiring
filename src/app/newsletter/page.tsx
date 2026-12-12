@@ -5,7 +5,7 @@ import { ConfirmNotice } from "@/components/newsletter/NewsletterStatus";
 import { ProseSection } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
-import { NEWSLETTER_PATH, NEWSLETTER_PITCH } from "@/lib/newsletter";
+import { NEWSLETTER_PATH, NEWSLETTER_PITCH, UNSUBSCRIBE_PATH } from "@/lib/newsletter";
 import { SITE_NAME } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
 
@@ -73,11 +73,15 @@ export default function NewsletterPage() {
           <ProseSection id="your-email" title="Your email address">
             <p>
               You get one email to confirm your address, and nothing else until you click its link. After that, one
-              email a week, and each one has a link to unsubscribe, which deletes your address straight away. We never
-              share or sell it.
+              email a week, and each one has a{" "}
+              <Link href={UNSUBSCRIBE_PATH} className="link font-bold">
+                link to unsubscribe
+              </Link>
+              , which works straight away. We never share or sell your address.
             </p>
             <p>
-              What&apos;s stored and who handles it is on the{" "}
+              The list of subscribers is kept by Resend, which sends the emails: your address and whether you&apos;re
+              subscribed. Nothing about it is in our own database. More on the{" "}
               <Link href="/privacy#newsletter" className="link font-bold">
                 privacy page
               </Link>

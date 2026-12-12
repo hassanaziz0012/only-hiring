@@ -1,9 +1,26 @@
-// The weekly email's signups (worker/newsletter.ts, the subscriber table in db/schema.sql): subscribe, the
-// confirmation email, the confirm link, unsubscribing (the page's button and mail apps' one-click POST), and the
-// popup's rules. Resend is faked in setup.ts, which writes down each email instead of sending it (sentEmails).
+// The weekly email (worker/newsletter.ts, scripts/newsletter.mjs). Subscribers are kept in Resend, not our database:
+// subscribe, the confirmation email, the confirm link adding the contact to Resend's segment, the limits, the popup's
+// rules, and the weekly send as a Resend broadcast. Resend is faked: setup.ts answers the Worker (each email is written
+// down instead of sent, and contacts are kept in a file), and the script's tests below run their own fake.
 
+import { execFile } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { expect, test as base, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
-import { BASE_URL, RESEND_FAILS, quietNewsletterPrompt, sentEmails, sql } from "./env";
+import {
+  BASE_URL,
+  NEWSLETTER_SEGMENT_ID,
+  RESEND_CONTACT_FAILS,
+  RESEND_FAILS,
+  confirmToken,
+  quietNewsletterPrompt,
+  resendContact,
+  sentEmails,
+  unsubscribeInResend,
+} from "./env";
 
 // The fixture jobs were posted on 2026-12-07. A browser a day later sees them on the board, not in "older posts".
 const FIXTURE_NOW = new Date("2026-12-08T12:00:00Z");
@@ -15,7 +32,7 @@ const uniqueEmail = (label: string) => `e2e-news-${label}-${Date.now()}-${counte
 // and `api`, a request context of its own (Playwright's `request` would share one address across tests), send the
 // same made-up address.
 const test = base.extend<{ ip: string; api: APIRequestContext }>({
-  // Random, so a rerun against a database kept from the last run (E2E_KEEP_DB=1) isn't over the limit already.
+  // Random, so a rerun within the rate limit's minute isn't over the limit already.
   ip: async ({}, provide) => {
     const octet = () => Math.floor(Math.random() * 256);
     await provide(`10.150.${octet()}.${octet()}`);
@@ -32,111 +49,114 @@ async function visitor({ context, ip }: { context: BrowserContext; ip: string })
   await context.setExtraHTTPHeaders({ "cf-connecting-ip": ip });
 }
 
-type Subscriber = { token: string; ip_hash: string; confirmed_at: string | null; confirm_sent_at: string | null };
-
-async function subscriber(email: string): Promise<Subscriber | undefined> {
-  const rows = await sql<Subscriber>("SELECT token, ip_hash, confirmed_at, confirm_sent_at FROM subscriber WHERE email = $1", [email]);
-  return rows[0];
-}
-
 const subscribe = (request: APIRequestContext, email: string) => request.post("/api/subscribe", { data: { email } });
 
 /** The confirm link in the newest confirmation email to `email`. */
 function confirmLink(email: string): string {
   const mail = sentEmails(email).at(-1);
-  const link = mail?.text?.match(/https?:\/\/\S+\/api\/subscribe\/confirm\?token=[0-9a-f]{64}/)?.[0];
+  const link = mail?.text?.match(/https?:\/\/\S+\/api\/subscribe\/confirm\?token=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/)?.[0];
   if (!link) throw new Error(`No confirmation email to ${email}`);
   return link;
 }
 
+/** Where a confirm link lands: /newsletter?status=… */
+async function confirmStatus(request: APIRequestContext, link: string): Promise<string | null> {
+  const res = await request.get(link, { maxRedirects: 0 });
+  expect(res.status()).toBe(303);
+  const location = new URL(res.headers().location);
+  expect(location.pathname).toBe("/newsletter");
+  return location.searchParams.get("status");
+}
+
 test.describe("signing up through the API", () => {
-  test("subscribe, confirm, then unsubscribe with one click", async ({ api: request, ip }) => {
+  test("subscribe, confirm, unsubscribe in Resend, and confirm again", async ({ api: request }) => {
     const email = uniqueEmail("api");
 
-    // Addresses are stored trimmed and lowercased.
+    // Addresses are trimmed and lowercased.
     const res = await subscribe(request, `  ${email.toUpperCase()} `);
     expect(res.status()).toBe(200);
-    const row = await subscriber(email);
-    expect(row?.token).toMatch(/^[0-9a-f]{64}$/);
-    expect(row?.ip_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(row?.ip_hash).not.toContain(ip);
-    expect(row?.confirmed_at).toBeNull();
-    expect(row?.confirm_sent_at).not.toBeNull();
+    expect(await res.json()).toEqual({ ok: true });
 
-    // One confirmation email, from the newsletter address, with a link holding the token.
+    // One confirmation email, from the newsletter address, with a signed link. Nothing is in Resend's list yet.
     const mails = sentEmails(email);
     expect(mails).toHaveLength(1);
     expect(mails[0].from).toBe("Only Hiring <newsletter@hassandev.me>");
     expect(mails[0].subject).toBe("Confirm your Only Hiring weekly email");
-    expect(confirmLink(email)).toContain(`token=${row!.token}`);
-    expect(mails[0].html).toContain(`token=${row!.token}`);
+    expect(mails[0].html).toContain(new URL(confirmLink(email)).search.replace(/&/g, "&amp;"));
+    expect(mails[0].text).toContain("The link works for 7 days.");
+    expect(resendContact(email)).toBeUndefined();
 
-    // Entering it again soon after sends no second email.
-    expect((await subscribe(request, email)).status()).toBe(200);
+    // Entering it again soon after sends no second email, and answers the same.
+    expect(await (await subscribe(request, email)).json()).toEqual({ ok: true });
     expect(sentEmails(email)).toHaveLength(1);
 
-    // The confirm link confirms, then shows the newsletter page.
-    const confirm = await request.get(confirmLink(email), { maxRedirects: 0 });
-    expect(confirm.status()).toBe(303);
-    expect(new URL(confirm.headers().location).pathname + new URL(confirm.headers().location).search).toBe(
-      "/newsletter?status=confirmed",
+    // The confirm link adds the address to Resend: a subscribed contact in the newsletter's segment.
+    expect(await confirmStatus(request, confirmLink(email))).toBe("confirmed");
+    expect(resendContact(email)).toMatchObject({ email, unsubscribed: false, segments: [NEWSLETTER_SEGMENT_ID] });
+
+    // Clicking it twice is fine: the contact exists and is in the segment already (the Worker's fallbacks).
+    expect(await confirmStatus(request, confirmLink(email))).toBe("confirmed");
+    expect(resendContact(email)?.segments).toEqual([NEWSLETTER_SEGMENT_ID]);
+
+    // Resend's own unsubscribe link marks the contact unsubscribed. Confirming a new signup subscribes it again.
+    unsubscribeInResend(email);
+    expect(resendContact(email)?.unsubscribed).toBe(true);
+    expect(await confirmStatus(request, `/api/subscribe/confirm?token=${confirmToken(email, new Date(Date.now() + 60_000))}`)).toBe(
+      "confirmed",
     );
-    expect((await subscriber(email))?.confirmed_at).not.toBeNull();
+    expect(resendContact(email)).toMatchObject({ unsubscribed: false, segments: [NEWSLETTER_SEGMENT_ID] });
+  });
 
-    // Subscribing a confirmed address answers the same, and sends nothing.
-    expect((await subscribe(request, email)).status()).toBe(200);
-    expect(sentEmails(email)).toHaveLength(1);
-
-    // Opening the unsubscribe link (a GET, as mail scanners do) changes nothing: it shows the page with the button.
-    const page = await request.get(`/api/unsubscribe?token=${row!.token}`, { maxRedirects: 0 });
-    expect(page.status()).toBe(303);
-    expect(page.headers().location).toContain(`/newsletter/unsubscribe?token=${row!.token}`);
-    expect(await subscriber(email)).toBeDefined();
-
-    // A mail app's one-click unsubscribe (RFC 8058): a form POST to the List-Unsubscribe URL.
-    const oneClick = await request.post(`/api/unsubscribe?token=${row!.token}`, { form: { "List-Unsubscribe": "One-Click" } });
-    expect(oneClick.status()).toBe(200);
-    expect(await subscriber(email)).toBeUndefined();
-
-    // Again is fine, and the old confirm link no longer confirms anything.
-    expect((await request.post(`/api/unsubscribe?token=${row!.token}`, { form: { "List-Unsubscribe": "One-Click" } })).status()).toBe(200);
-    const stale = await request.get(confirmLink(email), { maxRedirects: 0 });
-    expect(stale.headers().location).toContain("/newsletter?status=invalid");
+  test("confirm links that are expired, altered or signed with another secret don't work", async ({ api: request }) => {
+    const email = uniqueEmail("tokens");
+    const later = new Date(Date.now() + 60_000);
+    expect(await confirmStatus(request, `/api/subscribe/confirm?token=${confirmToken(email, new Date(Date.now() - 1000))}`)).toBe("invalid");
+    expect(await confirmStatus(request, `/api/subscribe/confirm?token=${confirmToken(email, later, "another-secret")}`)).toBe("invalid");
+    // Someone else's address with this link's signature.
+    const [, signature] = confirmToken(email, later).split(".");
+    const other = confirmToken(uniqueEmail("other"), later).split(".")[0];
+    expect(await confirmStatus(request, `/api/subscribe/confirm?token=${other}.${signature}`)).toBe("invalid");
+    expect(await confirmStatus(request, "/api/subscribe/confirm?token=nope")).toBe("invalid");
+    expect(await confirmStatus(request, "/api/subscribe/confirm")).toBe("invalid");
+    expect(resendContact(email)).toBeUndefined();
   });
 
   test("the Worker refuses bad input, and quietly ignores bots", async ({ api: request }) => {
     expect((await subscribe(request, "not an email")).status()).toBe(400);
-    expect((await request.post("/api/subscribe", { data: "{" , headers: { "Content-Type": "application/json" } })).status()).toBe(400);
+    expect((await request.post("/api/subscribe", { data: "{", headers: { "Content-Type": "application/json" } })).status()).toBe(400);
     expect((await request.get("/api/subscribe")).status()).toBe(405);
     expect((await request.post("/api/subscribe/confirm")).status()).toBe(405);
-    expect((await request.delete("/api/unsubscribe")).status()).toBe(405);
-    expect((await request.post("/api/unsubscribe?token=nope")).status()).toBe(400);
-    expect((await request.post("/api/unsubscribe", { data: { token: "nope" } })).status()).toBe(400);
+    // Unsubscribing is Resend's now, so the Worker has no unsubscribe endpoint.
+    expect((await request.post("/api/unsubscribe", { maxRedirects: 0 })).status()).toBe(404);
 
-    const badConfirm = await request.get("/api/subscribe/confirm?token=nope", { maxRedirects: 0 });
-    expect(badConfirm.headers().location).toContain("/newsletter?status=invalid");
-
-    // The honeypot: a filled-in "website" field looks like it worked, but nothing is stored or sent.
+    // The honeypot: a filled-in "website" field looks like it worked, but nothing is sent.
     const bot = uniqueEmail("bot");
-    expect((await request.post("/api/subscribe", { data: { email: bot, website: "https://spam.example" } })).status()).toBe(200);
-    expect(await subscriber(bot)).toBeUndefined();
+    const res = await request.post("/api/subscribe", { data: { email: bot, website: "https://spam.example" } });
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
     expect(sentEmails(bot)).toHaveLength(0);
   });
 
-  test("one IP can sign up five new addresses an hour", async ({ api: request }) => {
+  test("one IP can sign up five addresses a minute", async ({ api: request }) => {
     for (let i = 0; i < 5; i++) expect((await subscribe(request, uniqueEmail(`limit${i}`))).status()).toBe(200);
     const sixth = await subscribe(request, uniqueEmail("limit5"));
     expect(sixth.status()).toBe(429);
-    expect((await sixth.json()).error).toContain("Try again in an hour");
+    expect((await sixth.json()).error).toContain("Try again in a minute");
   });
 
-  test("a confirmation email that fails to send can be asked for again", async ({ api: request }) => {
+  test("a confirmation email that fails to send can be asked for again straight away", async ({ api: request }) => {
     const email = uniqueEmail(RESEND_FAILS);
-    const res = await subscribe(request, email);
-    expect(res.status()).toBe(502);
-    expect((await res.json()).error).toContain("Couldn't send the confirmation email");
-    // Not marked as sent, so the next try sends one rather than waiting 15 minutes.
-    expect((await subscriber(email))?.confirm_sent_at).toBeNull();
+    for (let i = 0; i < 2; i++) {
+      const res = await subscribe(request, email);
+      expect(res.status()).toBe(502);
+      expect((await res.json()).error).toContain("Couldn't send the confirmation email");
+    }
+  });
+
+  test("a confirm link says so when Resend can't take the contact", async ({ api: request }) => {
+    const email = uniqueEmail(RESEND_CONTACT_FAILS);
+    expect(await confirmStatus(request, `/api/subscribe/confirm?token=${confirmToken(email, new Date(Date.now() + 60_000))}`)).toBe("error");
+    expect(resendContact(email)).toBeUndefined();
   });
 });
 
@@ -145,7 +165,7 @@ test.describe("signing up on the site", () => {
   // The popup has its own tests below.
   test.beforeEach(({ context }) => quietNewsletterPrompt(context));
 
-  test("the box on the board signs up, the link confirms, and the unsubscribe page unsubscribes", async ({ page }) => {
+  test("the box on the board signs up, and the link confirms", async ({ page }) => {
     await page.clock.setFixedTime(FIXTURE_NOW);
     const email = uniqueEmail("board");
     await page.goto("/");
@@ -161,20 +181,22 @@ test.describe("signing up on the site", () => {
     await expect(page.getByRole("status")).toContainText("You're in.");
     // Confirmed, so the page doesn't offer the form again.
     await expect(page.getByRole("button", { name: "Get the weekly email" })).toHaveCount(0);
-    expect((await subscriber(email))?.confirmed_at).not.toBeNull();
+    expect(resendContact(email)).toMatchObject({ unsubscribed: false, segments: [NEWSLETTER_SEGMENT_ID] });
 
     // The board now says so instead of asking.
     await page.goto("/");
     await expect(page.getByText("You're signed up for the weekly email.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Get the weekly email" })).toHaveCount(0);
+  });
 
-    const { token } = (await subscriber(email))!;
-    await page.goto(`/api/unsubscribe?token=${token}`);
-    await expect(page).toHaveURL(new RegExp(`/newsletter/unsubscribe/?\\?token=${token}$`));
-    expect(await subscriber(email)).toBeDefined();
-    await page.getByRole("button", { name: "Unsubscribe" }).click();
-    await expect(page.getByRole("status")).toContainText("You're unsubscribed.");
-    expect(await subscriber(email)).toBeUndefined();
+  test("the newsletter page links to the page that explains unsubscribing", async ({ page }) => {
+    await page.goto("/newsletter");
+    await page.getByRole("link", { name: "link to unsubscribe" }).click();
+    await expect(page).toHaveURL(/\/newsletter\/unsubscribe\/?$/);
+    await expect(page.getByRole("heading", { name: "unsubscribe", level: 1 })).toBeVisible();
+    await expect(page.getByText("use the Unsubscribe link at the bottom of any of them")).toBeVisible();
+    await page.getByRole("link", { name: "Sign up again" }).click();
+    await expect(page).toHaveURL(/\/newsletter\/?$/);
   });
 
   test("the remote jobs page has the signup box, and the footer links to the newsletter page", async ({ page }) => {
@@ -244,5 +266,151 @@ test.describe("the popup", () => {
     await page.goto("/privacy");
     await page.clock.runFor(20_000);
     await expect(popup(page)).toHaveCount(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The weekly send: scripts/newsletter.mjs against a fake Resend (RESEND_API_URL). It needs no browser or Worker.
+
+type Call = { method: string; path: string; body: Record<string, unknown> | null };
+
+/** A fake of the Resend endpoints the script uses: segments, broadcasts and emails. Records every call. */
+class FakeResend {
+  calls: Call[] = [];
+  segments: { id: string; name: string }[] = [];
+  broadcasts: { id: string; name: string; segment_id: string; status: string }[] = [];
+  private server: Server = createServer((req, res) => void this.answer(req).then(([status, body]) => {
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(body));
+  }));
+
+  async start(): Promise<string> {
+    await new Promise<void>((resolve) => this.server.listen(0, "127.0.0.1", resolve));
+    const address = this.server.address();
+    if (!address || typeof address === "string") throw new Error("No port");
+    return `http://127.0.0.1:${address.port}`;
+  }
+
+  stop() {
+    this.server.close();
+  }
+
+  private async answer(req: IncomingMessage): Promise<[number, unknown]> {
+    let text = "";
+    for await (const chunk of req) text += chunk;
+    const url = new URL(req.url ?? "/", "http://fake");
+    const call: Call = { method: req.method ?? "GET", path: url.pathname, body: text ? JSON.parse(text) : null };
+    this.calls.push(call);
+    if (req.headers.authorization !== "Bearer e2e-script-key") return [401, { name: "validation_error" }];
+    const list = (data: unknown[]) => [200, { object: "list", has_more: false, data }] as [number, unknown];
+
+    if (call.path === "/segments" && call.method === "GET") return list(this.segments);
+    if (call.path === "/segments" && call.method === "POST") {
+      const segment = { id: `seg-${this.segments.length + 1}`, name: String(call.body?.name) };
+      this.segments.push(segment);
+      return [200, { object: "segment", ...segment }];
+    }
+    if (call.path === "/broadcasts" && call.method === "GET") return list(this.broadcasts);
+    if (call.path === "/broadcasts" && call.method === "POST") {
+      const broadcast = { id: `bc-${this.broadcasts.length + 1}`, name: String(call.body?.name), segment_id: String(call.body?.segment_id), status: "draft" };
+      this.broadcasts.push(broadcast);
+      return [200, { object: "broadcast", id: broadcast.id }];
+    }
+    const send = call.path.match(/^\/broadcasts\/([^/]+)\/send$/);
+    if (send && call.method === "POST") {
+      const broadcast = this.broadcasts.find((b) => b.id === send[1]);
+      if (!broadcast) return [404, { name: "not_found" }];
+      broadcast.status = "sent";
+      return [200, { id: broadcast.id }];
+    }
+    if (call.path === "/emails" && call.method === "POST") return [200, { id: "email-1" }];
+    return [404, { name: "not_found" }];
+  }
+}
+
+test.describe("the weekly send (scripts/newsletter.mjs)", () => {
+  let resend: FakeResend;
+  let api: string;
+  let out: string;
+
+  test.beforeEach(async () => {
+    resend = new FakeResend();
+    api = await resend.start();
+    out = mkdtempSync(join(tmpdir(), "onlyhiring-newsletter-"));
+  });
+  test.afterEach(() => {
+    resend.stop();
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  /** Runs the script on the newsletter fixture, a day after its jobs were posted. */
+  async function run(...args: string[]): Promise<string> {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ["scripts/newsletter.mjs", "--data", "e2e/fixtures/newsletter-jobs.json", "--now", "2026-12-08T12:00:00Z", "--out", out, ...args],
+      {
+        cwd: join(__dirname, ".."),
+        env: {
+          PATH: process.env.PATH,
+          NODE_ENV: "test",
+          RESEND_API_URL: api,
+          RESEND_API_KEY: "e2e-script-key",
+          RESEND_NEWSLETTER_SEGMENT_ID: "seg-weekly",
+          NEWSLETTER_FROM: "Only Hiring <newsletter@hassandev.me>",
+        },
+      },
+    );
+    return stdout;
+  }
+
+  test("a dry run writes the email and calls no API", async () => {
+    const stdout = await run();
+    expect(stdout).toContain("Dry run, nothing sent and no API called.");
+    expect(resend.calls).toHaveLength(0);
+    const html = readFileSync(join(out, "digest-2026-12-08.html"), "utf8");
+    expect(html).toContain("React developer");
+    expect(html).toContain('href="https://onlyhiring.hassandev.me/newsletter/unsubscribe"');
+  });
+
+  test("--setup creates the segment once and prints its ID", async () => {
+    expect(await run("--setup")).toContain('Created the segment: "Only Hiring weekly jobs digest", ID seg-1');
+    expect(await run("--setup")).toContain("The segment exists already");
+    expect(resend.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  test("--send creates the week's broadcast to the segment, sends it, and doesn't send it twice", async () => {
+    expect(await run("--send")).toContain("Sent: Resend is delivering it");
+    const create = resend.calls.find((c) => c.method === "POST" && c.path === "/broadcasts")!;
+    expect(create.body).toMatchObject({
+      segment_id: "seg-weekly",
+      name: "Only Hiring weekly 2026-W50",
+      from: "Only Hiring <newsletter@hassandev.me>",
+      subject: "2 new jobs this week, 1 open worldwide",
+    });
+    const html = String(create.body?.html);
+    const text = String(create.body?.text);
+    // Resend's own unsubscribe link, once each, and nothing else for Resend to read as a placeholder: a post's braces
+    // are made harmless.
+    expect(html.split("{{{RESEND_UNSUBSCRIBE_URL}}}")).toHaveLength(2);
+    expect(text.split("{{{RESEND_UNSUBSCRIBE_URL}}}")).toHaveLength(2);
+    expect(html).toContain("Copywriter &#123;&#123;&#123;contact.email&#125;&#125;&#125;");
+    expect(text).not.toContain("{{{contact.email}}}");
+    expect(resend.calls.some((c) => c.method === "POST" && c.path === "/broadcasts/bc-1/send")).toBe(true);
+
+    // The same week again: already sent, so nothing new is created.
+    expect(await run("--send")).toContain("went to the segment already");
+    expect(resend.calls.filter((c) => c.method === "POST" && c.path === "/broadcasts")).toHaveLength(1);
+    // Unless it's forced.
+    await run("--send", "--force");
+    expect(resend.broadcasts.map((b) => b.status)).toEqual(["sent", "sent"]);
+  });
+
+  test("--to sends one test copy through the emails API", async () => {
+    expect(await run("--to", "me@example.com")).toContain("Sent a test copy to me@example.com");
+    expect(resend.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /emails"]);
+    const email = resend.calls[0].body!;
+    expect(email).toMatchObject({ to: ["me@example.com"], subject: "[Test] 2 new jobs this week, 1 open worldwide" });
+    expect(String(email.html)).not.toContain("RESEND_UNSUBSCRIBE_URL}}}");
+    expect(String(email.html)).toContain("/newsletter/unsubscribe");
   });
 });

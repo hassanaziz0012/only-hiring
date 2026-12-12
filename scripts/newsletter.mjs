@@ -1,36 +1,40 @@
-// Builds the weekly email from data/jobs.json and sends it through Resend to the confirmed subscribers in the
-// accounts database's subscriber table (db/schema.sql). Signups, confirm links and unsubscribes are in the Worker
-// (worker/newsletter.ts).
+// Builds the weekly email from data/jobs.json and sends it as a Resend broadcast to the newsletter's segment, the
+// list of subscribers that Resend keeps (nothing about subscribers is in our database). Signups and confirm links are
+// in the Worker (worker/newsletter.ts); unsubscribing is Resend's own link and List-Unsubscribe headers.
 //
 //   npm run newsletter                              # a dry run: writes the email to .newsletter/ and sends nothing
-//   npm run newsletter -- --to you@example.com      # sends one test copy to that address, and no one else
-//   npm run newsletter -- --send                    # sends it to every confirmed subscriber
+//   npm run newsletter -- --to you@example.com      # sends one test copy to that address (Resend's emails API), no one else
+//   npm run newsletter -- --send                    # creates the week's broadcast and sends it to the segment
+//   npm run newsletter -- --setup                   # once: creates the segment in Resend and prints its ID
 //
 // Options: --days 7 (how far back "new" goes), --data <file> (instead of data/jobs.json), --out <dir> (where a dry
-// run writes, .newsletter/ by default), --now <ISO time> (pretend it's then, to try it on older data).
+// run writes, .newsletter/ by default), --now <ISO time> (pretend it's then, to try it on older data), --force (with
+// --send: send even though this week's broadcast went out already).
 //
 // The email has the new substantive jobs (the same rule as isSubstantive() in src/lib/jobs.ts: pay stated, a real
 // description, no scam warning, not filled) posted in the last --days: remote jobs open worldwide first, then the
 // best-paid of the rest, then counts by role and a link to /stats. Every job links to its page on the site.
 //
-// --send emails each subscriber at most once in 6 days (last_sent_at), so a rerun of the same week's send (after
-// a failure, say) only reaches the people who didn't get it. It sends in batches of 100 through Resend's batch API,
-// each with List-Unsubscribe and List-Unsubscribe-Post headers, so mail apps can show a one-click Unsubscribe.
-// With no new jobs, nothing is sent.
+// --send names the broadcast after the ISO week ("Only Hiring weekly 2026-W50") and first looks for one of that name
+// already sent to the segment, so a rerun in the same week sends nothing (Resend's broadcasts take no idempotency
+// key). Its unsubscribe link is Resend's {{{RESEND_UNSUBSCRIBE_URL}}}, and Resend adds the List-Unsubscribe and
+// List-Unsubscribe-Post headers, so mail apps can show a one-click Unsubscribe; either marks the contact unsubscribed,
+// and Resend leaves it out of later broadcasts. With no new jobs, nothing is sent.
 //
-// Reads DATABASE_URL, RESEND_API_KEY and NEWSLETTER_FROM (default "Only Hiring <newsletter@hassandev.me>") from the
-// environment or .env.local. A dry run needs neither key; without DATABASE_URL it can't count the subscribers.
+// Reads RESEND_API_KEY, RESEND_NEWSLETTER_SEGMENT_ID and NEWSLETTER_FROM (default "Only Hiring
+// <newsletter@hassandev.me>") from the environment or .env.local. A dry run needs none of them and calls no API.
+// RESEND_API_URL points the script at another server (the tests' fake Resend).
 
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { neon } from "@neondatabase/serverless";
 
 const ROOT = join(import.meta.dirname, "..");
 const argv = process.argv.slice(2);
 const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
 
 const SEND = argv.includes("--send");
+const SETUP = argv.includes("--setup");
+const FORCE = argv.includes("--force");
 const TO = arg("--to");
 const DAYS = Number(arg("--days") ?? 7);
 const DATA = resolve(arg("--data") ?? join(ROOT, "data/jobs.json"));
@@ -48,12 +52,10 @@ const THIN_WORDS = 50;
 
 /** Jobs per section. The rest are a link away. */
 const SECTION_CAP = 10;
-/** Subscribers per Resend batch request (its limit). */
-const BATCH_SIZE = 100;
-/** Not emailed again within this many days, so a rerun can't send the same week twice. */
-const RESEND_GAP_DAYS = 6;
-/** A token that matches nobody, for test copies and the dry run's unsubscribe links. */
-const SAMPLE_TOKEN = "0".repeat(64);
+/** The Resend segment's name, made by --setup. */
+const SEGMENT_NAME = `${SITE_NAME} weekly jobs digest`;
+/** Resend's placeholder for each contact's own unsubscribe link, in a broadcast. */
+const RESEND_UNSUBSCRIBE = "{{{RESEND_UNSUBSCRIBE_URL}}}";
 const DAY_MS = 86_400_000;
 
 function fail(message) {
@@ -61,7 +63,8 @@ function fail(message) {
   process.exit(1);
 }
 
-if (SEND && TO) fail("Use --send or --to, not both.");
+if ([SEND, Boolean(TO), SETUP].filter(Boolean).length > 1) fail("Use one of --send, --to and --setup.");
+if (FORCE && !SEND) fail("--force only goes with --send.");
 if (TO && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(TO)) fail("--to needs an email address.");
 if (!Number.isFinite(DAYS) || DAYS <= 0) fail("--days must be a positive number.");
 if (!Number.isFinite(NOW)) fail("--now must be a date, e.g. 2026-12-12T09:00:00Z.");
@@ -275,9 +278,6 @@ function buildDigest(jobs) {
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const unsubscribePage = (token) => `${SITE}/newsletter/unsubscribe?token=${token}`;
-const unsubscribeApi = (token) => `${SITE}/api/unsubscribe?token=${token}`;
-
 function jobFacts(j) {
   return [`r/${j.subreddit}`, whereText(j), EMPLOYMENT_LABELS[j.employment]].filter(Boolean).join(" · ");
 }
@@ -307,7 +307,7 @@ ${htmlJobs(list)}
 ${more ? `<p style="margin:12px 0 0">${more}</p>` : ""}`;
 }
 
-/** The HTML, with UNSUBSCRIBE_URL where each subscriber's own link goes. */
+/** The HTML, with UNSUBSCRIBE_URL at the end where each subscriber's own link goes (see withUnsubscribe). */
 function renderHtml(d) {
   const link = (href, label) => `<a href="${esc(href)}" style="color:${C.accent};font-weight:700">${esc(label)}</a>`;
   const preheader = `${plural(d.week.length, "new hiring post")} from Reddit, scam-checked.${d.worldwideAll.length ? ` ${d.worldwideAll.length} open to anyone, anywhere.` : ""}`;
@@ -397,37 +397,87 @@ function renderText(d) {
   return lines.join("\n");
 }
 
-function emailFor(d, html, txt, to, token, subjectPrefix = "") {
+/** The page that explains how to unsubscribe, for copies that aren't broadcasts (a test copy, the dry run's files). */
+const UNSUBSCRIBE_PAGE = `${SITE}/newsletter/unsubscribe`;
+
+/**
+ * The email with its unsubscribe link in place. Braces from the posts are made harmless first, since Resend reads
+ * {{{…}}} in a broadcast as a placeholder; the template itself has none.
+ */
+function withUnsubscribe(html, txt, link) {
+  // The footer's is the last UNSUBSCRIBE_URL: a post could contain the word too.
+  const atLast = (s, value) => {
+    const i = s.lastIndexOf("UNSUBSCRIBE_URL");
+    return s.slice(0, i) + value + s.slice(i + "UNSUBSCRIBE_URL".length);
+  };
   return {
-    from: env("NEWSLETTER_FROM") || DEFAULT_FROM,
-    to: [to],
-    subject: subjectPrefix + d.subject,
-    html: html.replaceAll("UNSUBSCRIBE_URL", esc(unsubscribePage(token))),
-    text: txt.replaceAll("UNSUBSCRIBE_URL", unsubscribePage(token)),
-    headers: {
-      "List-Unsubscribe": `<${unsubscribeApi(token)}>`,
-      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-    },
+    html: atLast(html.replaceAll("{", "&#123;").replaceAll("}", "&#125;"), link === RESEND_UNSUBSCRIBE ? link : esc(link)),
+    text: atLast(txt.replace(/\{(?=\{)/g, "{\u200b").replace(/\}(?=\})/g, "}\u200b"), link),
   };
 }
 
-async function resend(path, body, idempotencyKey) {
+const from = () => env("NEWSLETTER_FROM") || DEFAULT_FROM;
+const API = (env("RESEND_API_URL") || "https://api.resend.com").replace(/\/$/, "");
+
+/** A Resend API call. Waits and tries again when it's rate-limited (429), as its retry-after header says. */
+async function resend(method, path, body) {
   const key = env("RESEND_API_KEY");
   if (!key) fail("Set RESEND_API_KEY, or put it in .env.local.");
-  const res = await fetch(`https://api.resend.com${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`Resend answered ${res.status}: ${await res.text().catch(() => "")}`);
-  return res.json();
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${API}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": "onlyhiring-newsletter/1.0" },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    if (res.status === 429 && attempt < 4) {
+      const wait = Math.min(Number(res.headers.get("retry-after")) || attempt, 30);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      continue;
+    }
+    if (!res.ok) throw new Error(`Resend answered ${method} ${path} with ${res.status}: ${await res.text().catch(() => "")}`);
+    return res.json();
+  }
+}
+
+/** Every item of a paginated Resend list (limit/after, up to 100 a page). */
+async function listAll(path) {
+  const items = [];
+  let after = null;
+  for (let page = 0; page < 50; page++) {
+    const list = await resend("GET", `${path}?limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`);
+    items.push(...(list.data ?? []));
+    if (!list.has_more || !list.data?.length) break;
+    after = list.data.at(-1).id;
+  }
+  return items;
+}
+
+/** "2026-W50": the ISO week of a time, which names that week's broadcast. */
+function isoWeek(time) {
+  const t = new Date(time);
+  // The week's Thursday decides its year.
+  const thursday = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 4 - (t.getUTCDay() || 7)));
+  const year = thursday.getUTCFullYear();
+  const week = Math.ceil(((thursday.getTime() - Date.UTC(year, 0, 1)) / DAY_MS + 1) / 7);
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+async function setup() {
+  const existing = (await listAll("/segments")).find((s) => s.name === SEGMENT_NAME);
+  const id = existing?.id ?? (await resend("POST", "/segments", { name: SEGMENT_NAME })).id;
+  console.log(`${existing ? "The segment exists already" : "Created the segment"}: "${SEGMENT_NAME}", ID ${id}`);
+  console.log("");
+  console.log("Give it to the Worker, and to this script:");
+  console.log("  npx wrangler secret put RESEND_NEWSLETTER_SEGMENT_ID   # paste the ID");
+  console.log(`  echo 'RESEND_NEWSLETTER_SEGMENT_ID=${id}' >> .env.local`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+
+if (SETUP) {
+  await setup();
+  process.exit(0);
+}
 
 let raw;
 try {
@@ -452,69 +502,46 @@ if (digest.week.length === 0) {
 }
 
 if (TO) {
-  const { id } = await resend("/emails", emailFor(digest, html, txt, TO, SAMPLE_TOKEN, "[Test] "));
-  console.log(`Sent a test copy to ${TO} (Resend ID ${id}). Its unsubscribe link matches no subscriber.`);
+  const email = withUnsubscribe(html, txt, UNSUBSCRIBE_PAGE);
+  const { id } = await resend("POST", "/emails", { from: from(), to: [TO], subject: `[Test] ${digest.subject}`, ...email });
+  console.log(`Sent a test copy to ${TO} (Resend ID ${id}). Its unsubscribe link goes to ${UNSUBSCRIBE_PAGE}, not Resend's.`);
 } else if (SEND) {
-  const url = env("DATABASE_URL");
-  if (!url) fail("Set DATABASE_URL, or put it in .env.local.");
-  if (!env("RESEND_API_KEY")) fail("Set RESEND_API_KEY, or put it in .env.local.");
-  const sql = neon(url);
-  const subscribers = await sql.query(
-    `SELECT email, token FROM subscriber
-      WHERE confirmed_at IS NOT NULL AND (last_sent_at IS NULL OR last_sent_at < now() - make_interval(days => $1))
-      ORDER BY id`,
-    [RESEND_GAP_DAYS],
-  );
-  if (subscribers.length === 0) {
-    console.log(`No confirmed subscribers left to email (each gets at most one every ${RESEND_GAP_DAYS} days).`);
-    process.exit(0);
-  }
-  const week = new Date(NOW).toISOString().slice(0, 10);
-  let sent = 0;
-  for (let i = 0; i < subscribers.length; i += BATCH_SIZE) {
-    const batch = subscribers.slice(i, i + BATCH_SIZE);
-    const emails = batch.map((s) => s.email);
-    // The same batch retried within a day is sent once (Resend keeps idempotency keys for 24 hours).
-    const key = `weekly-${week}-${createHash("sha256").update(emails.join(",")).digest("hex").slice(0, 32)}`;
-    try {
-      await resend(
-        "/emails/batch",
-        batch.map((s) => emailFor(digest, html, txt, s.email, s.token)),
-        key,
+  const segment = env("RESEND_NEWSLETTER_SEGMENT_ID")?.trim();
+  if (!segment) fail("Set RESEND_NEWSLETTER_SEGMENT_ID (npm run newsletter -- --setup prints it), or put it in .env.local.");
+  const name = `${SITE_NAME} weekly ${isoWeek(NOW)}`;
+  try {
+    if (!FORCE) {
+      const sent = (await listAll("/broadcasts")).find(
+        (b) => b.name === name && (b.segment_id ?? b.audience_id) === segment && !["draft", "canceled", "cancelled"].includes(b.status),
       );
-    } catch (error) {
-      console.error(`Stopped after ${sent} of ${subscribers.length}: ${error.message}`);
-      console.error("Run it again to send the rest; the ones already sent won't get it twice.");
-      process.exit(1);
+      if (sent) {
+        console.log(`"${name}" went to the segment already (broadcast ${sent.id}, ${sent.status}), so nothing was sent.`);
+        console.log("Add --force to send it again.");
+        process.exit(0);
+      }
     }
-    await sql.query("UPDATE subscriber SET last_sent_at = now() WHERE email = ANY($1)", [emails]);
-    sent += batch.length;
-    console.log(`Sent ${sent} of ${subscribers.length}.`);
-    // Resend allows a few requests a second.
-    if (i + BATCH_SIZE < subscribers.length) await new Promise((r) => setTimeout(r, 600));
+    const email = withUnsubscribe(html, txt, RESEND_UNSUBSCRIBE);
+    const { id } = await resend("POST", "/broadcasts", { segment_id: segment, from: from(), subject: digest.subject, name, ...email });
+    console.log(`Created broadcast ${id} ("${name}").`);
+    await resend("POST", `/broadcasts/${encodeURIComponent(id)}/send`, {});
+    console.log(`Sent: Resend is delivering it to every subscribed contact in segment ${segment}.`);
+  } catch (error) {
+    fail(`${error.message}\nNothing was sent unless Resend says otherwise. Run it again to retry; a week already sent is skipped.`);
   }
-  console.log(`Done: the weekly email went to ${plural(sent, "subscriber")}.`);
 } else {
   mkdirSync(OUT, { recursive: true });
   const base = join(OUT, `digest-${new Date(NOW).toISOString().slice(0, 10)}`);
-  const sample = emailFor(digest, html, txt, "subscriber@example.com", SAMPLE_TOKEN);
+  const sample = withUnsubscribe(html, txt, UNSUBSCRIBE_PAGE);
   writeFileSync(`${base}.html`, sample.html);
   writeFileSync(`${base}.txt`, sample.text);
-  let audience = "DATABASE_URL isn't set, so the subscribers weren't counted";
-  const url = env("DATABASE_URL");
-  if (url) {
-    try {
-      const [{ n }] = await neon(url).query(
-        `SELECT count(*)::int AS n FROM subscriber
-          WHERE confirmed_at IS NOT NULL AND (last_sent_at IS NULL OR last_sent_at < now() - make_interval(days => $1))`,
-        [RESEND_GAP_DAYS],
-      );
-      audience = `--send would email ${plural(n, "confirmed subscriber")}`;
-    } catch (error) {
-      audience = `couldn't count the subscribers (${error.message})`;
-    }
-  }
-  console.log(`Dry run, nothing sent: ${audience}.`);
-  console.log(`Wrote ${base}.html and ${base}.txt`);
-  console.log("Send a test copy with --to you@example.com, or everyone's with --send.");
+  const segment = env("RESEND_NEWSLETTER_SEGMENT_ID")?.trim();
+  console.log(
+    `Dry run, nothing sent and no API called. ${
+      segment
+        ? `--send would send "${SITE_NAME} weekly ${isoWeek(NOW)}" as a broadcast to segment ${segment}.`
+        : "RESEND_NEWSLETTER_SEGMENT_ID isn't set, so --send couldn't run (--setup makes the segment)."
+    }`,
+  );
+  console.log(`Wrote ${base}.html and ${base}.txt (their unsubscribe link goes to ${UNSUBSCRIBE_PAGE}; a broadcast's is Resend's).`);
+  console.log("Send a test copy with --to you@example.com, or the broadcast with --send.");
 }

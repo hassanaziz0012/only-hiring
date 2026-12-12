@@ -8,6 +8,7 @@
 // 3. The Worker, run by wrangler as `wrangler dev` would, serving that build on BASE_URL. Its requests to Google's
 //    token endpoint are answered here (fakeGoogleToken), since real Google can't sign in from an automated browser.
 //    So are its requests to Resend: nothing is emailed, and each email is written down for the tests (recordSentEmail).
+//    The newsletter's contacts and segment are faked the same way, kept in a file the tests read (readResendContacts).
 //
 // E2E_KEEP_BUILD=1 reuses the pages built last time (faster when only the tests or the Worker changed).
 // E2E_KEEP_DB=1 leaves the database running afterwards, to look at what the tests wrote.
@@ -17,7 +18,22 @@ import { cpSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } fro
 import { dirname, join } from "node:path";
 import * as miniflare from "miniflare";
 import { unstable_startWorker } from "wrangler";
-import { BASE_URL, DATABASE_URL, GOOGLE_CLIENT_ID, PORT, RESEND_FAILS, clearSentEmails, fakeGoogleToken, recordSentEmail, type SentEmail } from "./env";
+import {
+  BASE_URL,
+  DATABASE_URL,
+  GOOGLE_CLIENT_ID,
+  NEWSLETTER_SECRET,
+  NEWSLETTER_SEGMENT_ID,
+  PORT,
+  RESEND_CONTACT_FAILS,
+  RESEND_FAILS,
+  clearSentEmails,
+  fakeGoogleToken,
+  readResendContacts,
+  recordSentEmail,
+  writeResendContacts,
+  type SentEmail,
+} from "./env";
 
 const ROOT = join(__dirname, "..");
 const E2E = __dirname;
@@ -98,6 +114,49 @@ async function fakeResend(request: miniflare.Request, path: string): Promise<Res
   return miniflare.Response.json(path === "/emails/batch" ? { data: ids } : ids[0]) as unknown as Response;
 }
 
+const json = (body: unknown, status = 200) => miniflare.Response.json(body, { status }) as unknown as Response;
+const resendError = (status: number, name: string, message: string) => json({ statusCode: status, name, message }, status);
+
+/**
+ * Resend's contacts API, as the newsletter uses it (worker/newsletter.ts): create a contact, update one by its address,
+ * add one to a segment and list its segments. A contact that exists already can't be created again, and adding one to
+ * a segment it's in already is refused, so the Worker's fallbacks are exercised too.
+ */
+async function fakeResendContacts(request: miniflare.Request, path: string): Promise<Response> {
+  const contacts = readResendContacts();
+  const parts = path.split("/").slice(2).map(decodeURIComponent); // "/contacts/a%40b.c/segments/x" → [a@b.c, segments, x]
+  const failing = (email: string) => email.includes(RESEND_CONTACT_FAILS);
+
+  if (parts.length === 0 && request.method === "POST") {
+    const { email, unsubscribed } = (await request.json()) as { email: string; unsubscribed?: boolean };
+    if (failing(email)) return resendError(500, "application_error", "The fake Resend is down");
+    if (contacts[email]) return resendError(409, "validation_error", "Contact already exists");
+    contacts[email] = { id: `e2e-contact-${Object.keys(contacts).length + 1}`, email, unsubscribed: Boolean(unsubscribed), segments: [] };
+    writeResendContacts(contacts);
+    return json({ object: "contact", id: contacts[email].id });
+  }
+  const contact = contacts[parts[0]];
+  if (!contact) return resendError(404, "not_found", "Contact not found");
+  if (parts.length === 1 && request.method === "PATCH") {
+    if (failing(contact.email)) return resendError(500, "application_error", "The fake Resend is down");
+    const { unsubscribed } = (await request.json()) as { unsubscribed?: boolean };
+    if (unsubscribed !== undefined) contact.unsubscribed = unsubscribed;
+    writeResendContacts(contacts);
+    return json({ object: "contact", id: contact.id });
+  }
+  if (parts[1] === "segments" && parts.length === 2 && request.method === "GET") {
+    return json({ object: "list", has_more: false, data: contact.segments.map((id) => ({ id, name: "Only Hiring weekly jobs digest" })) });
+  }
+  if (parts[1] === "segments" && parts.length === 3 && request.method === "POST") {
+    if (parts[2] !== NEWSLETTER_SEGMENT_ID) return resendError(404, "not_found", "Segment not found");
+    if (contact.segments.includes(parts[2])) return resendError(409, "validation_error", "Contact is already in this segment");
+    contact.segments.push(parts[2]);
+    writeResendContacts(contacts);
+    return json({ id: parts[2] });
+  }
+  return resendError(405, "method_not_allowed", `The fake Resend doesn't answer ${request.method} ${path}`);
+}
+
 /**
  * The Worker's outgoing requests: Google's token endpoint and Resend are faked, everything else (the database) goes out.
  * wrangler hands over Miniflare's own Request and expects its Response, which its types call the global ones.
@@ -112,6 +171,9 @@ async function outbound(globalRequest: Request): Promise<Response> {
   if (url.origin === "https://api.resend.com" && (url.pathname === "/emails" || url.pathname === "/emails/batch")) {
     return fakeResend(request, url.pathname);
   }
+  if (url.origin === "https://api.resend.com" && (url.pathname === "/contacts" || url.pathname.startsWith("/contacts/"))) {
+    return fakeResendContacts(request, url.pathname);
+  }
   if (url.hostname.endsWith("google.com") || url.hostname.endsWith("googleapis.com") || url.hostname.endsWith("resend.com")) {
     return new miniflare.Response(`The auth tests don't expect a request to ${url.href}`, { status: 501 }) as unknown as Response;
   }
@@ -122,6 +184,7 @@ export default async function globalSetup() {
   compose("down", "--volumes", "--remove-orphans");
   compose("up", "--detach", "--wait");
   clearSentEmails();
+  writeResendContacts({});
 
   const dir = build();
 
@@ -137,6 +200,8 @@ export default async function globalSetup() {
       GOOGLE_CLIENT_SECRET: { type: "plain_text", value: "e2e-secret" },
       // Answered by fakeResend. REMOVAL_EMAIL stays unset, so feedback isn't emailed.
       RESEND_API_KEY: { type: "plain_text", value: "e2e-resend-key" },
+      NEWSLETTER_SECRET: { type: "plain_text", value: NEWSLETTER_SECRET },
+      RESEND_NEWSLETTER_SEGMENT_ID: { type: "plain_text", value: NEWSLETTER_SEGMENT_ID },
     },
     dev: {
       server: { hostname: "localhost", port: PORT },

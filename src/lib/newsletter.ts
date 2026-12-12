@@ -5,7 +5,10 @@ import { SITE_NAME } from "./site";
 
 /** The newsletter's page: what it is, a signup form, and where the confirm link lands (?status=…). */
 export const NEWSLETTER_PATH = "/newsletter";
-/** The page an unsubscribe link opens: one button, which posts to /api/unsubscribe. */
+/**
+ * How to unsubscribe. The emails themselves use Resend's own unsubscribe link (scripts/newsletter.mjs), so this page
+ * only explains; it's linked from the newsletter page and from test copies of the email.
+ */
 export const UNSUBSCRIBE_PATH = "/newsletter/unsubscribe";
 
 /** Used when NEWSLETTER_FROM isn't set. The domain is verified in Resend. */
@@ -19,10 +22,8 @@ export type ConfirmStatus = (typeof CONFIRM_STATUSES)[number];
 export const NEWSLETTER_PITCH =
   "One email a week with the best new jobs from Reddit's hiring subreddits, scam-checked. Free, and you can unsubscribe any time.";
 
-/** 32 random bytes, as hex: the secret in each subscriber's confirm and unsubscribe links. */
-export function isNewsletterToken(value: unknown): value is string {
-  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
-}
+/** How long a confirm link works. Nothing is stored until it's clicked, so an old link simply stops working. */
+export const CONFIRM_LINK_DAYS = 7;
 
 /** Trimmed and lowercased, or null when it isn't shaped like an email address. */
 export function normalizeEmail(value: unknown): string | null {

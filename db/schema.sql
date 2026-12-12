@@ -74,22 +74,3 @@ create table user_activity (
 );
 
 create index user_activity_day_idx on user_activity (day);
-
--- The weekly email (worker/newsletter.ts signs people up, scripts/newsletter.mjs sends it). Double opt-in: a row is
--- made unconfirmed by POST /api/subscribe, and confirmed_at is set when its owner clicks the link in the confirmation
--- email. token is the secret in the confirm and unsubscribe links. Unsubscribing deletes the row; unconfirmed rows
--- are deleted after 30 days. ip_hash (the same salted hash as feedback) only rate-limits signups. confirm_sent_at
--- keeps one address from being sent confirmations more than once every 15 minutes, and last_sent_at keeps a rerun of
--- the weekly send from emailing anyone twice in the same week. Not linked to accounts.
-create table subscriber (
-  id bigint generated always as identity primary key,
-  email text not null unique,
-  token text not null unique,
-  ip_hash text not null,
-  created_at timestamptz not null default now(),
-  confirm_sent_at timestamptz,
-  confirmed_at timestamptz,
-  last_sent_at timestamptz
-);
-
-create index subscriber_ip_hash_created_at_idx on subscriber (ip_hash, created_at);

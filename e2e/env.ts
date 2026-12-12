@@ -1,6 +1,7 @@
 // What the test setup (setup.ts) and the tests share: where the site and database are, the fake Google, and the
-// emails the Worker sent through the fake Resend.
+// fake Resend: the emails the Worker sent through it, and the contacts (newsletter subscribers) it keeps.
 
+import { createHmac } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,6 +60,12 @@ export async function sql<T = Record<string, unknown>>(query: string, params: un
 const EMAIL_LOG = join(tmpdir(), "onlyhiring-e2e-emails.jsonl");
 /** An email to an address containing this makes the fake Resend fail, as if Resend were down. */
 export const RESEND_FAILS = "resend-fails";
+/** Creating or updating a contact whose address contains this fails, as if Resend's contacts API were down. */
+export const RESEND_CONTACT_FAILS = "contact-fails";
+
+/** The Worker's newsletter settings in the tests (setup.ts gives them to it). */
+export const NEWSLETTER_SECRET = "e2e-newsletter-secret-e2e-newsletter-secret";
+export const NEWSLETTER_SEGMENT_ID = "e2e0000-segment-weekly";
 
 export type SentEmail = { from: string; to: string[]; subject: string; text?: string; html?: string; headers?: Record<string, string> };
 
@@ -77,6 +84,44 @@ export function sentEmails(to: string): SentEmail[] {
     lines = readFileSync(EMAIL_LOG, "utf8").split("\n").filter(Boolean);
   } catch {}
   return lines.map((line) => JSON.parse(line) as SentEmail).filter((email) => email.to.includes(to));
+}
+
+/** A contact in the fake Resend, by email address. */
+export type ResendContact = { id: string; email: string; unsubscribed: boolean; segments: string[] };
+
+// The fake Resend's contacts, kept in this file so the setup (which answers the Worker) and the tests (which check,
+// and play Resend's unsubscribe link) see the same ones. Emptied when the setup starts.
+const CONTACTS_FILE = join(tmpdir(), "onlyhiring-e2e-resend-contacts.json");
+
+export function readResendContacts(): Record<string, ResendContact> {
+  try {
+    return JSON.parse(readFileSync(CONTACTS_FILE, "utf8")) as Record<string, ResendContact>;
+  } catch {
+    return {};
+  }
+}
+
+export function writeResendContacts(contacts: Record<string, ResendContact>) {
+  writeFileSync(CONTACTS_FILE, JSON.stringify(contacts));
+}
+
+export function resendContact(email: string): ResendContact | undefined {
+  return readResendContacts()[email];
+}
+
+/** What Resend does when someone uses a broadcast's unsubscribe link: marks the contact unsubscribed. */
+export function unsubscribeInResend(email: string) {
+  const contacts = readResendContacts();
+  if (!contacts[email]) throw new Error(`No contact ${email} in the fake Resend`);
+  contacts[email].unsubscribed = true;
+  writeResendContacts(contacts);
+}
+
+/** A confirm token as worker/newsletter.ts makes them, for links the Worker didn't send (expired, or forged). */
+export function confirmToken(email: string, expiresAt: Date, secret = NEWSLETTER_SECRET): string {
+  const payload = Buffer.from(JSON.stringify({ e: email, x: Math.floor(expiresAt.getTime() / 1000) })).toString("base64url");
+  const signature = createHmac("sha256", secret).update(`onlyhiring-newsletter-confirm-v1.${payload}`).digest("base64url");
+  return `${payload}.${signature}`;
 }
 
 /**

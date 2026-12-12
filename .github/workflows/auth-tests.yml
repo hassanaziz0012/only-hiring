@@ -25,6 +25,7 @@ on:
       - "src/components/newsletter/**"
       - "src/app/newsletter/**"
       - "src/lib/newsletter.ts"
+      - "scripts/newsletter.mjs"
       - "src/lib/newsletter-prompt.ts"
       - "src/lib/visit-prompt.ts"
       - "src/components/FeedbackNav.tsx"

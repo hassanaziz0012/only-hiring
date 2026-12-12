@@ -19,8 +19,12 @@
     "not_found_handling": "none",
     // Static files are served without running the Worker, which costs no CPU and counts toward no request limit.
     // Only these paths run it first. Keep them in step with route() in worker/index.ts.
-    "run_worker_first": ["/api/auth/*", "/api/activity", "/api/applied", "/api/feedback", "/api/report", "/api/subscribe", "/api/subscribe/confirm", "/api/unsubscribe", "/api/jobs/*", "/mcp", "/feed.xml", "/_agents/home"],
+    "run_worker_first": ["/api/auth/*", "/api/activity", "/api/applied", "/api/feedback", "/api/report", "/api/subscribe", "/api/subscribe/confirm", "/api/jobs/*", "/mcp", "/feed.xml", "/_agents/home"],
   },
+  // Newsletter signups (worker/newsletter.ts): 5 a minute from one IP address. Counted separately in each Cloudflare
+  // location, and approximate, which is fine for keeping a bot from mailing confirm links to a list of addresses.
+  // namespace_id is any number not used by another rate limiter in the account.
+  "ratelimits": [{ "name": "NEWSLETTER_SIGNUP_LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   "vars": {
     "SITE_URL": "https://onlyhiring.hassandev.me",
     "EXTRA_HOSTS": "onlyhiring.hassanaziz0012.workers.dev",

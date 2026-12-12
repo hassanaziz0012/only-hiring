@@ -47,7 +47,7 @@ const AUTH_PATHS = [
   "src/lib/applied.ts", "src/lib/activity.ts", "src/components/account", "src/components/JobReport.tsx", "src/lib/job-report.ts",
   "src/lib/new-since.ts", "src/components/board", "src/components/JobDetail.tsx", "src/components/SiteHeader.tsx", "src/components/MobileMenu.tsx",
   "src/app/layout.tsx", "db/schema.sql", "e2e", "playwright.config.ts", "wrangler.jsonc", "next.config.ts",
-  "package.json", "package-lock.json", "src/components/newsletter", "src/app/newsletter", "src/lib/newsletter.ts",
+  "package.json", "package-lock.json", "src/components/newsletter", "src/app/newsletter", "src/lib/newsletter.ts", "scripts/newsletter.mjs",
   "src/lib/newsletter-prompt.ts", "src/lib/visit-prompt.ts", "src/components/FeedbackNav.tsx", "src/components/CategoryPage.tsx",
   "src/components/SiteFooter.tsx",
 ];
