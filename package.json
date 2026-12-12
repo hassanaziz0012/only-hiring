@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test:e2e": "playwright test",
     "reports": "node scripts/reports.mjs",
-    "activity": "node scripts/activity.mjs"
+    "activity": "node scripts/activity.mjs",
+    "newsletter": "node scripts/newsletter.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
