@@ -9,6 +9,11 @@ export interface Env {
   EXTRA_HOSTS?: string;
   /** "1" on a test deploy: the Worker's responses get X-Robots-Tag: noindex (out/_headers does the same for files). */
   NOINDEX?: string;
+  /** "1": the cron's job posts (worker/social.ts) are only logged, not posted or recorded. Off unless set. */
+  SOCIAL_DRY_RUN?: string;
+  /** Where the job posts go, for the tests' fake services. Default https://api.telegram.org and https://bsky.social. */
+  TELEGRAM_API_BASE?: string;
+  BLUESKY_SERVICE?: string;
 
   // Secrets
   /** Accounts database (users, sessions, applied marks, activity, feedback, job reports). Tables in db/schema.sql. */
@@ -21,4 +26,12 @@ export interface Env {
   RESEND_API_KEY?: string;
   /** Errors and 5xx responses are reported here (worker/sentry.ts). Not secret, but kept out of the repo. */
   SENTRY_DSN?: string;
+  /** New jobs go to this Telegram channel (worker/social.ts): a bot's token from @BotFather, the bot an admin of the
+   * channel, and the channel as "@name" or its numeric ID. Telegram posting is off unless both are set. */
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHANNEL?: string;
+  /** ...and to this Bluesky account: its handle (e.g. onlyhiring.bsky.social) and an app password (Settings, Privacy
+   * and security, App passwords), never the account's own password. Bluesky posting is off unless both are set. */
+  BLUESKY_HANDLE?: string;
+  BLUESKY_APP_PASSWORD?: string;
 }

@@ -31,4 +31,7 @@
   // affected; they're still served from the edge closest to the visitor.
   "placement": { "region": "aws:us-east-1" },
   "observability": { "enabled": true },
+  // Every 30 minutes: new jobs to the Telegram channel and the Bluesky account, and once a day (the 13:00 UTC run)
+  // a summary. worker/social.ts; README.md, "Job alerts on Telegram and Bluesky".
+  "triggers": { "crons": ["*/30 * * * *"] },
 }

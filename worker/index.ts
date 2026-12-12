@@ -10,6 +10,7 @@ import { feedback } from "./feedback";
 import { mcp } from "./mcp";
 import { report } from "./report";
 import { reportError } from "./sentry";
+import { socialJobFeed } from "./social";
 import { agentHome, AGENT_HOME_PATH, markdownNotFound, notFoundPage } from "./markdown";
 import { prefersMarkdown } from "@/lib/markdown";
 
@@ -80,5 +81,10 @@ export default {
     for (const [key, value] of Object.entries(SECURITY_HEADERS)) if (!headers.has(key)) headers.set(key, value);
     if (env.NOINDEX === "1") headers.set("X-Robots-Tag", "noindex");
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  },
+
+  // The cron in wrangler.jsonc's triggers (every 30 minutes): new jobs to Telegram and Bluesky. It never throws.
+  async scheduled(controller, env, ctx): Promise<void> {
+    await socialJobFeed(controller, env, ctx);
   },
 } satisfies ExportedHandler<Env>;
