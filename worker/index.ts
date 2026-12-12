@@ -8,6 +8,7 @@ import type { Env } from "./env";
 import { feed } from "./feed";
 import { feedback } from "./feedback";
 import { mcp } from "./mcp";
+import { newsletter } from "./newsletter";
 import { report } from "./report";
 import { reportError } from "./sentry";
 import { agentHome, AGENT_HOME_PATH, markdownNotFound, notFoundPage } from "./markdown";
@@ -49,6 +50,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === "/api/applied") return applied(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/feedback") return feedback(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/report") return report(request, env, accountsDb(env.DATABASE_URL));
+  if (pathname === "/api/subscribe" || pathname === "/api/subscribe/confirm" || pathname === "/api/unsubscribe") {
+    return newsletter(request, env);
+  }
   if (pathname === "/mcp") return mcp(request, env);
   if (pathname === "/feed.xml") return feed(request, env);
   if (pathname.startsWith("/api/jobs/")) return jobDetail(env, decodeURIComponent(pathname.slice("/api/jobs/".length)));
