@@ -284,49 +284,89 @@ function jobFacts(j) {
   return [`r/${j.subreddit}`, whereText(j), EMPLOYMENT_LABELS[j.employment]].filter(Boolean).join(" · ");
 }
 
-// Colours from src/app/globals.css (light mode): ink, muted, accent, mint, surface-2.
-const C = { ink: "#0a0a0a", muted: "#565656", accent: "#1f6b3a", mint: "#c3edce", line: "#dfdfdf", bg: "#f8f8f8" };
-const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+// Colours from src/app/globals.css: the light theme's ink, muted, accent and mint, plus the dark theme's deep green
+// that the site's header band uses.
+const C = {
+  ink: "#0a0a0a",
+  muted: "#565656",
+  accent: "#1f6b3a",
+  mint: "#c3edce",
+  line: "#dfdfdf",
+  bg: "#ececec",
+  page: "#f8f8f8",
+  card: "#ffffff",
+  deep: "#0d1410",
+  band: "#17211b",
+  bandInk: "#edf3ee",
+  bandMuted: "#a3b4a9",
+  bright: "#8fe0a7",
+};
+// The site's font is Pilcrow Rounded; email clients mostly can't load it, so fall back to rounded system fonts.
+const FONT = "'Pilcrow Rounded',Nunito,ui-rounded,'Arial Rounded MT Bold','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const LOGO = `${SITE}/email/logo.png`;
+
+/** "[ text ]" with the brackets in a colour of their own, the way the site's wordmark and headings tag words. */
+const bracketed = (text, colour) =>
+  `<span style="color:${colour};font-weight:400">[</span>&nbsp;${text}&nbsp;<span style="color:${colour};font-weight:400">]</span>`;
 
 function htmlJobs(list) {
   return list
     .map(
-      (j) => `<div style="padding:14px 0;border-top:2px solid ${C.line}">
-<a href="${esc(jobUrl(j))}" style="color:${C.ink};font-size:17px;font-weight:700;text-decoration:underline;text-decoration-color:${C.accent}">${esc(j.title)}</a>
-<div style="margin-top:2px;font-weight:700">${esc(payText(j))}</div>
-<div style="margin-top:2px;color:${C.muted};font-size:14px">${esc(jobFacts(j))}</div>
-${j.summary ? `<div style="margin-top:6px">${esc(truncate(j.summary, 220))}</div>` : ""}
-</div>`,
+      (j) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;margin:0 0 12px;background:${C.card};border:2px solid ${C.line};border-radius:14px">
+<tr><td style="padding:16px 18px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="color:${C.muted};font-size:13px;vertical-align:top">r/${esc(j.subreddit)}</td>
+<td style="text-align:right;vertical-align:top;white-space:nowrap"><span style="display:inline-block;background:${C.mint};color:${C.ink};font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px">${esc(payText(j))}</span></td>
+</tr></table>
+<a href="${esc(jobUrl(j))}" style="display:block;margin-top:6px;color:${C.ink};font-size:18px;line-height:1.3;font-weight:700;text-decoration:none">${esc(j.title)}</a>
+<div style="margin-top:4px;color:${C.muted};font-size:14px">${esc([whereText(j), EMPLOYMENT_LABELS[j.employment]].filter(Boolean).join(" · "))}</div>
+${j.summary ? `<div style="margin-top:8px;font-size:15px;line-height:1.5">${esc(truncate(j.summary, 220))}</div>` : ""}
+<a href="${esc(jobUrl(j))}" style="display:inline-block;margin-top:10px;color:${C.accent};font-size:14px;font-weight:700">See the job &rarr;</a>
+</td></tr></table>`,
     )
     .join("\n");
 }
 
 function htmlSection(title, intro, list, more) {
   if (list.length === 0) return "";
-  return `<h2 style="margin:36px 0 4px;font-size:22px;line-height:1.2">${esc(title)}</h2>
-<p style="margin:0 0 12px;color:${C.muted};font-size:14px">${intro}</p>
+  return `<h2 style="margin:36px 0 4px;font-size:24px;line-height:1.2;font-weight:700;text-transform:lowercase;letter-spacing:-0.02em">${bracketed(esc(title), C.accent)}</h2>
+<p style="margin:0 0 14px;color:${C.muted};font-size:14px">${intro}</p>
 ${htmlJobs(list)}
-${more ? `<p style="margin:12px 0 0">${more}</p>` : ""}`;
+${more ? `<p style="margin:4px 0 0;font-size:15px">${more}</p>` : ""}`;
 }
 
 /** The HTML, with UNSUBSCRIBE_URL at the end where each subscriber's own link goes (see withUnsubscribe). */
 function renderHtml(d) {
-  const link = (href, label) => `<a href="${esc(href)}" style="color:${C.accent};font-weight:700">${esc(label)}</a>`;
+  const link = (href, label, colour = C.accent) => `<a href="${esc(href)}" style="color:${colour};font-weight:700">${esc(label)}</a>`;
   const preheader = `${plural(d.week.length, "new hiring post")} from Reddit, scam-checked.${d.worldwideAll.length ? ` ${d.worldwideAll.length} open to anyone, anywhere.` : ""}`;
+  const stat = (n, label) =>
+    `<td style="padding:0 8px 0 0;vertical-align:top"><div style="background:${C.deep};border-radius:12px;padding:10px 14px"><div style="color:${C.bright};font-size:22px;font-weight:700;line-height:1.1">${n}</div><div style="color:${C.bandMuted};font-size:12px;margin-top:2px">${esc(label)}</div></div></td>`;
   const roles = d.roles
     .map(
       ([key, n]) =>
-        `<tr><td style="padding:4px 16px 4px 0">${link(`${SITE}/?role=${key}#jobs`, ROLE_LABELS[key])}</td><td style="padding:4px 0;text-align:right;font-variant-numeric:tabular-nums">${n}</td></tr>`,
+        `<a href="${esc(`${SITE}/?role=${key}#jobs`)}" style="display:inline-block;margin:0 6px 8px 0;padding:6px 12px;background:${C.card};border:2px solid ${C.line};border-radius:999px;color:${C.ink};font-size:14px;text-decoration:none">${esc(ROLE_LABELS[key])} <span style="color:${C.muted}">${n}</span></a>`,
     )
     .join("");
   return `<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>${esc(d.subject)}</title></head>
 <body style="margin:0;padding:0;background:${C.bg};color:${C.ink};font-family:${FONT};font-size:16px;line-height:1.5">
 <span style="display:none;max-height:0;overflow:hidden">${esc(preheader)}</span>
-<div style="max-width:600px;margin:0 auto;padding:24px 20px 40px">
-<p style="margin:0;font-size:15px;font-weight:700">only <span style="background:${C.mint};padding:0 4px">[hiring]</span> · weekly</p>
-<h1 style="margin:16px 0 8px;font-size:28px;line-height:1.15">${esc(plural(d.week.length, "new job"))} from Reddit this week</h1>
-<p style="margin:0">The hiring posts from ${esc(d.range)} that state their pay, describe the work and carry no scam warning. Read each post on Reddit before you reply, and never pay anyone to get a job.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg}"><tr><td align="center" style="padding:24px 12px 40px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
+
+<tr><td style="background:${C.band};border-radius:20px 20px 0 0;padding:22px 24px 28px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="vertical-align:middle"><a href="${esc(SITE)}" style="text-decoration:none;color:${C.bandInk}"><img src="${LOGO}" width="32" height="32" alt="" style="vertical-align:middle;border:0;border-radius:8px"> <span style="vertical-align:middle;font-size:19px;font-weight:700;letter-spacing:-0.04em;color:${C.bandInk}">only ${bracketed("hiring", C.bright)}</span></a></td>
+<td style="text-align:right;vertical-align:middle;color:${C.bandMuted};font-size:13px">weekly · ${esc(d.range)}</td>
+</tr></table>
+<h1 style="margin:28px 0 10px;color:${C.bright};font-size:40px;line-height:1;font-weight:700;letter-spacing:-0.03em;text-transform:lowercase">${esc(plural(d.week.length, "new job"))} from reddit this week.</h1>
+<p style="margin:0 0 20px;color:${C.bandInk};font-size:16px">Read each post on Reddit before you reply, and never pay anyone to get a job.</p>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+${stat(d.worldwideAll.length, "open worldwide")}${stat(d.paidAll.length, "with comparable pay")}${stat(d.roles.length, d.roles.length === 1 ? "role" : "roles")}
+</tr></table>
+</td></tr>
+
+<tr><td style="background:${C.page};padding:4px 20px 28px">
 ${htmlSection(
   "Remote, open worldwide",
   "Anyone, anywhere can apply. Newest first.",
@@ -337,28 +377,37 @@ ${htmlSection(
 )}
 ${htmlSection(
   "Best paid",
-  "Hourly to yearly rates in US dollars, compared per hour at 40 hours a week. Fixed prices and other currencies can't be compared this way, so they aren't ranked here.",
+  "Hourly to yearly rates in US dollars, compared per hour at 40 hours a week. Fixed prices and non-US currencies aren't ranked here.",
   d.paid,
   "",
 )}
 ${
   roles
-    ? `<h2 style="margin:36px 0 8px;font-size:22px;line-height:1.2">New jobs by role</h2>
-<table role="presentation" style="border-collapse:collapse">${roles}</table>`
+    ? `<h2 style="margin:36px 0 12px;font-size:24px;line-height:1.2;font-weight:700;text-transform:lowercase;letter-spacing:-0.02em">${bracketed("new jobs by role", C.accent)}</h2>
+<div>${roles}</div>`
     : ""
 }
-<p style="margin:28px 0 0">${link(SITE, "See every job on the board")} · ${link(`${SITE}/stats`, "More numbers on the stats page")}</p>
-<p style="margin:40px 0 0;padding-top:16px;border-top:2px solid ${C.line};color:${C.muted};font-size:13px">
-You're getting this because you signed up for the ${esc(SITE_NAME)} weekly email at ${link(`${SITE}/newsletter`, SITE.replace(/^https?:\/\//, ""))}. One email a week.
-<a href="UNSUBSCRIBE_URL" style="color:${C.muted}">Unsubscribe</a>. ${esc(SITE_NAME)} isn't affiliated with Reddit.</p>
-</div></body></html>`;
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 0"><tr><td style="background:${C.accent};border-radius:12px">
+<a href="${esc(SITE)}" style="display:inline-block;padding:14px 22px;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none">See every job on the board</a>
+</td></tr></table>
+<p style="margin:14px 0 0;font-size:15px">${link(`${SITE}/stats`, "More numbers on the stats page")}</p>
+</td></tr>
+
+<tr><td style="background:${C.band};border-radius:0 0 20px 20px;padding:20px 24px;color:${C.bandMuted};font-size:13px;line-height:1.5">
+You're getting this because you signed up for the ${esc(SITE_NAME)} weekly email at ${link(`${SITE}/newsletter`, SITE.replace(/^https?:\/\//, ""), C.bright)}. One email a week.
+<a href="UNSUBSCRIBE_URL" style="color:${C.bandMuted}">Unsubscribe</a>. ${esc(SITE_NAME)} isn't affiliated with Reddit.
+</td></tr>
+
+</table>
+</td></tr></table>
+</body></html>`;
 }
 
 function renderText(d) {
   const lines = [
     `${plural(d.week.length, "new job")} from Reddit this week`,
     "",
-    `The hiring posts from ${d.range} that state their pay, describe the work and carry no scam warning. Read each post on Reddit before you reply, and never pay anyone to get a job.`,
+    "Read each post on Reddit before you reply, and never pay anyone to get a job.",
   ];
   const section = (title, intro, list, more) => {
     if (list.length === 0) return;
@@ -378,7 +427,7 @@ function renderText(d) {
   );
   section(
     "Best paid",
-    "Hourly to yearly rates in US dollars, compared per hour at 40 hours a week. Fixed prices and other currencies aren't ranked.",
+    "Hourly to yearly rates in US dollars, compared per hour at 40 hours a week. Fixed prices and non-US currencies aren't ranked here.",
     d.paid,
     "",
   );
