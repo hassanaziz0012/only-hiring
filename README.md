@@ -47,6 +47,7 @@ The tools (`search_jobs`, `get_job`, `list_subreddits`) are in `src/lib/mcp-tool
 | Jobs at or above this scam score are hidden by default | 0.6 | `src/lib/site.ts` |
 | Jobs at or above this scam score show a warning | 0.4 | `src/lib/site.ts` |
 | Jobs, counts, stats and what counts as expired change | with every deploy | `scripts/deploy.mjs` |
+| The newsletter popup shows once a visitor is 8 seconds into their second page of a visit, or has scrolled through 75% of the home board. Never to a browser that signed up, never within 14 days of a dismissal, never in a visit that already had the account nudge or the feedback question, never over another dialog | rule | `src/components/newsletter/NewsletterPrompt.tsx`, `src/lib/visit-prompt.ts` |
 
 Filtering, search and sorting run in the browser, since the dataset is small. Filters are kept in the URL, so filtered views can be shared. "Applied" marks are stored in the visitor's `localStorage`, or in their account if they sign in. Accounts are optional (email and password, or Google, via [better-auth](https://www.better-auth.com)); signing in merges the browser's marks into the account. A signed-out visitor who marks a job or opens a post on Reddit is offered an account once, then not again for 14 days after dismissing it.
 
@@ -64,13 +65,29 @@ The jobs come from `data/jobs.json` and `data/subreddit-stats.json`, which the p
 
 `npm run dev` serves the pages. The routes that need a server (sign-in, applied marks, feedback, `/mcp`, filtered feeds, `/api/jobs/<id>`) are in the Worker: run `npm run build` once, then `npm run dev:worker` alongside, and `next dev` hands those routes to it. The Worker reads its settings from `.dev.vars` (the same keys as below, plus `EXTRA_HOSTS="localhost:*"`). `npm run preview` builds the site and serves all of it from the Worker, as Cloudflare would.
 
-`DATABASE_URL` is a Postgres database for accounts and their applied marks, the only thing that uses a database; create its tables with `db/schema.sql`. `BETTER_AUTH_SECRET` signs session cookies (`openssl rand -base64 32`).
+`DATABASE_URL` is a Postgres database for accounts and their applied marks, feedback, job reports and newsletter subscribers, the only thing that uses a database; create its tables with `db/schema.sql`. `BETTER_AUTH_SECRET` signs session cookies (`openssl rand -base64 32`).
 
 `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are optional and turn on "Continue with Google". They come from an OAuth client of type "Web application" in Google Cloud Console, with `https://<your domain>/api/auth/callback/google` as an authorized redirect URI (add `http://localhost:3000/...` for local use). The button is shown only when both are set at build time.
 
 `REMOVAL_EMAIL` is optional config: the address shown for removal requests in the footer and on the About page, read at build time, and where the Worker emails feedback. If it's unset, the site links to this repo's issue tracker instead.
 
-`RESEND_API_KEY` is optional: it emails each message from the header's Feedback dialog to `REMOVAL_EMAIL`, sent from `feedback@hassandev.me` (a domain verified in Resend). Messages are also stored in the accounts database's `feedback` table, so a failed email loses nothing (`emailed` stays false). Each IP can send 5 an hour.
+`RESEND_API_KEY` is optional: it emails each message from the header's Feedback dialog to `REMOVAL_EMAIL`, sent from `feedback@hassandev.me` (a domain verified in Resend). Messages are also stored in the accounts database's `feedback` table, so a failed email loses nothing (`emailed` stays false). Each IP can send 5 an hour. The [weekly email](#weekly-email) needs it too: without it, or without `DATABASE_URL`, signups answer "Signups aren't working right now" and nothing is stored. `NEWSLETTER_FROM` is the newsletter's sender, `Only Hiring <newsletter@hassandev.me>` when unset; its domain must be verified in Resend.
+
+### Weekly email
+
+A free email, once a week, with the best new jobs. Visitors sign up on `/newsletter`, in a box on the home board (after the first day's jobs) and on `/remote`, or in a popup (rules in [Product rules](#product-rules)); the footer links to `/newsletter`. The browser remembers only whether it signed up and when it last dismissed the popup (`src/lib/newsletter-prompt.ts`). Google Analytics gets `newsletter_prompt` (`trigger`), `newsletter_prompt_dismiss`, `newsletter_signup` (`source`: popup, board, remote or page), `newsletter_confirm` and `newsletter_unsubscribe`.
+
+- **Signup, double opt-in** (`worker/newsletter.ts`). `POST /api/subscribe` stores the address in the accounts database's `subscriber` table, unconfirmed, with a random token for its links and a salted hash of the IP address (only for the rate limit), and emails it a confirm link through Resend. Each IP can sign up 5 new addresses an hour, and an address gets a confirmation at most every 15 minutes. The answer is the same whether or not the address was already subscribed, so the form can't be used to find out who is. `GET /api/subscribe/confirm?token=…` sets `confirmed_at` and lands on `/newsletter?status=confirmed`. Unconfirmed signups are deleted after 30 days.
+- **Unsubscribe.** Every digest links to `/newsletter/unsubscribe?token=…`, a page with one button that posts to `/api/unsubscribe`, and carries `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers, so mail apps can show their own Unsubscribe button (RFC 8058). Unsubscribing deletes the row. A `GET /api/unsubscribe` only shows the page, so mail scanners that open links unsubscribe nobody.
+- **The digest** (`scripts/newsletter.mjs`). It takes the substantive jobs (`isSubstantive()`) posted in the last 7 days from `data/jobs.json`, minus adult posts: remote jobs open worldwide first, then the best paid of the rest (hourly to yearly US-dollar rates, compared per hour), then counts by role and a link to `/stats`. Every job links to its page on the site. HTML and plain text.
+
+  ```bash
+  npm run newsletter                           # dry run (the default): writes .newsletter/digest-<date>.html and .txt, sends nothing
+  npm run newsletter -- --to you@example.com   # one test copy, to that address only
+  npm run newsletter -- --send                 # every confirmed subscriber, in batches of 100 (Resend's batch API)
+  ```
+
+  `--send` emails each subscriber at most once in 6 days (`last_sent_at`), so rerunning it after a failure only reaches the people who didn't get it. With no new jobs, nothing is sent. It reads `DATABASE_URL`, `RESEND_API_KEY` and `NEWSLETTER_FROM` from the environment or `.env.local`. Nothing runs it on a schedule yet: run it weekly with cron or the pipeline's scheduler, after a data export, e.g. `0 9 * * 1 cd /path/to/only-hiring && npm run newsletter -- --send`.
 
 ### Quiet feedback
 
@@ -87,7 +104,7 @@ Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`.
 
 ### Auth tests
 
-`npm run test:e2e` tests sign-up and sign-in in a real browser (Playwright): email and password, and Google. `e2e/feedback.spec.ts` also covers the job reports, the board events and "new since your last visit". It needs Docker, and Chromium once (`npx playwright install chromium`). It never touches the real accounts database: `e2e/setup.ts` starts a fresh Postgres with `db/schema.sql` behind Neon's HTTP API in Docker, builds the working tree with made-up jobs (`e2e/fixtures/`) in `.e2e-build/`, and runs the Worker with wrangler on http://localhost:8788. Google is faked: an automated browser can't sign in to a real Google account, so the tests stand in for Google's sign-in page and token endpoint, and check what the site sends them. About a minute; `E2E_KEEP_BUILD=1` reuses the pages built last time.
+`npm run test:e2e` tests sign-up and sign-in in a real browser (Playwright): email and password, and Google. `e2e/feedback.spec.ts` also covers the job reports, the board events and "new since your last visit", and `e2e/newsletter.spec.ts` the weekly email's signup, confirm link, unsubscribe and popup. Resend is faked too: the Worker's emails are written down for the tests instead of sent. It needs Docker, and Chromium once (`npx playwright install chromium`). It never touches the real accounts database: `e2e/setup.ts` starts a fresh Postgres with `db/schema.sql` behind Neon's HTTP API in Docker, builds the working tree with made-up jobs (`e2e/fixtures/`) in `.e2e-build/`, and runs the Worker with wrangler on http://localhost:8788. Google is faked: an automated browser can't sign in to a real Google account, so the tests stand in for Google's sign-in page and token endpoint, and check what the site sends them. About a minute; `E2E_KEEP_BUILD=1` reuses the pages built last time.
 
 They run on GitHub Actions for every push and pull request that touches the auth code (`.github/workflows/auth-tests.yml`), and `npm run deploy` runs them first when that code changed since they last passed.
 
@@ -105,6 +122,7 @@ src/
   components/
     account/              sign-in dialog, header link, session sync
     FeedbackNav.tsx       header Feedback link and dialog (posts to /api/feedback, in the Worker)
+    newsletter/           the weekly email's signup form, inline box, popup, and /newsletter's status messages
     JobReport.tsx         the job page's one-tap reports (posts to /api/report)
     board/                client-side filters, search, sorting, grouping
     JobItem.tsx           one job in the list
@@ -116,19 +134,22 @@ src/
     format.ts             pay, date and time formatting
     applied.ts            the "applied" store: localStorage, or the account when signed in
     activity.ts           counts a signed-in user's visits, page views and active time
+    newsletter.ts         the weekly email's paths and shared rules; newsletter-prompt.ts, what the browser remembers
+    visit-prompt.ts       one unasked prompt per visit (account nudge, newsletter popup, feedback question)
     google-sign-in.ts     whether Google sign-in is set up, read at build time
     site.ts               site name, thresholds, removal contact
 worker/
   index.ts                the Cloudflare Worker: routes the few requests that aren't static files
   auth.ts                 better-auth config
   db.ts                   the accounts database over Neon's HTTP API
-  activity.ts, applied.ts, feedback.ts, report.ts, mcp.ts, feed.ts
+  activity.ts, applied.ts, feedback.ts, newsletter.ts, report.ts, mcp.ts, feed.ts
 mcp-stdio/                the same MCP tools over stdio, reading the public JSON API (see "MCP server")
 scripts/
   cloudflare-assets.mjs   after the build: writes out/_headers, trims out/ to fit the free plan
   deploy.mjs              builds and deploys to Cloudflare
   reports.mjs             prints the job reports (npm run reports)
   activity.mjs            prints signed-in users' activity (npm run activity)
+  newsletter.mjs          builds and sends the weekly email (npm run newsletter)
 ```
 
 The site is a static export (`output: "export"` in `next.config.ts`): `next build` writes every page to `out/`, and nothing renders per request. A static export ignores `headers()`, `redirects()` and `rewrites()`, so `out/_headers` comes from `scripts/cloudflare-assets.mjs` and `out/_redirects` from `src/app/%5Fredirects`.
@@ -150,7 +171,7 @@ Everything is a static file except what's listed in `run_worker_first` in `wrang
 | Pages, Open Graph images, `/feed.xml` without filters, `/api/jobs`, `/api/board`, sitemap, `llms.txt`, 404s | static files | none |
 | `/api/jobs/<id>` | Worker, from one of 64 shard files | about 1 ms |
 | `/feed.xml?…` with filters, `/mcp` | Worker, from the static JSON | 4–7 ms; 15–25 ms on a cold instance |
-| `/api/auth/get-session`, `/api/applied` | Worker, Neon over HTTP | 2–4 ms; 15–30 ms on a cold instance |
+| `/api/auth/get-session`, `/api/applied`, `/api/subscribe`, `/api/unsubscribe` | Worker, Neon over HTTP | 2–4 ms; 15–30 ms on a cold instance |
 | Email sign-up, sign-in, account deletion | Worker | 100–280 ms (scrypt password hashing) |
 
 The free plan's limits that matter, and how the site stays inside them:
@@ -161,7 +182,7 @@ The free plan's limits that matter, and how the site stays inside them:
 
 The Worker runs in AWS us-east-1 (`placement` in `wrangler.jsonc`), next to the Neon database, since a sign-in makes several queries in a row.
 
-**Secrets**, set once with `npx wrangler secret put <NAME>` (or `wrangler secret bulk`): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `REMOVAL_EMAIL`, `RESEND_API_KEY`, and optionally `SENTRY_DSN`. The build-time settings are in `.env.local`: `REMOVAL_EMAIL`, the Google pair, and `NEXT_PUBLIC_CF_ANALYTICS_TOKEN` for Cloudflare Web Analytics, `NEXT_PUBLIC_GA_ID` for Google Analytics, and `NEXT_PUBLIC_SENTRY_DSN` for browser error reports.
+**Secrets**, set once with `npx wrangler secret put <NAME>` (or `wrangler secret bulk`): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `REMOVAL_EMAIL`, `RESEND_API_KEY`, and optionally `NEWSLETTER_FROM` and `SENTRY_DSN`. The build-time settings are in `.env.local`: `REMOVAL_EMAIL`, the Google pair, and `NEXT_PUBLIC_CF_ANALYTICS_TOKEN` for Cloudflare Web Analytics, `NEXT_PUBLIC_GA_ID` for Google Analytics, and `NEXT_PUBLIC_SENTRY_DSN` for browser error reports.
 
 **Markdown for agents.** `/index.md` is the homepage as Markdown. Agents that prefer Markdown get it at `/` too: a URL rewrite rule on the hassandev.me zone (Rules → Transform Rules) rewrites `/` to `/_agents/home` when `any(lower(http.request.headers["accept"][*])[*] contains "text/markdown")`, and the Worker there parses the Accept header properly (`worker/markdown.ts`). A response header rule sets `Vary: Accept` on `/`. Browsers never send text/markdown, so they get the static homepage without running the Worker. Requests that match no file run the Worker (`not_found_handling` is `"none"`), which answers with the 404 page, or a Markdown 404 when the client prefers Markdown. So 404s, including bots probing for paths like `/wp-admin`, count toward the daily Worker requests, at under 1 ms of CPU each.
 

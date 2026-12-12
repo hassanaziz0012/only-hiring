@@ -1,4 +1,10 @@
-// What the test setup (setup.ts) and the tests share: where the site and database are, and the fake Google.
+// What the test setup (setup.ts) and the tests share: where the site and database are, the fake Google, and the
+// emails the Worker sent through the fake Resend.
+
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { BrowserContext } from "@playwright/test";
 
 export const PORT = 8788;
 export const BASE_URL = `http://localhost:${PORT}`;
@@ -46,4 +52,39 @@ export async function sql<T = Record<string, unknown>>(query: string, params: un
   });
   if (!res.ok) throw new Error(`Query failed: ${res.status} ${await res.text()}`);
   return (await res.json()).rows as T[];
+}
+
+// The fake Resend (setup.ts) answers the Worker's requests to api.resend.com and writes each email here, one JSON
+// object a line, for the tests to read. Emptied when the setup starts.
+const EMAIL_LOG = join(tmpdir(), "onlyhiring-e2e-emails.jsonl");
+/** An email to an address containing this makes the fake Resend fail, as if Resend were down. */
+export const RESEND_FAILS = "resend-fails";
+
+export type SentEmail = { from: string; to: string[]; subject: string; text?: string; html?: string; headers?: Record<string, string> };
+
+export function clearSentEmails() {
+  writeFileSync(EMAIL_LOG, "");
+}
+
+export function recordSentEmail(email: SentEmail) {
+  appendFileSync(EMAIL_LOG, `${JSON.stringify(email)}\n`);
+}
+
+/** The emails the Worker sent to `to`, oldest first. */
+export function sentEmails(to: string): SentEmail[] {
+  let lines: string[] = [];
+  try {
+    lines = readFileSync(EMAIL_LOG, "utf8").split("\n").filter(Boolean);
+  } catch {}
+  return lines.map((line) => JSON.parse(line) as SentEmail).filter((email) => email.to.includes(to));
+}
+
+/**
+ * Keeps the newsletter popup away, as if this browser had dismissed it a moment ago, so it can't cover what another
+ * test is clicking. Tests of the popup itself (newsletter.spec.ts) leave it out.
+ */
+export async function quietNewsletterPrompt(context: BrowserContext) {
+  await context.addInitScript(() => {
+    if (!localStorage.getItem("oh-newsletter-dismissed-at")) localStorage.setItem("oh-newsletter-dismissed-at", String(Date.now()));
+  });
 }
