@@ -4,6 +4,7 @@ import Script from "next/script";
 import { AccountLayer } from "@/components/account/AccountLayer";
 import { ErrorReporting } from "@/components/ErrorReporting";
 import { FeedbackDialog } from "@/components/FeedbackNav";
+import { NewsletterPrompt } from "@/components/newsletter/NewsletterPrompt";
 import { SiteFooter } from "@/components/SiteFooter";
 import { googleSignInEnabled } from "@/lib/google-sign-in";
 import { JsonLd, siteGraph } from "@/lib/jsonld";
@@ -75,6 +76,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SiteFooter />
         <AccountLayer googleEnabled={googleSignInEnabled()} />
         <FeedbackDialog />
+        <NewsletterPrompt />
         {CF_ANALYTICS_TOKEN && (
           // Cloudflare Web Analytics: cookieless page-view counts. The token is public (it's in every page).
           <script

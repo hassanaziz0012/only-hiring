@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useAppliedIds } from "@/lib/applied";
 import { countLabel } from "@/lib/format";
 import { isExpired, isLikelyScam, type Job } from "@/lib/jobs";
@@ -8,6 +8,7 @@ import { recordBoardLook, type NewSince } from "@/lib/new-since";
 import { EXPIRY_DAYS } from "@/lib/site";
 import { track } from "@/lib/track";
 import { JobItem } from "../JobItem";
+import { NewsletterBox } from "../newsletter/NewsletterBox";
 import { FilterPanel } from "./FilterPanel";
 import {
   activeFilterCount,
@@ -354,27 +355,31 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
               />
             ) : (
               <div className="mt-10 md:mt-14">
-                {shown.map((group) => (
-                  <section key={group.key} aria-labelledby={`g-${group.key}`} className="mt-20 first:mt-0 md:mt-28">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <h2 id={`g-${group.key}`} className={`head ${group.lowercase ? "lowercase" : ""}`}>
-                        {group.label}
-                      </h2>
-                      <p className="shrink-0 text-body text-muted tabular-nums">{countLabel(group.jobs.length, "job")}</p>
-                    </div>
-                    <div className="mt-8 space-y-12 md:mt-10 md:space-y-14">
-                      {group.jobs.map((job) => (
-                        <JobItem
-                          key={job.id}
-                          job={job}
-                          now={now}
-                          timeZone={timeZone}
-                          applied={applied.has(job.id)}
-                          isNew={newSince?.ids.has(job.id)}
-                        />
-                      ))}
-                    </div>
-                  </section>
+                {shown.map((group, i) => (
+                  <Fragment key={group.key}>
+                    <section aria-labelledby={`g-${group.key}`} className="mt-20 first:mt-0 md:mt-28">
+                      <div className="flex items-baseline justify-between gap-4">
+                        <h2 id={`g-${group.key}`} className={`head ${group.lowercase ? "lowercase" : ""}`}>
+                          {group.label}
+                        </h2>
+                        <p className="shrink-0 text-body text-muted tabular-nums">{countLabel(group.jobs.length, "job")}</p>
+                      </div>
+                      <div className="mt-8 space-y-12 md:mt-10 md:space-y-14">
+                        {group.jobs.map((job) => (
+                          <JobItem
+                            key={job.id}
+                            job={job}
+                            now={now}
+                            timeZone={timeZone}
+                            applied={applied.has(job.id)}
+                            isNew={newSince?.ids.has(job.id)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                    {/* After the first day's jobs: seen by anyone who reads a little, without pushing jobs down. */}
+                    {i === 0 && <NewsletterBox source="board" className="mt-20 md:mt-28" />}
+                  </Fragment>
                 ))}
                 {remaining > 0 && <MoreJobs count={remaining} onMore={showMore} />}
               </div>

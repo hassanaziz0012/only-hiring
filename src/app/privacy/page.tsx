@@ -24,8 +24,8 @@ export const metadata: Metadata = {
 };
 
 // Update both when the policy's substance changes.
-const UPDATED = "11 December 2026";
-const UPDATED_ISO = "2026-12-11";
+const UPDATED = "12 December 2026";
+const UPDATED_ISO = "2026-12-12";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -59,8 +59,8 @@ export default function PrivacyPage() {
           <Section id="no-account" title="Without an account">
             <p>
               Jobs you mark as applied are saved in your browser&apos;s local storage, along with the date you last
-              dismissed the suggestion to create an account. Neither is sent to us. Clearing your browser data removes
-              them.
+              dismissed the suggestion to create an account, and whether you signed up for the weekly email or last
+              dismissed the suggestion to. None of it is sent to us. Clearing your browser data removes it.
             </p>
           </Section>
 
@@ -110,6 +110,21 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
+          <Section id="newsletter" title="The weekly email">
+            <p>
+              The weekly email is optional and separate from accounts. If you sign up, we store your email address,
+              when you signed up and confirmed it, when we last sent you the weekly email, a random code for your
+              confirm and unsubscribe links, and a salted hash of your IP address that&apos;s only used to limit how
+              many signups can come from one place.
+            </p>
+            <p>
+              We send one email to confirm your address, and nothing more unless you click its link. Signups that are
+              never confirmed are deleted after 30 days. Once confirmed, you get one email a week with new jobs from the
+              site. Every one has a link to unsubscribe, and many mail apps show an Unsubscribe button too. Either
+              deletes your address and the rest of it straight away. We never share or sell your address.
+            </p>
+          </Section>
+
           <Section id="feedback" title="Feedback">
             <p>
               When you send feedback, we store your message, the page you sent it from, the reply email if you give
@@ -122,7 +137,7 @@ export default function PrivacyPage() {
             <List>
               <li>Cloudflare hosts the site and runs the page-view counts.</li>
               <li>Neon hosts the accounts database, in the US.</li>
-              <li>Resend delivers feedback messages to my inbox, and any emails I send you.</li>
+              <li>Resend delivers the weekly email and its confirmation, feedback messages to my inbox, and any emails I send you.</li>
               <li>Google runs Google Analytics, and handles sign-in if you choose it.</li>
             </List>
           </Section>
@@ -130,7 +145,8 @@ export default function PrivacyPage() {
           <Section id="delete" title="Deleting your data">
             <p>
               Delete your account from the account menu. That removes your account, sessions, sign-in details, usage
-              counts and applied marks straight away. Feedback isn&apos;t linked to accounts.
+              counts and applied marks straight away. Feedback isn&apos;t linked to accounts. To stop the weekly email
+              and delete your address, use the unsubscribe link in any of them.
               {email && (
                 <>
                   {" "}

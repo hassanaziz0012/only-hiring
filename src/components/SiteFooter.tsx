@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ARCHIVE_PATH } from "@/lib/archive";
 import { REMOTE } from "@/lib/categories";
+import { NEWSLETTER_PATH } from "@/lib/newsletter";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { SITE_NAME, SOURCE_URL } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
@@ -121,6 +122,11 @@ export function SiteFooter() {
               <li>
                 <Link href="/privacy" className="link tap">
                   Privacy
+                </Link>
+              </li>
+              <li>
+                <Link href={NEWSLETTER_PATH} className="link tap">
+                  Weekly email
                 </Link>
               </li>
               <li>
