@@ -21,7 +21,8 @@ function frames(stack: string | undefined): Frame[] {
   return out.reverse();
 }
 
-export function reportError(env: Env, ctx: ExecutionContext, request: Request, problem: unknown, status?: number): void {
+/** request can be a stand-in with only a URL and method, for code that isn't answering one (the cron, worker/social.ts). */
+export function reportError(env: Env, ctx: ExecutionContext, request: Pick<Request, "url" | "method" | "cf">, problem: unknown, status?: number): void {
   if (!env.SENTRY_DSN) return;
   let dsn: URL;
   try {

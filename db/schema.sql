@@ -57,6 +57,19 @@ create table job_report (
 
 create index job_report_ip_hash_created_at_idx on job_report (ip_hash, created_at);
 
+-- Jobs posted to the Telegram channel and the Bluesky account by the Worker's cron (worker/social.ts), so none is
+-- posted twice. One row per job and channel ('telegram' or 'bluesky'); the once-a-day summary is a row too, with
+-- job_id 'summary-YYYY-MM-DD'. A row is written before the post goes out and deleted if it fails. remote_id is the
+-- Telegram message ID or the Bluesky post's at:// URI; it's null for the jobs a channel's first run skipped (the
+-- backlog it found), which are never posted.
+create table social_post (
+  job_id text not null,
+  channel text not null check (channel in ('telegram', 'bluesky')),
+  posted_at timestamptz not null default now(),
+  remote_id text,
+  primary key (job_id, channel)
+);
+
 -- How each signed-in user uses the site, one row per user per UTC day. sign_ins counts new sessions (email, Google,
 -- or sign-up), written by a better-auth hook in worker/auth.ts. The rest comes from the browser while signed in
 -- (src/lib/activity.ts, through /api/activity): visits (a page after 30 minutes away), page views, and active seconds
