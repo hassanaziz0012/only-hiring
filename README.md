@@ -83,6 +83,43 @@ Few people write feedback, so the site also learns from what they do:
 
 In production the Worker reads these as secrets (see [Hosting on Cloudflare](#hosting-on-cloudflare)), and the build reads `REMOVAL_EMAIL` and the Google pair from `.env.local`.
 
+### Job alerts on Telegram and Bluesky
+
+New jobs go to a Telegram channel and a Bluesky account, posted by the Worker's cron every 30 minutes (`triggers` in `wrangler.jsonc`, `worker/social.ts`). It runs on Cloudflare rather than in the pipeline.
+
+- **What's posted.** Jobs from the board's list (`/api/board`) that are remote and open worldwide, state an amount of pay (not commission only), carry no scam warning (score under 0.4), aren't filled, expired or adult, and were posted in the last 48 hours. Oldest first, at most 5 per channel per run, so a channel never floods. The accounts database's `social_post` table records what each channel posted, so nothing goes out twice. A channel's first run posts only the 3 newest and records the rest as skipped, so it doesn't dump a backlog.
+- **Formats**, plain text. Telegram: the title; the pay and "Remote, open worldwide"; the role and subreddit; the job's link (with Telegram's link preview). Bluesky: the title, pay and subreddit on one line, the job's link, then `#remotejobs #hiring` and a hashtag for the role, with link and hashtag facets and a link card. Long titles are cut at a word to keep Bluesky posts under 300 characters.
+- **Daily summary.** The run in the 13:00 UTC hour also posts "Today on Only Hiring: N remote jobs open worldwide, M remote jobs in all", up to 3 jobs from the last 24 hours with their pay, and a link to `/remote`. It's recorded as `summary-YYYY-MM-DD`, so it goes out once a day.
+- **Failures** are logged and reported to Sentry, and stop only that channel for the run; the job is tried again next run. A Telegram rate limit (429) stops Telegram until the next run.
+
+To turn it on:
+
+1. Telegram: create the channel (e.g. `@onlyhiringjobs`) and a bot with [@BotFather](https://t.me/BotFather), and add the bot to the channel as an administrator that can post messages.
+2. Bluesky: create the account, and an app password for it (Settings, Privacy and security, App passwords).
+3. Set the secrets. Each channel runs only when both of its secrets are set, and nothing runs without `DATABASE_URL`.
+
+   ```bash
+   npx wrangler secret put TELEGRAM_BOT_TOKEN     # the bot's token, from @BotFather
+   npx wrangler secret put TELEGRAM_CHANNEL       # @onlyhiringjobs, or the channel's numeric ID
+   npx wrangler secret put BLUESKY_HANDLE         # e.g. onlyhiring.bsky.social
+   npx wrangler secret put BLUESKY_APP_PASSWORD   # the app password, never the account's own
+   ```
+
+4. Create the table: run the `create table social_post` statement from `db/schema.sql` on the accounts database (Neon's SQL editor, or `psql "$DATABASE_URL"`).
+5. Deploy (`npm run deploy`). The first run after that posts the 3 newest jobs to each channel.
+
+To try it locally without posting anything, add `SOCIAL_DRY_RUN="1"` to `.dev.vars` (with `DATABASE_URL`; the channel secrets aren't needed). Each channel's posts are then logged instead of sent, and nothing is recorded. It's off unless set.
+
+```bash
+npm run build
+npx wrangler dev --test-scheduled
+curl "http://localhost:8787/__scheduled?cron=*/30+*+*+*+*"
+# The same run at a chosen time (ms since 1970; 13:00 UTC also posts the summary):
+curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/30+*+*+*+*&time=$(date -d '13:00 UTC' +%s000)"
+```
+
+`e2e/social.spec.ts` runs the cron against a fake Telegram and Bluesky (`TELEGRAM_API_BASE` and `BLUESKY_SERVICE` point the Worker at them), with the `e2esocial` jobs in `e2e/fixtures/jobs.json`.
+
 Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`.
 
 ### Auth tests
@@ -120,6 +157,7 @@ src/
     site.ts               site name, thresholds, removal contact
 worker/
   index.ts                the Cloudflare Worker: routes the few requests that aren't static files
+  social.ts               the cron: new jobs to Telegram and Bluesky, and a daily summary
   auth.ts                 better-auth config
   db.ts                   the accounts database over Neon's HTTP API
   activity.ts, applied.ts, feedback.ts, report.ts, mcp.ts, feed.ts
