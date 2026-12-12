@@ -3,7 +3,7 @@
 // popup's rules. Resend is faked in setup.ts, which writes down each email instead of sending it (sentEmails).
 
 import { expect, test as base, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
-import { BASE_URL, RESEND_FAILS, sentEmails, sql } from "./env";
+import { BASE_URL, RESEND_FAILS, quietNewsletterPrompt, sentEmails, sql } from "./env";
 
 // The fixture jobs were posted on 2026-12-07. A browser a day later sees them on the board, not in "older posts".
 const FIXTURE_NOW = new Date("2026-12-08T12:00:00Z");
@@ -142,6 +142,8 @@ test.describe("signing up through the API", () => {
 
 test.describe("signing up on the site", () => {
   test.beforeEach(visitor);
+  // The popup has its own tests below.
+  test.beforeEach(({ context }) => quietNewsletterPrompt(context));
 
   test("the box on the board signs up, the link confirms, and the unsubscribe page unsubscribes", async ({ page }) => {
     await page.clock.setFixedTime(FIXTURE_NOW);

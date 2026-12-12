@@ -35,7 +35,11 @@ export function NewsletterBox({
   }
 
   return (
-    <section className={`bg-mint p-5 text-mint-ink md:p-6 ${className}`} aria-labelledby={`newsletter-${source}`}>
+    <section
+      className={`bg-mint p-5 text-mint-ink md:p-6 ${className}`}
+      aria-labelledby={`newsletter-${source}`}
+      data-newsletter-box
+    >
       <h2 id={`newsletter-${source}`} className="text-lead font-bold tracking-tight">
         {title}
       </h2>

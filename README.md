@@ -47,7 +47,7 @@ The tools (`search_jobs`, `get_job`, `list_subreddits`) are in `src/lib/mcp-tool
 | Jobs at or above this scam score are hidden by default | 0.6 | `src/lib/site.ts` |
 | Jobs at or above this scam score show a warning | 0.4 | `src/lib/site.ts` |
 | Jobs, counts, stats and what counts as expired change | with every deploy | `scripts/deploy.mjs` |
-| The newsletter popup shows once a visitor is 8 seconds into their second page of a visit, or has scrolled through 75% of the home board. Never to a browser that signed up, never within 14 days of a dismissal, never in a visit that already had the account nudge or the feedback question, never over another dialog | rule | `src/components/newsletter/NewsletterPrompt.tsx`, `src/lib/visit-prompt.ts` |
+| The newsletter popup shows once a visitor is 8 seconds into their second page of a visit, or has scrolled through 75% of the home board. Never to a browser that signed up, never within 14 days of a dismissal, never in a visit that already had the account nudge or the feedback question, never over another dialog, never while an inline signup box is on screen | rule | `src/components/newsletter/NewsletterPrompt.tsx`, `src/lib/visit-prompt.ts` |
 
 Filtering, search and sorting run in the browser, since the dataset is small. Filters are kept in the URL, so filtered views can be shared. "Applied" marks are stored in the visitor's `localStorage`, or in their account if they sign in. Accounts are optional (email and password, or Google, via [better-auth](https://www.better-auth.com)); signing in merges the browser's marks into the account. A signed-out visitor who marks a job or opens a post on Reddit is offered an account once, then not again for 14 days after dismissing it.
 

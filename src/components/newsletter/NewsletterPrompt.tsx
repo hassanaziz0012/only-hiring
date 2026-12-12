@@ -11,7 +11,8 @@ import { NewsletterForm } from "./NewsletterForm";
 // The newsletter popup. Mounted once in the root layout. It asks once, and only someone who's looking around:
 // after DWELL_MS on their second page of a visit, or once they've scrolled most of the home board. Never to a
 // browser that signed up, never within DISMISS_DAYS of a dismissal (lib/newsletter-prompt.ts), never in a visit
-// that already had the account nudge or the feedback question (lib/visit-prompt.ts), and never over another dialog.
+// that already had the account nudge or the feedback question (lib/visit-prompt.ts), never over another dialog, and
+// never while an inline signup box (NewsletterBox) is on screen.
 //
 // `?newsletter-prompt=now` is a QA hook: it shows the popup at once, whatever the rules say.
 
@@ -19,6 +20,14 @@ import { NewsletterForm } from "./NewsletterForm";
 const DWELL_MS = 8000;
 /** How far down the home board counts as "most of it". */
 const BOARD_SCROLLED = 0.75;
+
+/** An inline signup box is on screen, or being typed in: the popup would only get in its way. */
+function signupBoxInView(): boolean {
+  return Array.from(document.querySelectorAll("[data-newsletter-box]")).some((box) => {
+    const rect = box.getBoundingClientRect();
+    return box.contains(document.activeElement) || (rect.bottom > 0 && rect.top < window.innerHeight);
+  });
+}
 
 export function NewsletterPrompt() {
   const pathname = usePathname();
@@ -35,7 +44,7 @@ export function NewsletterPrompt() {
     let shown = false;
     const show = () => {
       if (shown) return true;
-      if (document.querySelector("dialog[open]")) return false; // try again later
+      if (document.querySelector("dialog[open]") || signupBoxInView()) return false; // try again later
       if (!force && (!newsletterPromptAllowed() || !claimVisitPrompt("newsletter"))) {
         shown = true; // another prompt had this visit: stop trying
         return true;
@@ -56,11 +65,13 @@ export function NewsletterPrompt() {
           }, 1000)
         : undefined;
 
-    // The home board: a visitor who scrolled through most of it is reading, not passing through.
+    // The home board: a visitor who scrolled through most of it is reading, not passing through. A short board (a
+    // filtered one, say) doesn't count: most of it is on screen at once.
     const onScroll = () => {
       const board = document.getElementById("jobs");
       if (!board || window.scrollY < window.innerHeight) return;
       const rect = board.getBoundingClientRect();
+      if (rect.height < 3 * window.innerHeight) return;
       const seen = (window.innerHeight - rect.top) / rect.height;
       if (seen >= BOARD_SCROLLED && show()) window.removeEventListener("scroll", onScroll);
     };
