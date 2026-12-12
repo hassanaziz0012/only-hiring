@@ -187,7 +187,7 @@ function money(amount, currency) {
   const whole = Number.isInteger(amount);
   const opts =
     amount >= 10_000
-      ? { notation: "compact", maximumFractionDigits: 1 }
+      ? { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 }
       : { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 };
   if (currency) {
     try {
