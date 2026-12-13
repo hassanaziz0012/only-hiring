@@ -9,7 +9,7 @@ import { claimVisitPrompt, visitPromptShown } from "@/lib/visit-prompt";
 import { NewsletterForm } from "./NewsletterForm";
 
 // The newsletter popup. Mounted once in the root layout. It asks once, and only someone who's looking around:
-// after DWELL_MS on their second page of a visit, or once they've scrolled most of the home board. Never to a
+// after DWELL_MS on their second page of a visit, or once they've scrolled past the first BOARD_JOBS jobs on the home board. Never to a
 // browser that signed up, never within DISMISS_DAYS of a dismissal (lib/newsletter-prompt.ts), never in a visit
 // that already had the account nudge or the feedback question (lib/visit-prompt.ts), never over another dialog, and
 // never while an inline signup box (NewsletterBox) is on screen.
@@ -18,8 +18,8 @@ import { NewsletterForm } from "./NewsletterForm";
 
 /** How long the second page has to be open and visible first. */
 const DWELL_MS = 8000;
-/** How far down the home board counts as "most of it". */
-const BOARD_SCROLLED = 0.75;
+/** How many jobs on the home board a visitor scrolls past before the popup shows. */
+const BOARD_JOBS = 15;
 
 /** An inline signup box is on screen, or being typed in: the popup would only get in its way. */
 function signupBoxInView(): boolean {
@@ -65,15 +65,12 @@ export function NewsletterPrompt() {
           }, 1000)
         : undefined;
 
-    // The home board: a visitor who scrolled through most of it is reading, not passing through. A short board (a
-    // filtered one, say) doesn't count: most of it is on screen at once.
+    // The home board: a visitor who scrolled past the first BOARD_JOBS jobs is reading, not passing through. A board
+    // with fewer jobs (a filtered one, say) doesn't count.
     const onScroll = () => {
-      const board = document.getElementById("jobs");
-      if (!board || window.scrollY < window.innerHeight) return;
-      const rect = board.getBoundingClientRect();
-      if (rect.height < 3 * window.innerHeight) return;
-      const seen = (window.innerHeight - rect.top) / rect.height;
-      if (seen >= BOARD_SCROLLED && show()) window.removeEventListener("scroll", onScroll);
+      const job = document.querySelectorAll("#jobs article")[BOARD_JOBS - 1];
+      if (job && job.getBoundingClientRect().bottom <= window.innerHeight && show())
+        window.removeEventListener("scroll", onScroll);
     };
     if (pathname === "/" && pages < 2) window.addEventListener("scroll", onScroll, { passive: true });
 

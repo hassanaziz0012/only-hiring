@@ -234,7 +234,7 @@ test.describe("the popup", () => {
     await expect(popup(page)).toHaveCount(0);
     expect(Number(await page.evaluate(() => localStorage.getItem("oh-newsletter-dismissed-at")))).toBeGreaterThan(0);
 
-    // Not again: neither later in this visit, nor in the next one within 14 days.
+    // Not again: neither later in this visit, nor in the next one within 7 days.
     await page.goto("/about");
     await page.clock.runFor(20_000);
     await expect(popup(page)).toHaveCount(0);

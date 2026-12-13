@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
 const SUBSCRIBED_KEY = "oh-newsletter-subscribed";
 const DISMISSED_KEY = "oh-newsletter-dismissed-at";
 const PAGES_KEY = "oh-visit-pages";
-const DISMISS_DAYS = 14;
+const DISMISS_DAYS = 7;
 
 function read(key: string): string | null {
   try {
