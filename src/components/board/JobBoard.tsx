@@ -34,6 +34,8 @@ const URL_WRITE_DELAY_MS = 200;
 // Cards drawn at first, and added each time the reader nears the end of what is drawn. Drawing the whole
 // board at once (1,000+ cards) is what made the page slow to respond on phones.
 const PAGE_SIZE = 40;
+/** How many jobs come before the newsletter signup box. */
+const NEWSLETTER_AFTER = 5;
 // How long after load the full list is fetched if the visitor hasn't touched anything yet.
 const PREFETCH_DELAY_MS = 2500;
 
@@ -194,6 +196,17 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
     }
     return out;
   }, [groups, size, preview.jobs.length]);
+  // The newsletter box goes after the fifth job drawn (or the last, on a shorter list): [group, job] index.
+  const boxAt = useMemo(() => {
+    let seen = 0;
+    for (let g = 0; g < shown.length; g++) {
+      const n = shown[g].jobs.length;
+      if (seen + n >= NEWSLETTER_AFTER) return [g, NEWSLETTER_AFTER - seen - 1] as const;
+      seen += n;
+    }
+    const last = shown.length - 1;
+    return [last, last >= 0 ? shown[last].jobs.length - 1 : -1] as const;
+  }, [shown]);
   const remaining = listed.length - shown.reduce((n, g) => n + g.jobs.length, 0);
   const filtered = isFiltered(filters);
   const filterCount = activeFilterCount(filters);
@@ -365,20 +378,21 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
                         <p className="shrink-0 text-body text-muted tabular-nums">{countLabel(group.jobs.length, "job")}</p>
                       </div>
                       <div className="mt-8 space-y-12 md:mt-10 md:space-y-14">
-                        {group.jobs.map((job) => (
-                          <JobItem
-                            key={job.id}
-                            job={job}
-                            now={now}
-                            timeZone={timeZone}
-                            applied={applied.has(job.id)}
-                            isNew={newSince?.ids.has(job.id)}
-                          />
+                        {group.jobs.map((job, j) => (
+                          <Fragment key={job.id}>
+                            <JobItem
+                              job={job}
+                              now={now}
+                              timeZone={timeZone}
+                              applied={applied.has(job.id)}
+                              isNew={newSince?.ids.has(job.id)}
+                            />
+                            {/* After the fifth job: seen by anyone who reads a little, before they scroll on. */}
+                            {i === boxAt[0] && j === boxAt[1] && <NewsletterBox source="board" />}
+                          </Fragment>
                         ))}
                       </div>
                     </section>
-                    {/* After the first day's jobs: seen by anyone who reads a little, without pushing jobs down. */}
-                    {i === 0 && <NewsletterBox source="board" className="mt-20 md:mt-28" />}
                   </Fragment>
                 ))}
                 {remaining > 0 && <MoreJobs count={remaining} onMore={showMore} />}
