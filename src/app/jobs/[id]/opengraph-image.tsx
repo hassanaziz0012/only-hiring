@@ -1,9 +1,9 @@
 import { ImageResponse } from "next/og";
 import { getAllJobIds, getJob } from "@/lib/data";
-import { formatPay } from "@/lib/format";
+import { clip, formatPay } from "@/lib/format";
 import { scamWarningLabel } from "@/lib/jobs";
 import { labelFor, WORK_MODE_LABELS } from "@/lib/labels";
-import { clip, drawable, OG_COLORS, OG_FONTS, OG_SIZE, OgWordmark } from "@/lib/og";
+import { drawable, OG_COLORS, OG_FONTS, OG_SIZE, OgWordmark } from "@/lib/og";
 
 export const dynamic = "force-static";
 

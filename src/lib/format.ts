@@ -187,3 +187,9 @@ export function dayLabel(iso: string, now: number, timeZone?: string): string {
 export function countLabel(n: number, singular: string, pluralForm = `${singular}s`): string {
   return `${n} ${n === 1 ? singular : pluralForm}`;
 }
+
+/** Cut text to at most `max` characters at a word boundary. */
+export function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max).replace(/\s+\S*$/, "").replace(/[\s,&(/–-]+$/, "")}…`;
+}

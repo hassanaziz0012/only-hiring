@@ -4,6 +4,7 @@ import { getJobs, getSiteStats, getSubredditStats } from "@/lib/data";
 import { ARCHIVE_PAGE_SIZE, archivePath } from "@/lib/archive";
 import { isIndexable } from "@/lib/jobs";
 import { NEWSLETTER_PATH } from "@/lib/newsletter";
+import { PRESS_PATH } from "@/lib/press";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { siteUrl } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
@@ -37,6 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: i === 0 ? listed[0]?.postedAt ?? undefined : undefined,
     })),
     { url: url("/privacy") },
+    { url: url(PRESS_PATH) },
     { url: url(NEWSLETTER_PATH) },
     { url: url(SCAM_GUIDE_PATH), lastModified: guidesChanged },
     { url: url(BEST_SUBS_PATH), lastModified: guidesChanged },

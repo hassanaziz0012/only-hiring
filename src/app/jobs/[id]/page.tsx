@@ -7,6 +7,7 @@ import { getAllJobIds, getJob, getJobTitle } from "@/lib/data";
 import { isIndexable } from "@/lib/jobs";
 import { jobGraph, JsonLd } from "@/lib/jsonld";
 import { jobPageTitles } from "@/lib/page-title";
+import { shareText } from "@/lib/share-text";
 
 // Unlisted IDs never match a job, so the placeholder renders the not-found page.
 const PLACEHOLDER_ID = "_";
@@ -23,6 +24,8 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Pro
   const job = result.ok ? result.job : null;
   if (!result.ok || !job) return { title: "Job not found", robots: { index: false } };
   const description = job.summary.length > 200 ? `${job.summary.slice(0, 197).trimEnd()}…` : job.summary;
+  // Chat apps get the facts up front; the meta description stays the plain summary, for search results.
+  const share = shareText(job);
   return {
     // Absolute: the site name would use a quarter of the space, and Google shows it from the WebSite JSON-LD.
     title: { absolute: getJobTitle(id) ?? jobPageTitles([job]).get(job.id) ?? job.jobTitle },
@@ -31,8 +34,8 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Pro
     // Same rule as the sitemap: likely scams, expired, adult and thin posts stay out of search results.
     ...(isIndexable(job, Date.parse(result.fetchedAt)) ? {} : { robots: { index: false, follow: true } }),
     // A page-level openGraph replaces the inherited one. The image is the job's own, from opengraph-image.tsx.
-    openGraph: { type: "article", title: job.jobTitle, description, url: `/jobs/${job.id}` },
-    twitter: { card: "summary_large_image", title: job.jobTitle, description },
+    openGraph: { type: "article", title: job.jobTitle, description: share, url: `/jobs/${job.id}` },
+    twitter: { card: "summary_large_image", title: job.jobTitle, description: share },
   };
 }
 

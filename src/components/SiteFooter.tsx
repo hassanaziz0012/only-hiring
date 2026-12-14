@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ARCHIVE_PATH } from "@/lib/archive";
 import { REMOTE } from "@/lib/categories";
 import { NEWSLETTER_PATH } from "@/lib/newsletter";
+import { PRESS_PATH } from "@/lib/press";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { SITE_NAME, SOURCE_URL } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
@@ -117,6 +118,11 @@ export function SiteFooter() {
               <li>
                 <Link href="/about#ai-assistants" className="link tap">
                   Use in Claude or ChatGPT
+                </Link>
+              </li>
+              <li>
+                <Link href={PRESS_PATH} className="link tap">
+                  Press
                 </Link>
               </li>
               <li>

@@ -63,12 +63,6 @@ export function drawable(text: string, currency: string | null = null): string {
     .trim();
 }
 
-/** Cut text to at most `max` characters at a word boundary. */
-export function clip(text: string, max: number): string {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max).replace(/\s+\S*$/, "").replace(/[\s,&(/–-]+$/, "")}…`;
-}
-
 /** A category page's image (/remote, /roles/<slug>): the category, as large as fits, over the tagline. */
 export function OgCategoryCard({ noun }: { noun: string }) {
   // The bold face runs at about 0.46em a character; long names wrap onto two lines instead of shrinking.
