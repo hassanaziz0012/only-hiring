@@ -93,6 +93,20 @@ The subscribers are kept in Resend, not in our database: each is a [contact](htt
 
   `--send` names the broadcast after the ISO week (`Only Hiring weekly 2026-W50`) and first looks for one of that name already sent to the segment, so a rerun in the same week sends nothing (Resend's broadcasts take no idempotency key); `--force` sends anyway. Resend delivers it to every subscribed contact in the segment, and its API allows 10 requests a second, which the script stays well under (it retries a 429 after `retry-after`). With no new jobs, nothing is sent. Braces in posts are escaped, so Resend can't read a post as a `{{{…}}}` placeholder. It reads `RESEND_API_KEY`, `RESEND_NEWSLETTER_SEGMENT_ID` and `NEWSLETTER_FROM` from the environment or `.env.local`. Nothing runs it on a schedule yet: run it weekly with cron or the pipeline's scheduler, after a data export, e.g. `0 9 * * 1 cd /path/to/only-hiring && npm run newsletter -- --send`.
 
+### Monthly hiring report
+
+`npm run monthly-report` (`scripts/monthly-report.mjs`) counts the latest complete month's hiring posts from `data/jobs.json` (and the reader reports from `npm run reports -- --json`) and writes a headline figure and a few facts to `src/lib/monthly-reports.json`. That file is committed: it holds counts and sentences only, so a month's figures don't drift as deleted posts leave the data. The site builds `/stats/YYYY-MM` and its chart (`/stats/YYYY-MM/chart.png`) from it, linked from `/stats` and `/press`.
+
+Once it's committed and deployed:
+
+```bash
+npm run newsletter -- --monthly            # dry run of the monthly email
+npm run newsletter -- --monthly --send     # sends it to the newsletter's segment, once per month
+npm run monthly-report -- --announce       # then commit and deploy: the Worker posts it to Telegram and Bluesky
+```
+
+The social post goes out in the 15:00 UTC run, once per channel, and only while the month ended less than 45 days ago.
+
 ### Quiet feedback
 
 Few people write feedback, so the site also learns from what they do:

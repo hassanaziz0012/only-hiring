@@ -1,4 +1,5 @@
 import { formatPay } from "@/lib/format";
+import { monthlyChartPath, monthlyPath, MONTHLY_REPORTS, type MonthlyReport } from "@/lib/monthly";
 import { hasScamWarning, isExpired, isFilled, isLikelyScam, isNsfw, type Job } from "@/lib/jobs";
 import { labelFor, ROLE_LABELS } from "@/lib/labels";
 import { assetJson } from "./assets";
@@ -15,6 +16,9 @@ import { reportError } from "./sentry";
 // posts only the FIRST_RUN newest and marks the rest as skipped, so it doesn't dump a backlog. Once a day, in the
 // run that falls in SUMMARY_HOUR_UTC, each channel also gets a summary of the day.
 //
+// Once a month it also posts the hiring report (lib/monthly.ts), in the run at REPORT_HOUR_UTC, if that report has
+// `announce` set and its month ended less than REPORT_DAYS days ago.
+//
 // A channel runs only when its secrets are set, and nothing runs without DATABASE_URL. A failure stops that channel
 // for this run (the job is tried again next run) and is logged and reported to Sentry; it never stops the other
 // channel and never throws out of the handler. SOCIAL_DRY_RUN="1" logs what each channel would post, with or
@@ -30,6 +34,10 @@ const PER_RUN = 5;
 const FIRST_RUN = 3;
 /** The daily summary goes out in the run that falls in this hour (UTC). */
 const SUMMARY_HOUR_UTC = 13;
+/** The monthly report goes out in the run that falls in this hour (UTC), its own so the two don't arrive together. */
+const REPORT_HOUR_UTC = 15;
+/** A report older than this isn't news. */
+const REPORT_DAYS = 45;
 /** The summary's "new since yesterday" lists jobs posted this recently. */
 const SUMMARY_NEW_MS = 24 * 60 * 60 * 1000;
 const SUMMARY_TITLES = 3;
@@ -129,7 +137,7 @@ type Facet = {
 export type BlueskyPost = {
   text: string;
   facets: Facet[];
-  embed?: { $type: "app.bsky.embed.external"; external: { uri: string; title: string; description: string } };
+  embed?: { $type: "app.bsky.embed.external"; external: { uri: string; title: string; description: string; thumb?: unknown } };
 };
 
 /** Text built from pieces, with a link or tag facet for some of them (their offsets are in UTF-8 bytes). */
@@ -235,6 +243,30 @@ export function blueskySummaryPost(env: Env, s: Summary): BlueskyPost {
   return build([], []);
 }
 
+// ---- The monthly report ----
+
+/** The report to announce at this time, if any. */
+export function dueReport(now: number): MonthlyReport | undefined {
+  return MONTHLY_REPORTS.find((r) => {
+    const end = Date.UTC(Number(r.month.slice(0, 4)), Number(r.month.slice(5)), 1);
+    return r.announce && now >= end && now - end < REPORT_DAYS * 86_400_000;
+  });
+}
+
+const reportUrl = (env: Env, r: MonthlyReport) => new URL(monthlyPath(r.month), env.SITE_URL).toString();
+
+export function telegramReportText(env: Env, r: MonthlyReport): string {
+  return [`Reddit hiring report, ${r.title}`, "", `${r.headline.value} ${r.headline.text}.`, "", ...r.facts.map((f) => `- ${f}`), "", reportUrl(env, r)].join("\n");
+}
+
+export function blueskyReportPost(env: Env, r: MonthlyReport): BlueskyPost {
+  const url = reportUrl(env, r);
+  const title = `Reddit hiring report, ${r.title}`;
+  const description = `${r.headline.value} ${r.headline.text}.`;
+  const post = richText([`${title}: ${description}\n`, { link: url }, "\n", { tag: "hiring" }, " ", { tag: "remotejobs" }]);
+  return { ...post, embed: { $type: "app.bsky.embed.external", external: { uri: url, title, description } } };
+}
+
 // ---- Channels ----
 
 /** The service asked us to slow down: stop this channel until the next run. */
@@ -244,6 +276,7 @@ type Poster = {
   channel: Channel;
   postJob(job: Job): Promise<string>;
   postSummary(summary: Summary): Promise<string>;
+  postReport(report: MonthlyReport): Promise<string>;
 };
 
 type TelegramAnswer = { ok?: boolean; result?: { message_id?: number }; error_code?: number; description?: string; parameters?: { retry_after?: number } };
@@ -268,6 +301,7 @@ function telegram(env: Env): Poster {
     channel: "telegram",
     postJob: (job) => send(telegramJobText(env, job)),
     postSummary: (summary) => send(telegramSummaryText(env, summary)),
+    postReport: (r) => send(telegramReportText(env, r)),
   };
 }
 
@@ -306,6 +340,24 @@ function bluesky(env: Env): Poster {
     channel: "bluesky",
     postJob: (job) => post(blueskyJobPost(env, job)),
     postSummary: (summary) => post(blueskySummaryPost(env, summary)),
+    async postReport(r) {
+      const content = blueskyReportPost(env, r);
+      // The chart as the link card's picture. Without it the card still posts.
+      const chart = await env.ASSETS.fetch(new URL(monthlyChartPath(r.month), env.SITE_URL).toString());
+      if (chart.ok && content.embed) {
+        session ??= await xrpc<{ accessJwt: string; did: string }>("com.atproto.server.createSession", {
+          identifier: env.BLUESKY_HANDLE,
+          password: env.BLUESKY_APP_PASSWORD,
+        });
+        const uploaded = await fetch(`${service}/xrpc/com.atproto.repo.uploadBlob`, {
+          method: "POST",
+          headers: { "Content-Type": "image/png", Authorization: `Bearer ${session.accessJwt}` },
+          body: await chart.arrayBuffer(),
+        });
+        if (uploaded.ok) content.embed.external.thumb = ((await uploaded.json()) as { blob: unknown }).blob;
+      }
+      return post(content);
+    },
   };
 }
 
@@ -319,6 +371,7 @@ function dryRun(env: Env, channel: Channel): Poster {
   return {
     channel,
     postJob: (job) => show(`job ${job.id}`, channel === "telegram" ? telegramJobText(env, job) : blueskyJobPost(env, job)),
+    postReport: (r) => show(`the report for ${r.month}`, channel === "telegram" ? telegramReportText(env, r) : blueskyReportPost(env, r)),
     postSummary: (s) => show(`the summary for ${s.date}`, channel === "telegram" ? telegramSummaryText(env, s) : blueskySummaryPost(env, s)),
   };
 }
@@ -388,6 +441,12 @@ async function runChannel(run: Run, poster: Poster): Promise<void> {
     count++;
   }
   if (count) console.log(`[social] ${channel}: ${run.dry ? "would have posted" : "posted"} ${plural(count, "job")}`);
+
+  const monthly = new Date(run.now).getUTCHours() === REPORT_HOUR_UTC ? dueReport(run.now) : undefined;
+  if (monthly && (await claim(run, channel, `report-${monthly.month}`))) {
+    await publish(run, channel, `report-${monthly.month}`, () => poster.postReport(monthly));
+    console.log(`[social] ${channel}: ${run.dry ? "would have posted" : "posted"} the report for ${monthly.month}`);
+  }
 
   if (new Date(run.now).getUTCHours() === SUMMARY_HOUR_UTC) {
     const summary = summarize(run.jobs, run.now);

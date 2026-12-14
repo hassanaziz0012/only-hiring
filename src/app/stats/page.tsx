@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { StatsShare } from "@/components/StatsShare";
 import { getSiteStats, getSubredditStats } from "@/lib/data";
 import { statsGraph, JsonLd } from "@/lib/jsonld";
+import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
 import { MAKER, SITE_NAME, siteUrl } from "@/lib/site";
 import { STATS_CSV_PATH, STATS_LICENSE, summarise } from "@/lib/stats-csv";
 import {
@@ -182,6 +183,17 @@ export default async function StatsPage() {
               ` The most common red flag was "${sum.topFlag.label.toLowerCase()}", on ${num(sum.topFlag.n)} hiring posts.`}
           </p>
         </section>
+
+        {MONTHLY_REPORTS.length > 0 && (
+          <p className="mt-6">
+            Monthly reports:{" "}
+            {MONTHLY_REPORTS.map((r) => (
+              <Link key={r.month} href={monthlyPath(r.month)} className="link tap mr-4 font-bold">
+                {r.title}
+              </Link>
+            ))}
+          </p>
+        )}
 
         <StatsShare src={STATS_IMAGE_PATH} fileName={fileName} />
 

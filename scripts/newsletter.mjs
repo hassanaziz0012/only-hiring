@@ -6,6 +6,10 @@
 //   npm run newsletter -- --to you@example.com      # sends one test copy to that address (Resend's emails API), no one else
 //   npm run newsletter -- --send                    # creates the week's broadcast and sends it to the segment
 //   npm run newsletter -- --setup                   # once: creates the segment in Resend and prints its ID
+//   npm run newsletter -- --monthly                 # the monthly hiring report instead (also takes --to or --send)
+//
+// --monthly sends the newest report in src/lib/monthly-reports.json (--month 2026-11 for another), written by
+// scripts/monthly-report.mjs. Its page must be live first, since the email shows its chart.
 //
 // Options: --days 7 (how far back "new" goes), --data <file> (instead of data/jobs.json), --out <dir> (where a dry
 // run writes, .newsletter/ by default), --now <ISO time> (pretend it's then, to try it on older data), --force (with
@@ -35,6 +39,7 @@ const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : unde
 const SEND = argv.includes("--send");
 const SETUP = argv.includes("--setup");
 const FORCE = argv.includes("--force");
+const MONTHLY = argv.includes("--monthly");
 const TO = arg("--to");
 const DAYS = Number(arg("--days") ?? 7);
 const DATA = resolve(arg("--data") ?? join(ROOT, "data/jobs.json"));
@@ -65,6 +70,7 @@ function fail(message) {
 
 if ([SEND, Boolean(TO), SETUP].filter(Boolean).length > 1) fail("Use one of --send, --to and --setup.");
 if (FORCE && !SEND) fail("--force only goes with --send.");
+if (arg("--month") && !MONTHLY) fail("--month only goes with --monthly.");
 if (TO && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(TO)) fail("--to needs an email address.");
 if (!Number.isFinite(DAYS) || DAYS <= 0) fail("--days must be a positive number.");
 if (!Number.isFinite(NOW)) fail("--now must be a date, e.g. 2026-12-12T09:00:00Z.");
@@ -443,6 +449,32 @@ function renderText(d) {
   return lines.join("\n");
 }
 
+/** The monthly report's email: its headline figure, its chart and its facts, as on /stats/YYYY-MM. */
+function renderMonthly(r) {
+  const page = `${SITE}/stats/${r.month}`;
+  const headline = `${r.headline.value} ${r.headline.text}`;
+  const why = `You're getting this because you signed up for the ${SITE_NAME} weekly email. Once a month we also send these numbers.`;
+  const html = `<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>${esc(headline)}</title></head>
+<body style="margin:0;padding:0;background:${C.bg};color:${C.ink};font-family:${FONT};font-size:16px;line-height:1.5">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.bg}" style="background-color:${C.bg}"><tr><td align="center" style="padding:24px 12px 40px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
+<tr><td bgcolor="${C.card}" style="background-color:${C.card};border-radius:20px;padding:24px">
+<a href="${esc(SITE)}" style="text-decoration:none;color:${C.ink}"><img src="${LOGO}" width="32" height="32" alt="" style="vertical-align:middle;border:0;border-radius:8px"> <span style="vertical-align:middle;font-size:19px;font-weight:700">only ${bracketed("hiring", C.accent)}</span></a>
+<h1 style="margin:24px 0 16px;font-size:30px;line-height:1.15">${esc(headline)}.</h1>
+<a href="${esc(page)}"><img src="${esc(page)}/chart.png" width="552" alt="${esc(`Most asked-for roles in ${r.title}: ${r.roles.map((x) => `${x.label} ${x.n}`).join(", ")}`)}" style="display:block;width:100%;height:auto;border:0;border-radius:12px"></a>
+${r.facts.map((f) => `<p style="margin:16px 0 0;padding-top:16px;border-top:2px solid ${C.line}">${esc(f)}</p>`).join("\n")}
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td bgcolor="${C.accent}" style="background-color:${C.accent};border-radius:12px">
+<a href="${esc(page)}" style="display:inline-block;padding:14px 22px;color:#ffffff;font-weight:700;text-decoration:none">See the ${esc(r.title)} report</a>
+</td></tr></table>
+<p style="margin:24px 0 0;color:${C.muted};font-size:13px">${esc(why)} <a href="UNSUBSCRIBE_URL" style="color:${C.muted}">Unsubscribe</a>. ${esc(SITE_NAME)} isn't affiliated with Reddit.</p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`;
+  const txt = [`${headline}.`, "", ...r.facts.flatMap((f) => [f, ""]), `The ${r.title} report: ${page}`, "", "--", why, "Unsubscribe: UNSUBSCRIBE_URL"].join("\n");
+  return { html, txt, subject: `${r.title}: ${headline}` };
+}
+
 /** The page that explains how to unsubscribe, for copies that aren't broadcasts (a test copy, the dry run's files). */
 const UNSUBSCRIBE_PAGE = `${SITE}/newsletter/unsubscribe`;
 
@@ -525,36 +557,58 @@ if (SETUP) {
   process.exit(0);
 }
 
-let raw;
-try {
-  raw = JSON.parse(readFileSync(DATA, "utf8"));
-} catch (error) {
-  fail(`Couldn't read the jobs from ${DATA}: ${error.message}`);
+/** What to send, with the broadcast's name, which a rerun looks for so nothing goes out twice. */
+function monthly() {
+  const file = join(ROOT, "src/lib/monthly-reports.json");
+  let reports;
+  try {
+    reports = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    fail(`Couldn't read the reports from ${file}: ${error.message}`);
+  }
+  const report = arg("--month") ? reports.find((r) => r.month === arg("--month")) : reports[0];
+  if (!report) fail("No report for that month. Make one with `npm run monthly-report`.");
+  const mail = renderMonthly(report);
+  console.log(`Subject: ${mail.subject}`);
+  return { ...mail, name: `${SITE_NAME} monthly report ${report.month}`, file: `report-${report.month}`, page: `${SITE}/stats/${report.month}` };
 }
-const rows = Array.isArray(raw) ? raw : raw?.jobs;
-if (!Array.isArray(rows)) fail(`${DATA} has no jobs list.`);
-const digest = buildDigest(rows.map(parse).filter(Boolean));
-const html = renderHtml(digest);
-const txt = renderText(digest);
 
-console.log(`Subject: ${digest.subject}`);
-console.log(
-  `${plural(digest.week.length, "new substantive job")} from ${digest.range}: ${digest.worldwideAll.length} remote worldwide (${digest.worldwide.length} listed), ${digest.paidAll.length} with comparable US-dollar pay (${digest.paid.length} listed), ${plural(digest.roles.length, "role")}.`,
-);
+function weekly() {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(DATA, "utf8"));
+  } catch (error) {
+    fail(`Couldn't read the jobs from ${DATA}: ${error.message}`);
+  }
+  const rows = Array.isArray(raw) ? raw : raw?.jobs;
+  if (!Array.isArray(rows)) fail(`${DATA} has no jobs list.`);
+  const digest = buildDigest(rows.map(parse).filter(Boolean));
+  const html = renderHtml(digest);
+  const txt = renderText(digest);
 
-if (digest.week.length === 0) {
-  console.log("No new jobs to send, so nothing was sent.");
-  process.exit(0);
+  console.log(`Subject: ${digest.subject}`);
+  console.log(
+    `${plural(digest.week.length, "new substantive job")} from ${digest.range}: ${digest.worldwideAll.length} remote worldwide (${digest.worldwide.length} listed), ${digest.paidAll.length} with comparable US-dollar pay (${digest.paid.length} listed), ${plural(digest.roles.length, "role")}.`,
+  );
+
+  if (digest.week.length === 0) {
+    console.log("No new jobs to send, so nothing was sent.");
+    process.exit(0);
+  }
+  return { html, txt, subject: digest.subject, name: `${SITE_NAME} weekly ${isoWeek(NOW)}`, file: `digest-${new Date(NOW).toISOString().slice(0, 10)}` };
 }
+
+const { html, txt, subject, name, file, page } = MONTHLY ? monthly() : weekly();
 
 if (TO) {
   const email = withUnsubscribe(html, txt, UNSUBSCRIBE_PAGE);
-  const { id } = await resend("POST", "/emails", { from: from(), to: [TO], subject: `[Test] ${digest.subject}`, ...email });
+  const { id } = await resend("POST", "/emails", { from: from(), to: [TO], subject: `[Test] ${subject}`, ...email });
   console.log(`Sent a test copy to ${TO} (Resend ID ${id}). Its unsubscribe link goes to ${UNSUBSCRIBE_PAGE}, not Resend's.`);
 } else if (SEND) {
   const segment = env("RESEND_NEWSLETTER_SEGMENT_ID")?.trim();
   if (!segment) fail("Set RESEND_NEWSLETTER_SEGMENT_ID (npm run newsletter -- --setup prints it), or put it in .env.local.");
-  const name = `${SITE_NAME} weekly ${isoWeek(NOW)}`;
+  // The monthly email shows the report page's chart, so that has to be deployed.
+  if (page && !(await fetch(`${page}/chart.png`).catch(() => null))?.ok) fail(`${page} isn't live yet. Deploy first. Nothing was sent.`);
   try {
     if (!FORCE) {
       const sent = (await listAll("/broadcasts")).find(
@@ -567,16 +621,16 @@ if (TO) {
       }
     }
     const email = withUnsubscribe(html, txt, RESEND_UNSUBSCRIBE);
-    const { id } = await resend("POST", "/broadcasts", { segment_id: segment, from: from(), subject: digest.subject, name, ...email });
+    const { id } = await resend("POST", "/broadcasts", { segment_id: segment, from: from(), subject, name, ...email });
     console.log(`Created broadcast ${id} ("${name}").`);
     await resend("POST", `/broadcasts/${encodeURIComponent(id)}/send`, {});
     console.log(`Sent: Resend is delivering it to every subscribed contact in segment ${segment}.`);
   } catch (error) {
-    fail(`${error.message}\nNothing was sent unless Resend says otherwise. Run it again to retry; a week already sent is skipped.`);
+    fail(`${error.message}\nNothing was sent unless Resend says otherwise. Run it again to retry; one already sent is skipped.`);
   }
 } else {
   mkdirSync(OUT, { recursive: true });
-  const base = join(OUT, `digest-${new Date(NOW).toISOString().slice(0, 10)}`);
+  const base = join(OUT, file);
   const sample = withUnsubscribe(html, txt, UNSUBSCRIBE_PAGE);
   writeFileSync(`${base}.html`, sample.html);
   writeFileSync(`${base}.txt`, sample.text);
@@ -584,7 +638,7 @@ if (TO) {
   console.log(
     `Dry run, nothing sent and no API called. ${
       segment
-        ? `--send would send "${SITE_NAME} weekly ${isoWeek(NOW)}" as a broadcast to segment ${segment}.`
+        ? `--send would send "${name}" as a broadcast to segment ${segment}.`
         : "RESEND_NEWSLETTER_SEGMENT_ID isn't set, so --send couldn't run (--setup makes the segment)."
     }`,
   );

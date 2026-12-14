@@ -3,6 +3,7 @@ import { MARKDOWN_HOME_JOBS, MARKDOWN_HOME_PATH } from "@/lib/markdown";
 import { CATEGORIES } from "@/lib/categories";
 import { COUNTRIES } from "@/lib/countries";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
+import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
 import { PRESS_PATH } from "@/lib/press";
 import { STATS_PATH } from "@/lib/stats";
 import { BEST_SUBS_PATH, SUBREDDITS, subredditPath } from "@/lib/subreddits";
@@ -42,6 +43,7 @@ How to read it (no sign-up or key needed):
 - [Reddit job scams](${url(SCAM_GUIDE_PATH)}): how scams on Reddit's job subreddits work, with figures from the jobs this site has graded
 - [Best subreddits for jobs](${url(BEST_SUBS_PATH)}): every subreddit the site reads, ranked by hiring posts, with the share that are hiring and median pay
 - [Stats](${url(STATS_PATH)}): every post the site has read, by type and scam score, and the jobs' roles, pay, countries, languages and skills
+${MONTHLY_REPORTS.map((r) => `- [Reddit hiring report, ${r.title}](${url(monthlyPath(r.month))}): ${r.headline.value} ${r.headline.text}`).join("\n")}
 - [Press](${url(PRESS_PATH)}): quotable figures, logos, screenshots and contact details
 - [RSS feed](${url("/feed.xml")}): the newest open jobs. Takes the homepage's filter query, e.g. ${url("/feed.xml?role=web_development&mode=remote")}
 - [Sitemap](${url("/sitemap.xml")})

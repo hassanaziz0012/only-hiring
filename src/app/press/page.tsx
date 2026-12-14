@@ -4,6 +4,7 @@ import { ProseSection } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getSiteStats, getSubredditStats } from "@/lib/data";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
+import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
 import { BRAND_COLORS, LOGOS, PRESS_PATH, SCREENSHOTS } from "@/lib/press";
 import { MAKER, removalEmail, SITE_NAME, siteUrl } from "@/lib/site";
 import { num, pct, STATS_PATH, statsDate, statsMonth, type SiteStats } from "@/lib/stats";
@@ -110,6 +111,22 @@ export default async function PressPage() {
                 </Link>
                 , which also has the data as a CSV.
               </p>
+            </ProseSection>
+          )}
+
+          {MONTHLY_REPORTS.length > 0 && (
+            <ProseSection id="reports" title="Monthly reports">
+              <p>What Reddit&apos;s job subreddits were hiring for each month, with a chart you can reuse.</p>
+              <ul className="space-y-2">
+                {MONTHLY_REPORTS.map((r) => (
+                  <li key={r.month}>
+                    <Link href={monthlyPath(r.month)} className="link font-bold">
+                      {r.title}
+                    </Link>
+                    : {r.headline.value} {r.headline.text}.
+                  </li>
+                ))}
+              </ul>
             </ProseSection>
           )}
 

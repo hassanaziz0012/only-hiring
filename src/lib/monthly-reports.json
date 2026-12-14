@@ -1,0 +1,50 @@
+[
+  {
+    "month": "2026-11",
+    "title": "November 2026",
+    "generatedAt": "2026-12-14T13:40:13.365Z",
+    "announce": false,
+    "jobs": 921,
+    "headline": {
+      "value": "39%",
+      "text": "of November's hiring posts on Reddit didn't say what they pay"
+    },
+    "facts": [
+      "921 hiring posts from November are in the count, from 20 subreddits.",
+      "358 of them (39%) were remote, but only 39 said anyone, anywhere can apply.",
+      "Art & illustration was asked for most, with 206 posts, ahead of software engineering with 116.",
+      "Where pay was in US dollars, the median was $35 an hour (90 posts) and $100 for a fixed-price project (189 posts).",
+      "82 posts (9%) got a scam warning or were hidden as likely scams."
+    ],
+    "roles": [
+      {
+        "label": "Art & illustration",
+        "n": 206
+      },
+      {
+        "label": "Software engineering",
+        "n": 116
+      },
+      {
+        "label": "Sales & business development",
+        "n": 76
+      },
+      {
+        "label": "Design",
+        "n": 72
+      },
+      {
+        "label": "Video & animation",
+        "n": 60
+      },
+      {
+        "label": "Marketing & SEO",
+        "n": 59
+      }
+    ],
+    "allTime": {
+      "read": 5549,
+      "hiring": 2380
+    }
+  }
+]
