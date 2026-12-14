@@ -20,6 +20,41 @@ import {
 
 const MCP_URL = new URL("/mcp", siteUrl()).toString();
 
+/** What the "Ask ChatGPT" links send: a question an assistant answers by reading this site. */
+const ASK_PROMPT = `What is ${SITE_NAME} (${siteUrl().host})? How does it find hiring posts on Reddit and check them for scams, and is it a good place to find remote jobs I can apply to from my country?`;
+
+const ASK_LINKS = [
+  // hints=search makes ChatGPT look the site up instead of answering from memory.
+  { name: "ChatGPT", href: `https://chatgpt.com/?hints=search&q=${encodeURIComponent(ASK_PROMPT)}` },
+  { name: "Claude", href: `https://claude.ai/new?q=${encodeURIComponent(ASK_PROMPT)}` },
+  { name: "Perplexity", href: `https://www.perplexity.ai/search?q=${encodeURIComponent(ASK_PROMPT)}` },
+];
+
+/** Links that open an AI assistant with a question about the site already asked. */
+function AskAi() {
+  const [primary, ...rest] = ASK_LINKS;
+  return (
+    <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4 md:mt-10">
+      <a href={primary.href} target="_blank" rel="noopener noreferrer" className="btn">
+        Ask {primary.name} about {SITE_NAME}
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+      <p className="text-muted">
+        or ask{" "}
+        {rest.map((link, i) => (
+          <span key={link.name}>
+            {i > 0 && " or "}
+            <a href={link.href} target="_blank" rel="noopener noreferrer" className="link font-bold">
+              {link.name}
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
 const description = `How ${SITE_NAME} finds genuine hiring posts on Reddit, scores scams, and what it doesn't store.`;
 
 export const metadata: Metadata = {
@@ -162,6 +197,7 @@ export default async function AboutPage() {
           {SITE_NAME} collects posts from Reddit&apos;s hiring subreddits, keeps the ones that are hiring, and sends you
           back to Reddit to apply.
         </p>
+        <AskAi />
 
         <section className="mt-20 md:mt-28" aria-labelledby="steps-title">
           <h2 id="steps-title" className="sr-only">
