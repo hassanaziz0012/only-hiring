@@ -30,6 +30,19 @@ export type CategoryProfile = {
   about: string[];
   /** Advice specific to applying for this kind of work. */
   tips: string[];
+  /** Set on the country and region hubs under /remote: remote jobs open worldwide plus the ones that name the place. */
+  place?: PlaceProfile;
+};
+
+export type PlaceProfile = {
+  /** "Pakistan", "Africa": as it reads in a sentence. */
+  name: string;
+  /** The job's remote_regions values that include this place, matched whole and case-insensitively
+   * ("Asia" counts for Pakistan, "East Asia" doesn't). The place's own name also matches inside a longer value,
+   * like "Lahore, Pakistan". */
+  regions: string[];
+  /** Questions people in this place ask, answered plainly. Shown on the page and as FAQPage data. */
+  faq: { q: string; a: string }[];
 };
 
 const role = (slug: string, key: string, p: Pick<CategoryProfile, "noun" | "name" | "blurb" | "about" | "tips">): CategoryProfile => ({
@@ -126,7 +139,23 @@ export function categoryForRole(roleKey: string | null): CategoryProfile | undef
   return roleKey ? ROLES.find((r) => r.role === roleKey) : undefined;
 }
 
+const wordIn = (text: string, word: string) =>
+  new RegExp(`(^|[^\\p{L}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "iu").test(text);
+
+/** A remote_regions value that includes the place. */
+export function regionIncludes(place: PlaceProfile, region: string): boolean {
+  const r = region.trim().toLowerCase();
+  return place.regions.some((p) => p.toLowerCase() === r) || wordIn(region, place.name);
+}
+
+/** A remote job the place's people can apply for: open worldwide, or naming the place. */
+export function openToPlace(place: PlaceProfile, job: Job): boolean {
+  if (job.workMode !== "remote") return false;
+  return job.remoteScope === "worldwide" || job.remoteRegions.some((r) => regionIncludes(place, r));
+}
+
 function matches(cat: CategoryProfile, job: Job): boolean {
+  if (cat.place) return openToPlace(cat.place, job);
   return cat.role ? job.roleCategory === cat.role : job.workMode === "remote";
 }
 
@@ -159,6 +188,10 @@ export type CategoryLive = {
   skills: [string, number][];
   /** Median US-dollar pay over every job in the list window, for the pay type most of them state. */
   pay: { text: string; n: number; per: string } | null;
+  /** On a place's hub: open jobs that name the place (the rest are open worldwide). */
+  named: number;
+  /** On a place's hub: the board filtered to worldwide plus the region values the open jobs use for the place. */
+  boardHref: string;
 };
 
 const PAY_PER: Record<string, [suffix: string, per: string]> = {
@@ -222,7 +255,16 @@ export function categoryLive(jobs: Job[], cat: CategoryProfile, now: number): Ca
     regions: tally(remote.flatMap((job) => job.remoteRegions)).slice(0, TOP),
     skills: skills.filter(([, n]) => n > 1).slice(0, TOP),
     pay: medianPay(all),
+    named: cat.place ? remote.filter((job) => job.remoteScope !== "worldwide").length : 0,
+    boardHref: cat.place ? placeBoardHref(cat.place, remote) : cat.boardHref,
   };
+}
+
+/** The board's region filter takes a comma-separated list, so values with a comma ("Lahore, Pakistan") are left out. */
+function placeBoardHref(place: PlaceProfile, jobs: Job[]): string {
+  const values = new Set(["worldwide"]);
+  for (const job of jobs) for (const r of job.remoteRegions) if (!r.includes(",") && regionIncludes(place, r)) values.add(r);
+  return `/?mode=remote&region=${[...values].map(encodeURIComponent).join(",")}`;
 }
 
 export function isCategoryIndexable(live: CategoryLive): boolean {

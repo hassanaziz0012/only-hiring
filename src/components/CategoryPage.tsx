@@ -6,7 +6,8 @@ import { NewsletterBox } from "@/components/newsletter/NewsletterBox";
 import { ProseSection } from "@/components/ProseSection";
 import { ExactTime } from "@/components/RelativeTime";
 import { SiteHeader } from "@/components/SiteHeader";
-import { CATEGORIES, categoryLive, isCategoryIndexable, type CategoryLive, type CategoryProfile } from "@/lib/categories";
+import { CATEGORIES, REMOTE, categoryLive, isCategoryIndexable, type CategoryLive, type CategoryProfile } from "@/lib/categories";
+import { COUNTRIES } from "@/lib/countries";
 import { getJobs } from "@/lib/data";
 import { ARCHIVE_PATH } from "@/lib/archive";
 import { countLabel, workModeText } from "@/lib/format";
@@ -16,15 +17,27 @@ import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { EXPIRY_DAYS, LIST_WINDOW_DAYS, SITE_NAME } from "@/lib/site";
 import { BEST_SUBS_PATH, subredditPath, subredditProfile } from "@/lib/subreddits";
 
-// Shared by /remote and /roles/[role]: the same page, with each category's copy and figures.
+// Shared by /remote, /remote/[country] and /roles/[role]: the same page, with each category's copy and figures.
+// A country's hub (cat.place) adds a one-line answer and key facts at the top, and an FAQ.
 
 /** How many jobs the page lists. The rest are on the board, which keeps the page light. */
 const LIST_CAP = 50;
 
-const pageTitle = (cat: CategoryProfile) => `${cat.name} from Reddit: hiring posts only`;
+const pageTitle = (cat: CategoryProfile) =>
+  cat.place ? `${cat.name}: remote work open to you, from Reddit` : `${cat.name} from Reddit: hiring posts only`;
 
-function description(cat: CategoryProfile, open: number): string {
-  const lead = `${countLabel(open, `open ${cat.noun.replace(/s$/, "")}`, `open ${cat.noun}`)} from Reddit's job subreddits, scam-checked.`;
+/** "Right now 31 remote jobs on Reddit accept applicants from Pakistan." The answer a hub page opens with. */
+function placeAnswer(cat: CategoryProfile, live: CategoryLive): string {
+  const where = cat.place!.name;
+  const n = live.open.length;
+  if (n === 0) return `Right now no remote jobs on Reddit say they accept applicants from ${where}.`;
+  return `Right now ${countLabel(n, "remote job")} on Reddit ${n === 1 ? "accepts" : "accept"} applicants from ${where}: ${live.worldwide} open worldwide and ${live.named} that ${live.named === 1 ? "names" : "name"} ${where}.`;
+}
+
+function description(cat: CategoryProfile, live: CategoryLive | null): string {
+  if (cat.place && live) return `${placeAnswer(cat, live)} Scam-checked, and updated as new posts come in.`;
+  const open = live?.open.length ?? 0;
+  const lead = `${countLabel(open, `open ${cat.noun.replace(/\bjobs\b/, "job")}`, `open ${cat.noun}`)} from Reddit's job subreddits, scam-checked.`;
   const full = `${lead} ${cat.blurb}`;
   return full.length > 200 ? lead : full;
 }
@@ -32,7 +45,7 @@ function description(cat: CategoryProfile, open: number): string {
 export async function categoryMetadata(cat: CategoryProfile): Promise<Metadata> {
   const result = await getJobs();
   const live = result.ok ? categoryLive(result.jobs, cat, Date.parse(result.fetchedAt)) : null;
-  const desc = description(cat, live?.open.length ?? 0);
+  const desc = description(cat, live);
   const title = pageTitle(cat);
   return {
     title,
@@ -108,7 +121,7 @@ function Numbers({ cat, live }: { cat: CategoryProfile; live: CategoryLive }) {
           dollars, likely scams left out. Small samples move a lot, so treat it as a rough guide.
         </p>
       )}
-      {remote && live.regions.length > 0 && (
+      {remote && !cat.place && live.regions.length > 0 && (
         <>
           <p>Where the restricted jobs are open to:</p>
           <Chips label="Countries and regions" items={live.regions} />
@@ -130,6 +143,29 @@ function Numbers({ cat, live }: { cat: CategoryProfile; live: CategoryLive }) {
   );
 }
 
+/** Up to five numbers near the top of a hub page, for readers and answer engines that quote them. */
+function KeyFacts({ place, live }: { place: string; live: CategoryLive }) {
+  const n = live.open.length;
+  if (n === 0) return null;
+  return (
+    <section className="mt-10" aria-labelledby="facts-title">
+      <h2 id="facts-title" className="text-body font-bold">
+        Key facts
+      </h2>
+      <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatTile value={n} label="open remote jobs you can apply for" />
+        <StatTile value={live.worldwide} label="open to anyone, anywhere" />
+        <StatTile value={live.named} label={`name ${place}`} />
+        {live.pay ? (
+          <StatTile value={live.pay.text} label={`median pay, from ${live.pay.n} posts`} />
+        ) : (
+          <StatTile value={pct(live.payStated, n)} label="name an amount" />
+        )}
+      </ul>
+    </section>
+  );
+}
+
 export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
   const result = await getJobs();
   const live = result.ok ? categoryLive(result.jobs, cat, Date.parse(result.fetchedAt)) : null;
@@ -147,7 +183,15 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
           <span className="display block lowercase">{cat.noun}</span>
           <span className="mt-4 block text-lead font-bold">from Reddit, hiring posts only</span>
         </h1>
-        <p className="mt-6 max-w-[48ch] text-lead md:mt-8">{cat.blurb}</p>
+        {cat.place && live ? (
+          <>
+            <p className="mt-6 max-w-[48ch] text-lead font-bold md:mt-8">{placeAnswer(cat, live)}</p>
+            <p className="mt-4 max-w-[60ch]">{cat.blurb}</p>
+            <KeyFacts place={cat.place.name} live={live} />
+          </>
+        ) : (
+          <p className="mt-6 max-w-[48ch] text-lead md:mt-8">{cat.blurb}</p>
+        )}
         {result.ok && result.syncedAt && (
           <p className="mt-4 text-body text-muted">
             Updated <ExactTime iso={result.syncedAt} />.
@@ -185,7 +229,7 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
                 </ul>
               )}
               <p className="mt-6">
-                <Link href={cat.boardHref} className="link font-bold">
+                <Link href={live.boardHref} className="link font-bold">
                   {live.open.length > LIST_CAP ? `See all ${live.open.length} on the board` : "Filter these on the board"}
                 </Link>
                 {live.open.length > LIST_CAP && (
@@ -244,7 +288,32 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
             </p>
           </ProseSection>
 
+          {cat.place && (
+            <ProseSection id="faq" title="Questions people ask">
+              {cat.place.faq.map(({ q, a }) => (
+                <div key={q}>
+                  <h3 className="font-bold">{q}</h3>
+                  <p className="mt-1">{a}</p>
+                </div>
+              ))}
+            </ProseSection>
+          )}
+
           <ProseSection id="more" title="More from Reddit">
+            {cat.role === null && (
+              <p>
+                Remote jobs by where you live:{" "}
+                {[...(cat.place ? [REMOTE] : []), ...COUNTRIES.filter((c) => c.slug !== cat.slug)].map((c, i, all) => (
+                  <span key={c.slug}>
+                    {i > 0 && (i === all.length - 1 ? " and " : ", ")}
+                    <Link href={c.path} className="link font-bold">
+                      {c === REMOTE ? "everywhere" : c.place!.name}
+                    </Link>
+                  </span>
+                ))}
+                .
+              </p>
+            )}
             <ul className="space-y-5">
               {others.map((c) => (
                 <li key={c.slug}>
@@ -266,7 +335,15 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
       </main>
       {live && (
         <JsonLd
-          data={categoryGraph({ path: cat.path, name: cat.name, description: description(cat, live.open.length), jobs: live.open.slice(0, LIST_CAP), modified: result.ok ? result.syncedAt : null })}
+          data={categoryGraph({
+            path: cat.path,
+            name: cat.name,
+            description: description(cat, live),
+            jobs: live.open.slice(0, LIST_CAP),
+            modified: result.ok ? result.syncedAt : null,
+            parent: cat.place ? { name: REMOTE.name, path: REMOTE.path } : undefined,
+            faq: cat.place?.faq,
+          })}
         />
       )}
     </>

@@ -153,8 +153,12 @@ export function categoryGraph(cat: {
   description: string;
   jobs: Job[];
   modified?: string | null;
+  /** The page above it in the breadcrumb, e.g. /remote above a country's hub. */
+  parent?: { name: string; path: string };
+  faq?: { q: string; a: string }[];
 }): Node[] {
   const url = abs(cat.path);
+  const crumbs = [{ name: "All jobs", item: abs("/") }, ...(cat.parent ? [{ name: cat.parent.name, item: abs(cat.parent.path) }] : []), { name: cat.name, item: url }];
   return [
     {
       "@type": "CollectionPage",
@@ -180,11 +184,18 @@ export function categoryGraph(cat: {
     {
       "@type": "BreadcrumbList",
       "@id": `${url}#breadcrumb`,
-      itemListElement: [
-        { "@type": "ListItem", position: 1, name: "All jobs", item: abs("/") },
-        { "@type": "ListItem", position: 2, name: cat.name, item: url },
-      ],
+      itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, ...c })),
     },
+    ...(cat.faq?.length
+      ? [
+          {
+            "@type": "FAQPage",
+            "@id": `${url}#faq`,
+            url,
+            mainEntity: cat.faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+          },
+        ]
+      : []),
   ];
 }
 

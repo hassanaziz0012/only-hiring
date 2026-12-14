@@ -1,8 +1,10 @@
 import type { MetadataRoute } from "next";
+import { COUNTRIES } from "@/lib/countries";
 import { CATEGORIES, categoryLive, isCategoryIndexable } from "@/lib/categories";
 import { getJobs, getSiteStats, getSubredditStats } from "@/lib/data";
 import { ARCHIVE_PAGE_SIZE, archivePath } from "@/lib/archive";
 import { isIndexable } from "@/lib/jobs";
+import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
 import { NEWSLETTER_PATH } from "@/lib/newsletter";
 import { PRESS_PATH } from "@/lib/press";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
@@ -26,7 +28,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ? SUBREDDITS.map((s) => ({ s, live: subredditLive(result.jobs, s.name, at) })).filter(({ live }) => isSubredditIndexable(live))
     : [];
   const categories = result.ok
-    ? CATEGORIES.map((c) => ({ c, live: categoryLive(result.jobs, c, at) })).filter(({ live }) => isCategoryIndexable(live))
+    ? [...CATEGORIES, ...COUNTRIES].map((c) => ({ c, live: categoryLive(result.jobs, c, at) })).filter(({ live }) => isCategoryIndexable(live))
     : [];
 
   return [
@@ -43,6 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url(SCAM_GUIDE_PATH), lastModified: guidesChanged },
     { url: url(BEST_SUBS_PATH), lastModified: guidesChanged },
     { url: url(STATS_PATH), lastModified: siteStats?.updatedAt ?? undefined },
+    ...MONTHLY_REPORTS.map((r) => ({ url: url(monthlyPath(r.month)), lastModified: r.generatedAt })),
     ...categories.map(({ c, live }) => ({ url: url(c.path), lastModified: live.open[0]?.postedAt ?? undefined })),
     ...subs.map(({ s, live }) => ({ url: url(subredditPath(s.name)), lastModified: live.open[0]?.postedAt ?? undefined })),
     ...listed.map((job) => ({ url: url(`/jobs/${job.id}`), lastModified: job.postedAt ?? undefined })),
