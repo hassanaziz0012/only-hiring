@@ -2,18 +2,16 @@
 // local copy of the accounts database. setup.ts starts them. Google itself is faked (see fakeGoogle below).
 
 import { expect, test, type Page } from "@playwright/test";
-import { BASE_URL, GOOGLE_CLIENT_ID, googleCode, quietNewsletterPrompt, sql, type GoogleUser } from "./env";
+import { BASE_URL, GOOGLE_CLIENT_ID, googleCode, quietNewsletterPrompt, sql, uniqueEmail, visitorIp, type GoogleUser } from "./env";
 
 let counter = 0;
-/** An address no other test uses, in this run or an earlier one against the same database. */
-const uniqueEmail = (label: string) => `e2e-${label}-${Date.now()}-${counter++}@example.com`;
 const PASSWORD = "correct horse battery";
 
 // Sign-up and sign-in are rate-limited per IP address (3 tries in 10 seconds), read from Cloudflare's header. Each test
 // is a different visitor, so tests running side by side don't use up each other's tries.
 test.beforeEach(async ({ context }, testInfo) => {
   const n = counter++;
-  await context.setExtraHTTPHeaders({ "cf-connecting-ip": `10.${testInfo.workerIndex % 256}.${(n >> 8) % 256}.${n % 256}` });
+  await context.setExtraHTTPHeaders({ "cf-connecting-ip": visitorIp(1, testInfo.workerIndex, n) });
   await quietNewsletterPrompt(context);
 });
 

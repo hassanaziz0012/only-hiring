@@ -1,7 +1,7 @@
 // What the test setup (setup.ts) and the tests share: where the site and database are, the fake Google, and the
 // fake Resend: the emails the Worker sent through it, and the contacts (newsletter subscribers) it keeps.
 
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,20 @@ export const BASE_URL = `http://localhost:${PORT}`;
 /** The Docker database (docker-compose.yml). worker/db.ts sends queries for this host to the local proxy. */
 export const DATABASE_URL = "postgres://postgres:postgres@db.localtest.me:5432/main";
 export const GOOGLE_CLIENT_ID = "e2e-client.apps.googleusercontent.com";
+
+/**
+ * An email address no other test uses, in this run or any other. Not Date.now() plus a counter: each Playwright worker
+ * is its own process with its own counter, so two workers starting tests in the same millisecond made the same
+ * address, and the second sign-up failed on the user table's unique email ("Failed to create user").
+ */
+export const uniqueEmail = (label: string) => `e2e-${label}-${randomUUID()}@example.com`;
+
+/**
+ * A made-up visitor address (Cloudflare's cf-connecting-ip) for a test, so tests running side by side don't share
+ * rate limits or reports. `file` is the spec file's own second octet, so files never overlap; then the worker
+ * (one process at a time per index) and `n`, the test's number within that worker.
+ */
+export const visitorIp = (file: number, workerIndex: number, n: number) => `10.${file}.${workerIndex % 256}.${n % 256}`;
 
 /** A Google account the fake Google signs in as. */
 export type GoogleUser = { sub: string; email: string; name: string };

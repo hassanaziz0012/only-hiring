@@ -2,15 +2,15 @@
 // and active time the browser sends to /api/activity (src/lib/activity.ts).
 
 import { expect, test, type Page } from "@playwright/test";
-import { quietNewsletterPrompt, sql } from "./env";
+import { quietNewsletterPrompt, sql, uniqueEmail as anyEmail, visitorIp } from "./env";
 
 let counter = 0;
-const uniqueEmail = () => `e2e-activity-${Date.now()}-${counter++}@example.com`;
+const uniqueEmail = () => anyEmail("activity");
 const PASSWORD = "correct horse battery";
 
 test.beforeEach(async ({ context }, testInfo) => {
   const n = counter++;
-  await context.setExtraHTTPHeaders({ "cf-connecting-ip": `10.${200 + (testInfo.workerIndex % 50)}.${(n >> 8) % 256}.${n % 256}` });
+  await context.setExtraHTTPHeaders({ "cf-connecting-ip": visitorIp(2, testInfo.workerIndex, n) });
   await quietNewsletterPrompt(context);
 });
 

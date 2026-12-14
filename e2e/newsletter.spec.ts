@@ -19,14 +19,14 @@ import {
   quietNewsletterPrompt,
   resendContact,
   sentEmails,
+  uniqueEmail as anyEmail,
   unsubscribeInResend,
 } from "./env";
 
 // The fixture jobs were posted on 2026-12-07. A browser a day later sees them on the board, not in "older posts".
 const FIXTURE_NOW = new Date("2026-12-08T12:00:00Z");
 
-let counter = 0;
-const uniqueEmail = (label: string) => `e2e-news-${label}-${Date.now()}-${counter++}@example.com`;
+const uniqueEmail = (label: string) => anyEmail(`news-${label}`);
 
 // Each test is a different visitor, so the signup rate limit (per IP) doesn't carry from one to the next: the browser
 // and `api`, a request context of its own (Playwright's `request` would share one address across tests), send the

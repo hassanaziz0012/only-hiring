@@ -2,7 +2,7 @@
 // and "new since your last visit". Against the same local Worker and database as the auth tests (setup.ts).
 
 import { expect, test, type Page } from "@playwright/test";
-import { quietNewsletterPrompt, sql } from "./env";
+import { quietNewsletterPrompt, sql, visitorIp } from "./env";
 
 // The fixture jobs were posted on 2026-12-07. Pin the browser's clock a day later, so they're current (not in
 // "older posts") however long after that the tests run.
@@ -12,7 +12,7 @@ let counter = 0;
 // Each test is a different visitor, so their reports and rate limits don't mix.
 test.beforeEach(async ({ context, page }, testInfo) => {
   const n = counter++;
-  await context.setExtraHTTPHeaders({ "cf-connecting-ip": `10.200.${testInfo.workerIndex % 256}.${n % 256}` });
+  await context.setExtraHTTPHeaders({ "cf-connecting-ip": visitorIp(3, testInfo.workerIndex, n) });
   await quietNewsletterPrompt(context);
   await page.clock.setFixedTime(FIXTURE_NOW);
 });
