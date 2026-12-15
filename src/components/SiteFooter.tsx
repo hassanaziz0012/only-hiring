@@ -4,6 +4,7 @@ import { CHANNELS_PATH } from "@/lib/channels";
 import { REMOTE } from "@/lib/categories";
 import { NEWSLETTER_PATH } from "@/lib/newsletter";
 import { PRESS_PATH } from "@/lib/press";
+import { SAFEST_PATH } from "@/lib/safest-subreddits";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { SITE_NAME, SOURCE_URL } from "@/lib/site";
@@ -115,6 +116,11 @@ export function SiteFooter() {
               <li>
                 <Link href={BEST_SUBS_PATH} className="link tap">
                   Best subreddits for jobs
+                </Link>
+              </li>
+              <li>
+                <Link href={SAFEST_PATH} className="link tap">
+                  Safest job subreddits
                 </Link>
               </li>
               <li>

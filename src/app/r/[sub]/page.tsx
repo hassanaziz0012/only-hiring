@@ -10,6 +10,7 @@ import { getJobs, getSubredditStats } from "@/lib/data";
 import { countLabel, workModeText } from "@/lib/format";
 import { JsonLd, subredditGraph } from "@/lib/jsonld";
 import { EMPLOYMENT_LABELS, labelFor, ROLE_LABELS } from "@/lib/labels";
+import { safestAnchorPath, safestEntry, safestTitle } from "@/lib/safest-subreddits";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { EXPIRY_DAYS, SITE_NAME } from "@/lib/site";
 import {
@@ -90,6 +91,7 @@ export default async function SubredditPage({ params }: PageProps<"/r/[sub]">) {
   const stats = await getSubredditStats();
   const s = stats.ok ? statsFor(stats.subs, profile.name) : undefined;
   const pay = s ? typicalPay(s) : null;
+  const safe = safestEntry(profile.name);
   const name = `r/${profile.name}`;
   const redditUrl = `https://www.reddit.com/r/${profile.name}/`;
   const related = profile.related.map(subredditProfile).filter((p): p is SubredditProfile => Boolean(p));
@@ -219,6 +221,17 @@ export default async function SubredditPage({ params }: PageProps<"/r/[sub]">) {
               </Link>{" "}
               has the warning signs we see most.
             </p>
+            {safe && (
+              <p>
+                {safe.listed ? `${name} made ` : `${name} ranked #${safe.rank} of ${safe.of} by scam rate in `}
+                <Link href={safestAnchorPath(profile.name)} className="link font-bold">
+                  {safestTitle().toLowerCase()}
+                </Link>
+                {safe.listed
+                  ? `, at #${safe.place} of ${safe.listedCount}: ${pct(safe.warned, safe.hiring)} of its hiring posts got a scam warning.`
+                  : `, with ${pct(safe.warned, safe.hiring)} of its hiring posts getting a scam warning.`}
+              </p>
+            )}
           </ProseSection>
 
           {related.length > 0 && (

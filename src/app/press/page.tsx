@@ -10,6 +10,7 @@ import { MAKER, removalEmail, SITE_NAME, siteUrl } from "@/lib/site";
 import { num, pct, STATS_PATH, statsDate, statsMonth, type SiteStats } from "@/lib/stats";
 import { summarise, type StatsSummary } from "@/lib/stats-csv";
 import { WRAPPED, wrappedFacts, wrappedPath, wrappedTitle } from "@/lib/wrapped";
+import { SAFEST_PATH, safestFacts, safestTitle } from "@/lib/safest-subreddits";
 
 const description = `Fast facts, logos, screenshots and contact details for writing about ${SITE_NAME}, the Reddit job board that lists only hiring posts.`;
 
@@ -31,8 +32,9 @@ export const metadata: Metadata = {
 };
 
 /** The numbers as sentences a writer can quote as they are. */
-function facts(s: StatsSummary, stats: SiteStats): { title: string; lines: string[] }[] {
+function facts(s: StatsSummary, stats: SiteStats): { title: string; lines: string[]; link?: { href: string; label: string } }[] {
   const since = stats.collectingSince ? ` since ${statsMonth(stats.collectingSince)}` : "";
+  const safe = safestFacts();
   const medians = stats.medianPay.map((m) => `${m.text} for ${m.label.toLowerCase()} work (${num(m.n)} jobs)`);
 
   return [
@@ -62,6 +64,15 @@ function facts(s: StatsSummary, stats: SiteStats): { title: string; lines: strin
         ...(medians.length > 0 ? [`Among jobs listed now, the median stated US dollar pay is ${medians.join(", ")}.`] : []),
       ],
     },
+    ...(safe.length > 0
+      ? [
+          {
+            title: "Safest job subreddits",
+            lines: safe.slice(0, 3).map((f) => `${f.value} ${f.text}`),
+            link: { href: SAFEST_PATH, label: `${safestTitle()}, with the method` },
+          },
+        ]
+      : []),
   ];
 }
 
@@ -102,6 +113,13 @@ export default async function PressPage() {
                       <li key={line}>{line}</li>
                     ))}
                   </ul>
+                  {group.link && (
+                    <p className="mt-2">
+                      <Link href={group.link.href} className="link font-bold">
+                        {group.link.label}
+                      </Link>
+                    </p>
+                  )}
                 </div>
               ))}
               <p className="text-muted">

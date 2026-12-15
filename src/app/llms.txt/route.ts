@@ -3,6 +3,7 @@ import { MARKDOWN_HOME_JOBS, MARKDOWN_HOME_PATH } from "@/lib/markdown";
 import { CATEGORIES } from "@/lib/categories";
 import { CHANNELS_PATH, CHANNEL_THRESHOLD } from "@/lib/channels";
 import { COUNTRIES } from "@/lib/countries";
+import { SAFEST_PATH, safestListed, safestTitle } from "@/lib/safest-subreddits";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { CLASSIC_SIGNS, SCAM_CHECKER_PATH, SCAM_SIGNS } from "@/lib/scam-rules";
 import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
@@ -47,6 +48,7 @@ How to read it (no sign-up or key needed):
 - [Job scam checker](${url(SCAM_CHECKER_PATH)}): paste any job offer, get a scam score and the red flags it shows (${SCAM_SIGNS.length} signs checked), free, in the browser, nothing stored
 - [Reddit job scams](${url(SCAM_GUIDE_PATH)}): how scams on Reddit's job subreddits work, with figures from the jobs this site has graded
 - [Best subreddits for jobs](${url(BEST_SUBS_PATH)}): every subreddit the site reads, ranked by hiring posts, with the share that are hiring and median pay
+- [${safestTitle()}](${url(SAFEST_PATH)}): job subreddits ranked by the share of hiring posts with a scam warning and by the share of posts that were hiring, with the method. Safest: ${safestListed().slice(0, 5).map((s) => `r/${s.name}`).join(", ")}
 - [Stats](${url(STATS_PATH)}): every post the site has read, by type and scam score, and the jobs' roles, pay, countries, languages and skills
 ${WRAPPED.map((w) => `- [${wrappedTitle(w)}](${url(wrappedPath(w.year))}): the year on Reddit's job subreddits: ${pct(w.hiring, w.read)} of ${num(w.read)} posts were hiring, ${worldwideOdds(w)} remote jobs was open worldwide, the most common scam scripts and the safest job subreddits`).join("\n")}
 ${MONTHLY_REPORTS.map((r) => `- [Reddit hiring report, ${r.title}](${url(monthlyPath(r.month))}): ${r.headline.value} ${r.headline.text}`).join("\n")}

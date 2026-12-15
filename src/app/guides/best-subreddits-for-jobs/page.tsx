@@ -9,6 +9,7 @@ import { getJobs, getSubredditStats } from "@/lib/data";
 import { countLabel } from "@/lib/format";
 import { hasScamWarning, isExpired, isLikelyScam } from "@/lib/jobs";
 import { guideGraph, JsonLd } from "@/lib/jsonld";
+import { SAFEST_PATH, safestTitle } from "@/lib/safest-subreddits";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { EXPIRY_DAYS, MAKER, SITE_NAME } from "@/lib/site";
@@ -391,7 +392,11 @@ export default async function BestSubredditsPage() {
                 <Link href={SCAM_CHECKER_PATH} className="link font-bold">
                   scam checker
                 </Link>{" "}
-                checks any offer you&apos;re sent.
+                checks any offer you&apos;re sent. Which subreddits had the fewest scam warnings is in{" "}
+                <Link href={SAFEST_PATH} className="link font-bold">
+                  {safestTitle().toLowerCase()}
+                </Link>
+                .
               </p>
             </Section>
 

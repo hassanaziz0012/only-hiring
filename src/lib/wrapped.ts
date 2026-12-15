@@ -101,17 +101,50 @@ export type RankedSub = {
   hiring: number;
   read: number;
   warned: number;
+  likely: number;
   /** Share of hiring posts with a scam warning, 0–1. */
   warnRate: number;
+  /** Share of the posts read there that were someone hiring, 0–1. */
+  hiringShare: number;
 };
 
-/** "The safest job subreddits": those with enough hiring posts, fewest scam warnings per hiring post first. */
+/** "The safest job subreddits" also asks that at least this share of a subreddit's posts were someone hiring. */
+export const SAFE_MIN_HIRING_SHARE = 0.25;
+/** At most this many subreddits make the list. */
+export const SAFE_LIST_MAX = 10;
+
+/** Share of all hiring posts, on every subreddit read, with a scam warning, 0–1: the bar for the safest list. */
+export const overallWarnRate = (w: WrappedData) => w.scam.warned / Math.max(1, w.hiring);
+
+/**
+ * Every subreddit with enough hiring posts to rank, fewest scam warnings per hiring post first. This one ranking is
+ * behind Wrapped's "Fewest scams" card and table and the safest job subreddits guide, so they always agree.
+ */
 export function safestSubreddits(w: WrappedData): RankedSub[] {
   return w.subreddits
     .filter((s) => s.hiring >= w.thresholds.minSubHiring)
-    .map((s) => ({ name: s.name, hiring: s.hiring, read: s.read, warned: s.warned, warnRate: s.warned / s.hiring }))
+    .map((s) => ({
+      name: s.name,
+      hiring: s.hiring,
+      read: s.read,
+      warned: s.warned,
+      likely: s.likely,
+      warnRate: s.warned / s.hiring,
+      hiringShare: s.hiring / Math.max(1, s.read),
+    }))
     .sort((a, b) => a.warnRate - b.warnRate || b.hiring - a.hiring || a.name.localeCompare(b.name));
 }
+
+/** Whether a ranked subreddit makes "the safest job subreddits": fewer scams than average, and mostly not noise. */
+export const isSafe = (w: WrappedData, s: RankedSub) =>
+  s.warnRate <= overallWarnRate(w) && s.hiringShare >= SAFE_MIN_HIRING_SHARE;
+
+/** "The safest job subreddits of <year>": the ranking's subreddits that pass isSafe, in ranking order. */
+export const safestList = (w: WrappedData) => safestSubreddits(w).filter((s) => isSafe(w, s)).slice(0, SAFE_LIST_MAX);
+
+/** The same subreddits ranked the other way: the largest share of real hiring posts first. */
+export const mostHiringSubreddits = (w: WrappedData) =>
+  [...safestSubreddits(w)].sort((a, b) => b.hiringShare - a.hiringShare || b.hiring - a.hiring || a.name.localeCompare(b.name));
 
 /** Subreddits by median hourly pay in US dollars, for those with enough hourly posts. */
 export function bestPaying(w: WrappedData): { name: string; median: number; n: number }[] {

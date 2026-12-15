@@ -8,6 +8,7 @@ import { isIndexable } from "@/lib/jobs";
 import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
 import { NEWSLETTER_PATH } from "@/lib/newsletter";
 import { PRESS_PATH } from "@/lib/press";
+import { SAFEST_DATA, SAFEST_PATH } from "@/lib/safest-subreddits";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { siteUrl } from "@/lib/site";
@@ -50,6 +51,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url(SCAM_CHECKER_PATH) },
     { url: url(SCAM_GUIDE_PATH), lastModified: guidesChanged },
     { url: url(BEST_SUBS_PATH), lastModified: guidesChanged },
+    { url: url(SAFEST_PATH), lastModified: SAFEST_DATA.generatedAt },
     { url: url(STATS_PATH), lastModified: siteStats?.updatedAt ?? undefined },
     ...MONTHLY_REPORTS.map((r) => ({ url: url(monthlyPath(r.month)), lastModified: r.generatedAt })),
     ...WRAPPED.map((w) => ({ url: url(wrappedPath(w.year)), lastModified: w.generatedAt })),

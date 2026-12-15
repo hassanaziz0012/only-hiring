@@ -9,6 +9,7 @@ import { WrappedCardView } from "@/components/wrapped/WrappedCardView";
 import { WrappedStory } from "@/components/wrapped/WrappedStory";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
 import { MAKER, SITE_NAME, siteUrl } from "@/lib/site";
+import { SAFEST_DATA, SAFEST_PATH, safestTitle } from "@/lib/safest-subreddits";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { num, pct, STATS_PATH, statsDate } from "@/lib/stats";
 import { BEST_SUBS_PATH, subredditPath, subredditProfile } from "@/lib/subreddits";
@@ -160,6 +161,15 @@ export default async function WrappedPage({ params }: Props) {
               </Link>
               .
             </p>
+            {SAFEST_DATA.year === w.year && (
+              <p className="mt-4 max-w-[62ch]">
+                The subreddits that made the list, with the method and a link for each one to share, are in{" "}
+                <Link href={SAFEST_PATH} className="link font-bold">
+                  {safestTitle(w).toLowerCase()}
+                </Link>
+                .
+              </p>
+            )}
           </section>
         )}
 
