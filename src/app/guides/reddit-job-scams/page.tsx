@@ -3,12 +3,14 @@ import Link from "next/link";
 import { ProseSection as Section } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { DataError } from "@/components/DataError";
+import { Faq, type FaqItem } from "@/components/Faq";
+import { KeyFacts, type Fact } from "@/components/KeyFacts";
 import { getJobs, getSubredditStats } from "@/lib/data";
 import { hasScamWarning, isExpired, isLikelyScam } from "@/lib/jobs";
 import { guideGraph, JsonLd } from "@/lib/jsonld";
 import { SCAM_GUIDE_PATH, SCAM_GUIDE_PUBLISHED, scamReport } from "@/lib/scam-report";
 import { EXPIRY_DAYS, MAKER, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD, SITE_NAME } from "@/lib/site";
-import { COLLECTED_SINCE, statsFor, type FlagKind } from "@/lib/subreddits";
+import { COLLECTED_SINCE, statsFor, type FlagKind, type SubredditStats } from "@/lib/subreddits";
 
 function texts(hiring: number | null) {
   const from = hiring ? ` in ${hiring} hiring posts` : "";
@@ -88,6 +90,48 @@ const SCAMS = [
   },
 ];
 
+/** The questions people post on the job subreddits about scams, in their words, answered from our figures. */
+function faqFor(report: ReturnType<typeof scamReport>, subs: SubredditStats[]): FaqItem[] {
+  const s = report.totals;
+  const items: FaqItem[] = [
+    {
+      q: "Are Reddit job posts mostly scams?",
+      a: `No. Of ${s.hiring} hiring posts we graded from ${report.subredditCount} job subreddits, ${s.likely} (${pct(s.likely, s.hiring)}) scored as likely scams and ${s.warned} (${pct(s.warned, s.hiring)}) carried a warning of any kind. The bigger risks are unpaid tests, pay far below the work, and posts too vague to judge.`,
+    },
+    {
+      q: "How do you know if a remote job is legit?",
+      a: "A real job tells you the task, the pay and how you'll be paid before asking anything of you. Look at the poster's account age and history, search for the company and for a sentence from the post, and read the comments, where other users often call out scams. Never pay to start, buy equipment, or send ID or bank details before a signed offer.",
+    },
+  ];
+  const forhire = statsFor(subs, "forhire");
+  if (forhire)
+    items.push({
+      q: "Is r/forhire legit?",
+      a: `Mostly, yes. Of ${forhire.hiring} hiring posts on r/forhire, ${forhire.warned} carried a scam warning and ${forhire.likely === 0 ? "none" : forhire.likely} scored as likely scams. Most of the subreddit is people offering their own services; we skip those posts before grading.`,
+    });
+  const slavelabour = statsFor(subs, "slavelabour");
+  if (slavelabour)
+    items.push({
+      q: "Is r/slavelabour legit?",
+      a: `Mostly, yes, but the pay is low by design. Of ${slavelabour.hiring} hiring posts, ${slavelabour.warned} carried a scam warning and ${slavelabour.likely === 0 ? "none" : slavelabour.likely} scored as likely scams. It's a subreddit for small, cheap tasks, so expect low pay rather than fraud.`,
+    });
+  items.push(
+    {
+      q: "They want to move the chat to Telegram or WhatsApp. Is it a scam?",
+      a: "Not on its own: lots of real clients prefer a chat app. It's a warning sign when the post has no real details and the chat app is the only way to reach them. That's how task scams start, with small payments for likes or reviews and then a deposit to \"unlock\" bigger tasks.",
+    },
+    {
+      q: "Is an unpaid test task normal, or is it free work?",
+      a: "A short test is normal. One that takes hours, or produces something the poster can use, like a full article, a finished design or working code, is free work. Ask for a smaller test, or for it to be paid. We flag posts that ask for large unpaid tests.",
+    },
+    {
+      q: "Are AI training jobs legit?",
+      a: "Many are. Companies pay contractors to write and rate AI answers, and these show up on r/RemoteJobs and r/MachineLearningJobs. Fakes copy the format, so look the company up, apply on its own website rather than through a DM, and walk away from any that ask you to pay for training or an assessment.",
+    },
+  );
+  return items;
+}
+
 /** Today's figures from the board, so the guide's dated snapshot has a live companion. */
 async function LiveCount() {
   const result = await getJobs();
@@ -123,14 +167,20 @@ export default async function ScamGuidePage() {
   const s = report.totals;
   const { headline, description } = texts(s.hiring);
   const updated = stats.changedAt ?? SCAM_GUIDE_PUBLISHED;
-  const forhire = statsFor(stats.subs, "forhire");
-  const slavelabour = statsFor(stats.subs, "slavelabour");
   const ddc = statsFor(stats.subs, "DoneDirtCheap");
-  const tiles = [
-    { value: s.graded, label: "posts graded" },
-    { value: s.hiring, label: "were hiring" },
-    { value: s.warned, label: "carried a scam warning" },
-    { value: s.likely, label: "scored as likely scams" },
+  const faq = faqFor(report, stats.subs);
+  const topFlag = report.flagKinds[0];
+  const facts: Fact[] = [
+    { value: pct(s.likely, s.hiring), text: `of ${s.hiring} hiring posts on Reddit's job subreddits scored as likely scams (${s.likely} posts).` },
+    { value: pct(s.warned, s.hiring), text: `of those hiring posts carried a scam warning of any kind (${s.warned} posts).` },
+    ...(topFlag && topFlag.posts > 0
+      ? [{ value: topFlag.posts, text: `hiring posts showed the most common warning sign: ${topFlag.label.toLowerCase()}.` }]
+      : []),
+    {
+      value: pct(s.removedWarned, s.warned),
+      text: `of the posts we warned about were later removed by Reddit, against ${pct(s.removedUnwarned, s.hiring - s.warned)} of the posts without a warning.`,
+    },
+    { value: s.graded, text: `posts from ${report.subredditCount} job subreddits were graded for this, all collected since ${COLLECTED_SINCE}.` },
   ];
 
   return (
@@ -139,9 +189,14 @@ export default async function ScamGuidePage() {
       <main id="main" className="shell pt-10 pb-28 md:pt-16 md:pb-40">
         <article>
           <h1 className="display">reddit job scams</h1>
-          <p className="mt-8 max-w-[44ch] text-lead md:mt-10">
-            What scams look like on Reddit&apos;s job subreddits, and how often they turn up, from {s.hiring} hiring
-            posts we graded.
+          <p className="mt-8 max-w-[52ch] text-lead font-bold md:mt-10">
+            {s.likely * 2 < s.hiring ? "Most job posts on Reddit aren't scams" : "Many job posts on Reddit are scams"}: of{" "}
+            {s.hiring} hiring posts we graded, {s.likely} ({pct(s.likely, s.hiring)}) scored as likely scams and {s.warned}{" "}
+            ({pct(s.warned, s.hiring)}) carried a warning.
+          </p>
+          <p className="mt-4 max-w-[60ch]">
+            Unpaid tests, very low pay and posts too vague to judge are far more common than outright fraud. Below are
+            the warning signs we see most, the scams worth knowing, and what to check before you reply.
           </p>
           <p className="mt-4 text-body text-muted">
             By{" "}
@@ -152,16 +207,7 @@ export default async function ScamGuidePage() {
             . Figures from every post collected since {COLLECTED_SINCE}, updated {dateLabel(updated)}.
           </p>
 
-          <ul className="mt-14 grid grid-cols-2 gap-3 md:mt-20 lg:grid-cols-4">
-            {tiles.map((tile) => (
-              <li key={tile.label} className="bg-surface px-5 py-6">
-                <span className="block text-[clamp(2.5rem,6vw,4rem)] leading-none font-bold tabular-nums">
-                  {tile.value}
-                </span>
-                <span className="mt-3 block">{tile.label}</span>
-              </li>
-            ))}
-          </ul>
+          <KeyFacts facts={facts} asOf={updated} className="mt-14 md:mt-20" />
 
           <div className="mt-20 space-y-14 md:mt-28">
             <Section id="short" title="The short version">
@@ -275,26 +321,9 @@ export default async function ScamGuidePage() {
                   </tbody>
                 </table>
               </div>
-              {forhire && (
-                <>
-                  <h3 className="pt-4 font-bold">Is r/forhire safe?</h3>
-                  <p>
-                    Of {forhire.hiring} hiring posts on r/forhire, {forhire.warned} carried a warning and{" "}
-                    {forhire.likely === 0 ? "none" : forhire.likely} scored as likely scams. Most of the subreddit is
-                    people offering their own services; we skip those posts before grading.
-                  </p>
-                </>
-              )}
-              {slavelabour && (
-                <>
-                  <h3 className="pt-4 font-bold">Is r/slavelabour legit?</h3>
-                  <p>
-                    Of {slavelabour.hiring} hiring posts, {slavelabour.warned} carried a warning and{" "}
-                    {slavelabour.likely === 0 ? "none" : slavelabour.likely} scored as likely scams. It&apos;s a
-                    subreddit for small, cheap tasks, so expect low pay rather than fraud.
-                  </p>
-                </>
-              )}
+              <p>
+                r/forhire and r/slavelabour come up most in questions, so they&apos;re answered at the end of this page.
+              </p>
               {ddc && (
                 <p>
                   The same goes for r/DoneDirtCheap, where the risk is the pay: {ddc.flags.lowPay} of its {ddc.hiring}{" "}
@@ -332,6 +361,8 @@ export default async function ScamGuidePage() {
               </ul>
               <p>If you found the scam through {SITE_NAME}, tell me with Feedback at the top of the page.</p>
             </Section>
+
+            <Faq items={faq} />
 
             <Section id="method" title="How we got these numbers">
               <p>
@@ -375,7 +406,7 @@ export default async function ScamGuidePage() {
         </div>
       </main>
       <JsonLd
-        data={guideGraph({ path: SCAM_GUIDE_PATH, headline, description, published: SCAM_GUIDE_PUBLISHED, updated, image: "/opengraph-image" })}
+        data={guideGraph({ path: SCAM_GUIDE_PATH, headline, description, published: SCAM_GUIDE_PUBLISHED, updated, image: "/opengraph-image", faq })}
       />
     </>
   );

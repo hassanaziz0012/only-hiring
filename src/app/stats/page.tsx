@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DataError } from "@/components/DataError";
+import { Faq, type FaqItem } from "@/components/Faq";
+import { KeyFacts, type Fact } from "@/components/KeyFacts";
 import { ProseSection } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { StatsShare } from "@/components/StatsShare";
@@ -42,6 +44,39 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: { type: "website", siteName: SITE_NAME, title: headline, description, url: STATS_PATH, locale: "en_GB" },
     twitter: { card: "summary_large_image", title: headline, description },
   };
+}
+
+/** Questions people ask about Reddit job posts, in their words, answered from the figures on this page. */
+function faqFor(s: SiteStats): FaqItem[] {
+  const remote = (key: string) => s.workModes.find((b) => b.label === key)?.n ?? 0;
+  const worldwide = remote("Remote, open worldwide");
+  const allRemote = worldwide + remote("Remote, certain countries only") + remote("Remote, region not stated");
+  return [
+    {
+      q: "How many Reddit job posts are actually hiring?",
+      a: `${pct(s.hiring, s.read)}. Of ${num(s.read)} posts ${SITE_NAME} read from ${s.subreddits} job subreddits, ${num(s.hiring)} were someone hiring. The rest were mostly people offering their services, questions and career discussion, and spam.`,
+    },
+    {
+      q: "What percentage of Reddit job posts are scams?",
+      a: `${pct(s.scam.likely, s.hiring)} of hiring posts scored as likely scams, and ${pct(warnedOf(s), s.hiring)} got a scam warning or worse. Low pay and unpaid test tasks are more common than outright scams.`,
+    },
+    ...(allRemote > 0
+      ? [
+          {
+            q: "Fully remote jobs on Reddit: are any open worldwide?",
+            a: `Some, but not many. Of the ${num(allRemote)} remote jobs on the site now, ${num(worldwide)} (${pct(worldwide, allRemote)}) say anyone, anywhere can apply. The rest are limited to certain countries, most often the US, or don't say.`,
+          },
+        ]
+      : []),
+    {
+      q: "Do Reddit job posts say how much they pay?",
+      a: `${pct(s.withPay, s.listed)} of the ${num(s.listed)} jobs on the site state a pay amount.${s.medianPay.length > 0 ? ` Where they do, in US dollars, the medians are ${s.medianPay.map((m) => `${m.text} (${m.label.toLowerCase()})`).join(", ")}.` : ""}`,
+    },
+    {
+      q: "Can I use these numbers in an article or a study?",
+      a: `Yes. The data is free to use under ${STATS_LICENSE.name}, with credit to ${SITE_NAME} and a link to this page. The CSV download has the counts per subreddit, with no usernames or post text.`,
+    },
+  ];
 }
 
 /** A ranked list of bars, each scaled to the longest, with the count and its share of `base`. */
@@ -139,11 +174,13 @@ export default async function StatsPage() {
   }
 
   const fileName = stats.updatedAt ? `onlyhiring-stats-${stats.updatedAt.slice(0, 10)}` : "onlyhiring-stats";
-  const tiles = [
-    { value: num(stats.read), label: "posts read" },
-    { value: num(stats.hiring), label: `were hiring (${pct(stats.hiring, stats.read)})` },
-    { value: num(stats.listed), label: "jobs on the site" },
-    { value: num(warnedOf(stats)), label: `got a scam warning (${pct(warnedOf(stats), stats.hiring)} of hiring posts)` },
+  const faq = faqFor(stats);
+  const facts: Fact[] = [
+    { value: pct(stats.hiring, stats.read), text: `of the ${num(stats.read)} posts we read on ${stats.subreddits} of Reddit's job subreddits were someone hiring (${num(stats.hiring)} posts).` },
+    { value: pct(warnedOf(stats), stats.hiring), text: `of those hiring posts got a scam warning or were hidden as likely scams (${num(warnedOf(stats))} posts).` },
+    { value: pct(stats.withPay, stats.listed), text: `of the ${num(stats.listed)} jobs on the site now say how much they pay.` },
+    ...(stats.roles[0] ? [{ value: stats.roles[0].label, text: `is the role asked for most, in ${num(stats.roles[0].n)} of the ${num(stats.listed)} jobs.` }] : []),
+    { value: pct(stats.withTest, stats.listed), text: `of the jobs ask for a test task before hiring.` },
   ];
   const ofListed = `Of the ${num(stats.listed)} jobs on the site`;
 
@@ -159,10 +196,13 @@ export default async function StatsPage() {
       <SiteHeader />
       <main id="main" className="shell pt-10 pb-28 md:pt-16 md:pb-40">
         <h1 className="display">by the numbers</h1>
-        <p className="mt-8 max-w-[46ch] text-lead md:mt-10">
-          Every post {SITE_NAME} has read from {stats.subreddits} of Reddit&apos;s job subreddits
-          {stats.collectingSince && ` since ${statsMonth(stats.collectingSince)}`}, what they turned out to be, and what
-          the jobs ask for.
+        <p className="mt-8 max-w-[52ch] text-lead font-bold md:mt-10">
+          Only {pct(stats.hiring, stats.read)} of posts on Reddit&apos;s job subreddits are someone hiring: {num(stats.hiring)}{" "}
+          of the {num(stats.read)} posts {SITE_NAME} has read
+          {stats.collectingSince && ` since ${statsMonth(stats.collectingSince)}`}.
+        </p>
+        <p className="mt-4 max-w-[60ch]">
+          Below is what every post from {stats.subreddits} job subreddits turned out to be, and what the jobs ask for.
         </p>
         {stats.updatedAt && (
           <p className="mt-4 text-muted">
@@ -183,6 +223,8 @@ export default async function StatsPage() {
               ` The most common red flag was "${sum.topFlag.label.toLowerCase()}", on ${num(sum.topFlag.n)} hiring posts.`}
           </p>
         </section>
+
+        <KeyFacts facts={facts} asOf={stats.updatedAt} />
 
         {MONTHLY_REPORTS.length > 0 && (
           <p className="mt-6">
@@ -227,15 +269,6 @@ export default async function StatsPage() {
             </blockquote>
           </div>
         </section>
-
-        <ul className="mt-14 grid grid-cols-2 gap-3 md:mt-20 lg:grid-cols-4">
-          {tiles.map((tile) => (
-            <li key={tile.label} className="bg-surface px-5 py-6">
-              <span className="block text-[clamp(2.5rem,6vw,4rem)] leading-none font-bold">{tile.value}</span>
-              <span className="mt-3 block">{tile.label}</span>
-            </li>
-          ))}
-        </ul>
 
         <section aria-labelledby="posts" className="mt-24 md:mt-32">
           <h2 id="posts" className="head lowercase">
@@ -332,7 +365,8 @@ export default async function StatsPage() {
           )}
         </section>
 
-        <div className="mt-24 md:mt-32">
+        <div className="mt-24 space-y-14 md:mt-32">
+          <Faq items={faq} />
           <ProseSection id="method" title="How these are counted">
             <p>
               {SITE_NAME} collects new posts from Reddit&apos;s job subreddits and skips the ones already tagged [For Hire]
@@ -380,6 +414,7 @@ export default async function StatsPage() {
           license: STATS_LICENSE.url,
           csvPath: STATS_CSV_PATH,
           keywords: ["Reddit", "job posts", "hiring", "scam warnings", "pay transparency", "freelance"],
+          faq,
         })}
       />
     </>

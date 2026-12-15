@@ -1,6 +1,7 @@
 // Hub pages under /remote for the countries and regions our readers apply from: /remote/pakistan, /remote/nigeria
 // and so on. Each lists the remote jobs open worldwide plus the ones that name the place, with an answer up top and a
-// short FAQ in the words people search with. Start from the places the job data names most, and add one only once the
+// short FAQ in the words people search with. The questions are phrased the way people ask them in posts on the job
+// subreddits we read (r/RemoteJobs, r/hiringpakistan, r/remotejs and others), not the way we'd word them. Start from the places the job data names most, and add one only once the
 // ones here get traffic (marketing/growth-plan-1000-a-day.md, section 3).
 //
 // Payment advice changes often (PayPal, Wise and the rest add and drop countries), so the answers name the options
@@ -24,12 +25,12 @@ const LATAM_COUNTRIES = [
 
 /** The FAQ entry every hub has: what we count, so the number at the top can be trusted. */
 const whatCounts = (place: string, wider: string) => ({
-  q: `Which jobs count as open to ${place}?`,
-  a: `A remote post counts if it says anyone, anywhere can apply, or if it names ${place}${wider}. Posts that only say "remote" without any location rules are left out, because many of them turn out to be US-only once you ask. Our grader reads every post for this, so check the post itself before you apply.`,
+  q: `Does "remote" mean I can apply from ${place}?`,
+  a: `Not always. Many remote posts are open only to the US, Canada, the UK or the EU, even when the title just says "remote". On this page, a remote post counts if it says anyone, anywhere can apply, or if it names ${place}${wider}. Posts that only say "remote" without any location rules are left out, because many of them turn out to be US-only once you ask. Our grader reads every post for this, so check the post itself before you apply.`,
 });
 
 const NEVER_PAY = {
-  q: "How do I spot a fake remote job?",
+  q: "How do you know if a remote job is legit?",
   a: "A real employer never asks you to pay: no registration fee, no training fee, no buying equipment from them. Be wary of pay that's high for very little work (liking posts, \"reviewing\" products, chatting), and of anyone who moves you to Telegram or WhatsApp before saying who they are. Every job here is checked for these signs, and likely scams are hidden.",
 };
 
@@ -59,12 +60,12 @@ export const COUNTRIES: CategoryProfile[] = [
           a: "Yes, as long as the job is open to you. Plenty of US companies and founders hire contractors in Pakistan, especially for development, design, video editing and virtual assistant work. When a post says \"US only\", it's usually about payroll and tax, not skill, so don't apply to those, but contract and freelance posts are often open to anyone.",
         },
         {
-          q: "How do I get paid from abroad in Pakistan?",
+          q: "PayPal doesn't work in Pakistan, so how do freelancers get paid?",
           a: "PayPal doesn't let Pakistani residents receive money, so most freelancers use Payoneer, which gives you US, UK or EU account details a client can pay into, and then withdraw to a Pakistani bank. A direct bank wire (SWIFT) to your own account also works. Wise has changed what it allows for Pakistani residents, so check its site before you count on it. Agree on the method before you start work.",
         },
         {
-          q: "Are the jobs on r/hiringpakistan real?",
-          a: "Many are, and it's one of the busiest boards for remote work open to Pakistanis. It gets the same scams as everywhere else, though, so we grade its posts the same way. If a post asks you to pay anything to get the job, skip it.",
+          q: "Does anyone actually get hired from r/hiringpakistan?",
+          a: "Yes. Many of its posts are real jobs, and it's one of the busiest boards for remote work open to Pakistanis. It gets the same scams as everywhere else, though, so we grade its posts the same way. If a post asks you to pay anything to get the job, skip it.",
         },
         whatCounts("Pakistan", ', or a wider region that includes it, like "South Asia" or "APAC"'),
         NEVER_PAY,
@@ -89,11 +90,11 @@ export const COUNTRIES: CategoryProfile[] = [
       regions: [...SOUTH_ASIA, "Kerala"],
       faq: [
         {
-          q: "Can I work for foreign clients from India?",
-          a: "Yes. India is one of the countries remote posts name most, and many worldwide posts are happy to hire Indian developers, designers, writers and assistants as contractors. Expect some to want overlap with US or European working hours.",
+          q: "Is it really possible to earn more working remotely for a US company from India?",
+          a: "It can be. Overseas clients often pay contractors in India well above local rates, especially for software, AI and design work, and India is one of the countries remote posts name most. Most of these are contract roles, so there are no benefits and you handle your own tax, and many clients want some overlap with US or European working hours.",
         },
         {
-          q: "How do I get paid from abroad in India?",
+          q: "How do I receive payments from foreign clients in India?",
           a: "Common routes are a direct bank wire to your Indian account, Payoneer, Wise, and PayPal, which works in India but is slower and costlier for business payments. Your bank may ask for an invoice and a purpose code for export of services, so send a proper invoice with every payment. Fees and rules change, so compare them before you pick one.",
         },
         whatCounts("India", ', or a wider region that includes it, like "South Asia" or "APAC"'),
@@ -119,11 +120,11 @@ export const COUNTRIES: CategoryProfile[] = [
       regions: ["Philippines", "Southeast Asia", "South East Asia", "SEA", "Asia", "APAC", "Asia Pacific", "Asia-Pacific"],
       faq: [
         {
-          q: "Can I get a remote job with a US company from the Philippines?",
-          a: "Yes. The Philippines is one of the biggest sources of remote virtual assistants, customer support and admin staff for US and Australian businesses, and many posts name it directly. Most are contractor roles paid hourly or monthly.",
+          q: "Where can I find remote jobs that hire Filipinos?",
+          a: "On Reddit, this page collects them: every remote post from the job subreddits we read that's open worldwide or names the Philippines. The Philippines is one of the biggest sources of remote virtual assistants, customer support and admin staff for US and Australian businesses, and many posts name it directly. Most are contractor roles paid hourly or monthly.",
         },
         {
-          q: "How do I get paid from abroad in the Philippines?",
+          q: "Wise, Payoneer or PayPal: what's best for getting paid in the Philippines?",
           a: "Most Filipino freelancers use Wise, Payoneer or PayPal, and withdraw to a local bank or an e-wallet like GCash or Maya. Wise is usually the cheapest of the three and PayPal the most expensive, but PayPal is the one clients most often already have. Make sure the name on every account matches, or withdrawals can get stuck.",
         },
         whatCounts("the Philippines", ', or a wider region that includes it, like "Southeast Asia" or "APAC"'),
@@ -148,8 +149,8 @@ export const COUNTRIES: CategoryProfile[] = [
       regions: AFRICA,
       faq: [
         {
-          q: "Can I apply for remote jobs from Nigeria?",
-          a: "Yes, for the ones that are open to you. Few posts name Nigeria directly, but posts open worldwide or open to Africa are, and those are what this page lists. Skip posts limited to the US or Europe: they usually can't pay or contract with someone in Nigeria.",
+          q: "How can I land my first remote job from Nigeria?",
+          a: "Apply only to the jobs that are open to you. Few posts name Nigeria directly, but posts open worldwide or open to Africa are, and those are what this page lists. Skip posts limited to the US or Europe: they usually can't pay or contract with someone in Nigeria. Small paid tasks on r/slavelabour and r/DoneDirtCheap are a common way to get a first client and a first review.",
         },
         {
           q: "How do I get paid in dollars in Nigeria?",
@@ -181,8 +182,8 @@ export const COUNTRIES: CategoryProfile[] = [
       regions: [...AFRICA, ...AFRICAN_COUNTRIES],
       faq: [
         {
-          q: "Can I get a remote job from Africa?",
-          a: "Yes. This page lists the remote jobs on Reddit that say anyone, anywhere can apply, plus the ones that name Africa or an African country. A few posts are aimed at Africa on purpose, for the time zone overlap with Europe or for specific language skills.",
+          q: "How hard is it to find a fully remote job from Africa?",
+          a: "Harder than it should be, because most remote posts are limited to the US, Canada, the UK or the EU, or don't say who can apply. The realistic targets are the posts open worldwide or open to Africa. This page lists the remote jobs on Reddit that say anyone, anywhere can apply, plus the ones that name Africa or an African country. A few posts are aimed at Africa on purpose, for the time zone overlap with Europe or for specific language skills.",
         },
         {
           q: "How do I get paid from abroad in Africa?",
@@ -214,8 +215,8 @@ export const COUNTRIES: CategoryProfile[] = [
           a: "Time zones. Most of Latin America shares working hours with the US, which Asia and Africa can't, so a lot of posts ask for \"LATAM\" by name, especially for development, design and support roles.",
         },
         {
-          q: "How do I get paid from a US company in Latin America?",
-          a: "Common routes are Wise, Payoneer, a contractor platform like Deel, or a US bank account through a fintech app. PayPal works too, at a higher cost. Agree on the currency and who pays the fees before you start.",
+          q: "How do I get paid by US clients in Latin America without losing it all to PayPal fees?",
+          a: "PayPal works across Latin America, but withdrawal fees and its exchange rate take a big cut. Common alternatives are Wise, Payoneer, a contractor platform like Deel, or a US bank account through a fintech app. Ask the client to pay there, and agree on the currency and who pays the fees before you start.",
         },
         whatCounts("Latin America", ", or a country in it, or \"the Americas\""),
         NEVER_PAY,

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ProseSection as Section } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { DataError } from "@/components/DataError";
+import { Faq, type FaqItem } from "@/components/Faq";
+import { KeyFacts, type Fact } from "@/components/KeyFacts";
 import { getJobs, getSubredditStats } from "@/lib/data";
 import { countLabel } from "@/lib/format";
 import { hasScamWarning, isExpired, isLikelyScam } from "@/lib/jobs";
@@ -181,11 +183,42 @@ export default async function BestSubredditsPage() {
   const all = sumStats(subs.map((s) => s.stats));
   const cleanest = ranked.filter((s) => s.stats.graded >= 20 && s.stats.hiring / s.stats.graded >= 0.9);
 
-  const tiles = [
-    { value: subs.length, label: "job subreddits" },
-    { value: all.graded, label: "posts we read" },
-    { value: all.hiring, label: "were hiring" },
-    ...(live ? [{ value: live.open, label: "open jobs right now" }] : []),
+  const top = ranked[0];
+  const pakistan = subs.find((x) => x.slug === "hiringpakistan");
+  const facts: Fact[] = [
+    { value: pct(all.hiring, all.graded), text: `of the ${all.graded} posts we read on ${subs.length} of Reddit's job subreddits were someone hiring (${all.hiring} posts).` },
+    { value: `r/${top.name}`, text: `had the most hiring posts of any job subreddit, with ${top.stats.hiring}.` },
+    ...(noisy.length > 0
+      ? [{ value: noisy.length, text: `job subreddits had fewer than ${Math.round(NOISY_SHARE * 100)}% hiring posts, among them ${listNames(noisy.slice(0, 3).map((x) => `r/${x.name}`))}.` }]
+      : []),
+    { value: pct(all.payStated, all.hiring), text: `of the hiring posts said how much the job pays.` },
+    ...(live ? [{ value: live.open, text: `jobs from these subreddits, posted in the last ${EXPIRY_DAYS} days, are open right now.` }] : []),
+  ];
+  const faq: FaqItem[] = [
+    {
+      q: "What are the best subreddits for finding a job?",
+      a: `For freelance work of any kind, r/forhire and r/hiring. For quick paid tasks, r/slavelabour and r/DoneDirtCheap. For art, r/HungryArtists; for design, r/DesignJobs; for developers, r/devjobs, r/remotejs and r/remotepython. That's from ${all.graded} posts we read across ${subs.length} job subreddits, where r/${top.name} had the most hiring posts.`,
+    },
+    {
+      q: "Has anyone actually found real work through Reddit?",
+      a: `Yes. ${all.hiring} of the ${all.graded} posts we read (${pct(all.hiring, all.graded)}) were someone hiring, and ${pct(all.payStated, all.hiring)} of those named the pay. The trick is speed and fit: sort by New, reply early, and answer exactly what the post asks for.`,
+    },
+    {
+      q: "Where do I find remote developer jobs on Reddit?",
+      a: "r/devjobs, r/remotejs and r/remotepython are small, but most of their posts are real jobs. r/developerjobs and r/softwareengineerjobs are bigger, but most of their posts are questions and career talk rather than hiring. r/MachineLearningJobs has well-paid AI training and evaluation contracts.",
+    },
+    {
+      q: "Is there a subreddit for remote jobs that hire worldwide?",
+      a: "Not one that only lists them. Remote posts are spread across r/forhire, r/RemoteJobs, r/hiring, the developer boards and the small-gig boards, and most are limited to certain countries or don't say. Only Hiring's remote page pulls the remote posts from all of them and marks which are open worldwide.",
+    },
+    ...(pakistan
+      ? [
+          {
+            q: "Does anyone actually get hired from r/hiringpakistan?",
+            a: `Yes. We counted ${pakistan.stats.hiring} hiring posts there out of ${pakistan.stats.graded} we read, which makes it one of the busiest subreddits we follow, with on-site jobs in the big cities and remote work. Check each post the usual way: never pay a fee to get a job.`,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -194,9 +227,13 @@ export default async function BestSubredditsPage() {
       <main id="main" className="shell pt-10 pb-28 md:pt-16 md:pb-40">
         <article>
           <h1 className="display">best subreddits for jobs</h1>
-          <p className="mt-8 max-w-[46ch] text-lead md:mt-10">
-            We read {all.graded} posts from {subs.length} of Reddit&apos;s job subreddits to see which ones are
-            actually hiring. Here&apos;s where to look, depending on the work you do.
+          <p className="mt-8 max-w-[56ch] text-lead font-bold md:mt-10">
+            The best subreddits for jobs are r/forhire and r/hiring for freelance work, r/slavelabour for quick paid
+            tasks, r/HungryArtists for art and r/devjobs for developers.
+          </p>
+          <p className="mt-4 max-w-[60ch]">
+            We read {all.graded} posts from {subs.length} of Reddit&apos;s job subreddits to see which ones are actually
+            hiring. Here&apos;s where to look, depending on the work you do.
           </p>
           <p className="mt-4 text-body text-muted">
             By{" "}
@@ -207,16 +244,7 @@ export default async function BestSubredditsPage() {
             . Figures from every post collected since {COLLECTED_SINCE}, updated {dateLabel(updated)}.
           </p>
 
-          <ul className="mt-14 grid grid-cols-2 gap-3 md:mt-20 lg:grid-cols-4">
-            {tiles.map((tile) => (
-              <li key={tile.label} className="bg-surface px-5 py-6">
-                <span className="block text-[clamp(2.5rem,6vw,4rem)] leading-none font-bold tabular-nums">
-                  {tile.value}
-                </span>
-                <span className="mt-3 block">{tile.label}</span>
-              </li>
-            ))}
-          </ul>
+          <KeyFacts facts={facts} asOf={updated} className="mt-14 md:mt-20" />
 
           <div className="mt-20 space-y-14 md:mt-28">
             <Section id="short" title="The short version">
@@ -393,6 +421,8 @@ export default async function BestSubredditsPage() {
               </ul>
             </Section>
 
+            <Faq items={faq} />
+
             <Section id="method" title="How we got these numbers">
               <p>
                 {SITE_NAME} collects new posts from the subreddits listed here, and skips the ones tagged [For Hire] or
@@ -422,7 +452,7 @@ export default async function BestSubredditsPage() {
           </Link>
         </div>
       </main>
-      <JsonLd data={guideGraph({ path: BEST_SUBS_PATH, headline, description, published: PUBLISHED, updated, image: "/opengraph-image" })} />
+      <JsonLd data={guideGraph({ path: BEST_SUBS_PATH, headline, description, published: PUBLISHED, updated, image: "/opengraph-image", faq })} />
     </>
   );
 }

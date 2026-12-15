@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { KeyFacts } from "@/components/KeyFacts";
 import { ProseSection } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
@@ -52,20 +53,16 @@ export default async function MonthlyReportPage({ params }: Props) {
       <SiteHeader />
       <main id="main" className="shell pt-10 pb-28 md:pt-16 md:pb-40">
         <h1 className="display">{report.title.toLowerCase()}</h1>
-        <p className="mt-8 max-w-[46ch] text-lead md:mt-10">What Reddit&apos;s job subreddits were hiring for, and what they paid.</p>
-
         <p className="mt-12 flex flex-wrap items-baseline gap-x-6 gap-y-2 bg-mint p-6 text-mint-ink md:p-10">
           <span className="text-[clamp(3.5rem,12vw,7rem)] leading-none font-bold">{report.headline.value}</span>
           <span className="max-w-[24ch] text-lead font-bold">{report.headline.text}</span>
         </p>
+        <p className="mt-6 max-w-[60ch]">
+          That&apos;s from the {num(report.jobs)} hiring posts {SITE_NAME} counted on Reddit&apos;s job subreddits in{" "}
+          {report.title}. Below is what they were hiring for, and what they paid.
+        </p>
 
-        <ul className="mt-12 max-w-[62ch] space-y-4">
-          {report.facts.map((fact) => (
-            <li key={fact} className="border-t-2 border-surface-2 pt-4">
-              {fact}
-            </li>
-          ))}
-        </ul>
+        <KeyFacts facts={report.facts.map((fact) => ({ text: fact }))} asOf={report.generatedAt} className="mt-12" />
 
         <figure className="mt-16 max-w-[900px]">
           {/* eslint-disable-next-line @next/next/no-img-element -- generated at build */}

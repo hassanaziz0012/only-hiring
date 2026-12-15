@@ -32,6 +32,8 @@ export type CategoryProfile = {
   tips: string[];
   /** Set on the country and region hubs under /remote: remote jobs open worldwide plus the ones that name the place. */
   place?: PlaceProfile;
+  /** Questions for a page that isn't a place hub, as people ask them on Reddit. Shown on the page and as FAQPage data. */
+  faq?: { q: string; a: string }[];
 };
 
 export type PlaceProfile = {
@@ -72,6 +74,25 @@ export const REMOTE: CategoryProfile = {
     "If a remote post gives no location rules, ask before you do any work. Some only reveal a country limit once you've done a test.",
     "Pay in a currency you can actually receive. Ask how they pay (bank transfer, PayPal, Wise) before you start, not after the first invoice.",
     "Be wary of remote jobs paying well for very little: chatting, liking posts, or \"reviewing\" products. It's a common scam pattern.",
+  ],
+  // Phrased the way people ask on r/RemoteJobs and the other job subreddits we read.
+  faq: [
+    {
+      q: "Fully remote jobs: do they actually exist?",
+      a: "Yes, and remote is the most common kind of job on Reddit's job subreddits. The catch is location: most remote posts are open only to people in certain countries, usually the US, Canada, the UK or the EU, or don't say who can apply. This page labels every remote job as open worldwide, limited to named countries, or not stated, so you can skip the ones you can't take.",
+    },
+    {
+      q: "Where can I find remote jobs that are open worldwide?",
+      a: "On Reddit, mostly on the general boards like r/forhire and r/hiring, the small-gig boards like r/slavelabour and r/DoneDirtCheap, and the developer boards. Few posts say \"anyone, anywhere\" in the title, so you have to read the body. Only Hiring reads every post for this and lists the worldwide ones first, and the country pages add the jobs that name your country.",
+    },
+    {
+      q: "How do you know if a remote job is legit?",
+      a: "A real employer tells you what the work is, what it pays and who they are before asking anything of you. Walk away if they ask you to pay for training or equipment, want your ID or bank details before an offer, pay a lot for liking posts or \"reviewing\" products, or will only talk on Telegram or WhatsApp. Every job here is graded for these signs, and likely scams are hidden.",
+    },
+    {
+      q: "What kind of remote jobs can I get with no experience?",
+      a: "The entry-level remote work on Reddit is mostly small tasks on r/slavelabour and r/DoneDirtCheap, virtual assistant and data entry roles, chat and email support, and AI training work that pays to write or rate answers. The pay is lower, and these are also the jobs scammers copy most, so be extra careful with anything that pays well for very little.",
+    },
   ],
 };
 

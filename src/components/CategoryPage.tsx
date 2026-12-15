@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ChannelSignup } from "@/components/channels/ChannelSignup";
 import { CountryProgress } from "@/components/channels/Leaderboard";
 import { DataError } from "@/components/DataError";
-import { JobRow, StatTile } from "@/components/JobRow";
+import { Faq } from "@/components/Faq";
+import { JobRow } from "@/components/JobRow";
+import { KeyFacts, type Fact } from "@/components/KeyFacts";
 import { NewsletterBox } from "@/components/newsletter/NewsletterBox";
 import { ProseSection } from "@/components/ProseSection";
 import { ExactTime } from "@/components/RelativeTime";
@@ -21,7 +23,8 @@ import { EXPIRY_DAYS, LIST_WINDOW_DAYS, SITE_NAME } from "@/lib/site";
 import { BEST_SUBS_PATH, subredditPath, subredditProfile } from "@/lib/subreddits";
 
 // Shared by /remote, /remote/[country] and /roles/[role]: the same page, with each category's copy and figures.
-// A country's hub (cat.place) adds a one-line answer and key facts at the top, and an FAQ.
+// Every page opens with a one-line answer and a Key facts box, so the first sentence is the one an AI assistant
+// quotes. A country's hub (cat.place) and /remote add an FAQ in the words people use on Reddit.
 
 /** How many jobs the page lists. The rest are on the board, which keeps the page light. */
 const LIST_CAP = 50;
@@ -35,6 +38,19 @@ function placeAnswer(cat: CategoryProfile, live: CategoryLive): string {
   const n = live.open.length;
   if (n === 0) return `Right now no remote jobs on Reddit say they accept applicants from ${where}.`;
   return `Right now ${countLabel(n, "remote job")} on Reddit ${n === 1 ? "accepts" : "accept"} applicants from ${where}: ${live.worldwide} open worldwide and ${live.named} that ${live.named === 1 ? "names" : "name"} ${where}.`;
+}
+
+/** The sentence every category page opens with: how many jobs are open, and the one figure people ask about next. */
+function answer(cat: CategoryProfile, live: CategoryLive): string {
+  if (cat.place) return placeAnswer(cat, live);
+  const n = live.open.length;
+  const what = `${countLabel(n, cat.noun.replace(/\bjobs\b/, "job"), cat.noun)} from Reddit's job subreddits`;
+  if (n === 0) return `Right now there are no open ${cat.noun} from Reddit's job subreddits.`;
+  const be = n === 1 ? "is" : "are";
+  if (cat.role === null)
+    return `Right now ${what} ${be} open, and only ${live.worldwide} of them say anyone, anywhere can apply.`;
+  const pay = live.pay ? `, and the median pay is ${live.pay.text}` : "";
+  return `Right now ${what} ${be} open, ${live.remote} of them remote${pay}.`;
 }
 
 function description(cat: CategoryProfile, live: CategoryLive | null): string {
@@ -91,14 +107,6 @@ function Numbers({ cat, live }: { cat: CategoryProfile; live: CategoryLive }) {
   const remote = cat.role === null;
   return (
     <ProseSection id="numbers" title="By the numbers">
-      <ul className="grid grid-cols-2 gap-3">
-        <StatTile value={n} label="open jobs right now" />
-        {n > 0 && <StatTile value={pct(live.payStated, n)} label="name an amount" />}
-        {remote
-          ? n > 0 && <StatTile value={pct(live.worldwide, n)} label="say anyone, anywhere can apply" />
-          : n > 0 && <StatTile value={pct(live.remote, n)} label="are remote" />}
-        {live.pay && <StatTile value={live.pay.text} label={`median pay, from ${live.pay.n} posts`} />}
-      </ul>
       {n > 0 && (
         <p>
           {remote ? (
@@ -146,27 +154,30 @@ function Numbers({ cat, live }: { cat: CategoryProfile; live: CategoryLive }) {
   );
 }
 
-/** Up to five numbers near the top of a hub page, for readers and answer engines that quote them. */
-function KeyFacts({ place, live }: { place: string; live: CategoryLive }) {
+/** Up to five figures near the top of the page, each a sentence that stands on its own. */
+function facts(cat: CategoryProfile, live: CategoryLive): Fact[] {
   const n = live.open.length;
-  if (n === 0) return null;
-  return (
-    <section className="mt-10" aria-labelledby="facts-title">
-      <h2 id="facts-title" className="text-body font-bold">
-        Key facts
-      </h2>
-      <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile value={n} label="open remote jobs you can apply for" />
-        <StatTile value={live.worldwide} label="open to anyone, anywhere" />
-        <StatTile value={live.named} label={`name ${place}`} />
-        {live.pay ? (
-          <StatTile value={live.pay.text} label={`median pay, from ${live.pay.n} posts`} />
-        ) : (
-          <StatTile value={pct(live.payStated, n)} label="name an amount" />
-        )}
-      </ul>
-    </section>
-  );
+  if (n === 0) return [];
+  const list: Fact[] = [];
+  if (cat.place) {
+    const where = cat.place.name;
+    list.push({ value: n, text: `remote ${n === 1 ? "job" : "jobs"} from Reddit posted in the last ${EXPIRY_DAYS} days ${n === 1 ? "is" : "are"} open to applicants from ${where}.` });
+    list.push({ value: live.worldwide, text: `of them say anyone, anywhere can apply.` });
+    list.push({ value: live.named, text: `of them name ${where}, or a region that includes it, as a place they hire from.` });
+  } else if (cat.role === null) {
+    list.push({ value: n, text: `remote jobs from Reddit's job subreddits were posted in the last ${EXPIRY_DAYS} days and are still open.` });
+    list.push({ value: pct(live.worldwide, n), text: `of them (${live.worldwide}) say anyone, anywhere can apply. ${live.restricted} are open only to certain countries, and the rest don't say.` });
+  } else {
+    list.push({ value: n, text: `open ${cat.noun} from Reddit's job subreddits were posted in the last ${EXPIRY_DAYS} days.` });
+    list.push({ value: pct(live.remote, n), text: `of them (${live.remote}) are remote.` });
+  }
+  if (live.pay) list.push({ value: live.pay.text, text: `is the median pay, from the ${live.pay.n} posts in the last ${LIST_WINDOW_DAYS} days that gave ${live.pay.per} in US dollars.` });
+  list.push({ value: pct(live.payStated, n), text: `of the open jobs say how much they pay.` });
+  list.push({
+    value: live.warned,
+    text: `of the open jobs ${live.warned === 1 ? "carries" : "carry"} a scam warning${live.hidden > 0 ? `, and ${countLabel(live.hidden, "more post")} ${live.hidden === 1 ? "is hidden as a likely scam" : "are hidden as likely scams"}` : ""}.`,
+  });
+  return list.slice(0, 5);
 }
 
 /** A hub's vote for its country's daily channel (/channels), or a region's countries. Hidden once they're all open. */
@@ -197,6 +208,7 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
   const result = await getJobs();
   const live = result.ok ? categoryLive(result.jobs, cat, Date.parse(result.fetchedAt)) : null;
   const others = CATEGORIES.filter((c) => c.slug !== cat.slug);
+  const faq = cat.place?.faq ?? cat.faq;
 
   return (
     <>
@@ -210,11 +222,11 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
           <span className="display block lowercase">{cat.noun}</span>
           <span className="mt-4 block text-lead font-bold">from Reddit, hiring posts only</span>
         </h1>
-        {cat.place && live ? (
+        {live ? (
           <>
-            <p className="mt-6 max-w-[48ch] text-lead font-bold md:mt-8">{placeAnswer(cat, live)}</p>
+            <p className="mt-6 max-w-[48ch] text-lead font-bold md:mt-8">{answer(cat, live)}</p>
             <p className="mt-4 max-w-[60ch]">{cat.blurb}</p>
-            <KeyFacts place={cat.place.name} live={live} />
+            <KeyFacts facts={facts(cat, live)} asOf={result.ok ? result.syncedAt : null} />
           </>
         ) : (
           <p className="mt-6 max-w-[48ch] text-lead md:mt-8">{cat.blurb}</p>
@@ -317,16 +329,7 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
             </p>
           </ProseSection>
 
-          {cat.place && (
-            <ProseSection id="faq" title="Questions people ask">
-              {cat.place.faq.map(({ q, a }) => (
-                <div key={q}>
-                  <h3 className="font-bold">{q}</h3>
-                  <p className="mt-1">{a}</p>
-                </div>
-              ))}
-            </ProseSection>
-          )}
+          {faq && <Faq items={faq} />}
 
           <ProseSection id="more" title="More from Reddit">
             {cat.role === null && (
@@ -371,7 +374,7 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
             jobs: live.open.slice(0, LIST_CAP),
             modified: result.ok ? result.syncedAt : null,
             parent: cat.place ? { name: REMOTE.name, path: REMOTE.path } : undefined,
-            faq: cat.place?.faq,
+            faq,
           })}
         />
       )}

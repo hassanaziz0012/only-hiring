@@ -5,6 +5,20 @@ import type { Job } from "./jobs";
 import { MAKER, SITE_DESCRIPTION, SITE_NAME, siteUrl, SOURCE_URL } from "./site";
 
 type Node = Record<string, unknown>;
+type Faq = { q: string; a: string }[];
+
+/** The page's FAQ as an FAQPage node, or nothing when it has none. */
+function faqNodes(url: string, faq?: Faq): Node[] {
+  if (!faq?.length) return [];
+  return [
+    {
+      "@type": "FAQPage",
+      "@id": `${url}#faq`,
+      url,
+      mainEntity: faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+    },
+  ];
+}
 
 /** Renders one or more nodes. `<` is escaped so post text can't close the script tag. */
 export function JsonLd({ data }: { data: Node | Node[] }) {
@@ -70,6 +84,7 @@ export function guideGraph(guide: {
   updated: string;
   /** Path of the guide's social image, e.g. "/opengraph-image". */
   image: string;
+  faq?: Faq;
 }): Node[] {
   const url = abs(guide.path);
   return [
@@ -97,6 +112,7 @@ export function guideGraph(guide: {
         { "@type": "ListItem", position: 2, name: guide.headline, item: url },
       ],
     },
+    ...faqNodes(url, guide.faq),
   ];
 }
 
@@ -155,7 +171,7 @@ export function categoryGraph(cat: {
   modified?: string | null;
   /** The page above it in the breadcrumb, e.g. /remote above a country's hub. */
   parent?: { name: string; path: string };
-  faq?: { q: string; a: string }[];
+  faq?: Faq;
 }): Node[] {
   const url = abs(cat.path);
   const crumbs = [{ name: "All jobs", item: abs("/") }, ...(cat.parent ? [{ name: cat.parent.name, item: abs(cat.parent.path) }] : []), { name: cat.name, item: url }];
@@ -186,16 +202,7 @@ export function categoryGraph(cat: {
       "@id": `${url}#breadcrumb`,
       itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, ...c })),
     },
-    ...(cat.faq?.length
-      ? [
-          {
-            "@type": "FAQPage",
-            "@id": `${url}#faq`,
-            url,
-            mainEntity: cat.faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
-          },
-        ]
-      : []),
+    ...faqNodes(url, cat.faq),
   ];
 }
 
@@ -243,6 +250,7 @@ export function statsGraph(page: {
   license: string;
   csvPath: string;
   keywords: string[];
+  faq?: Faq;
 }): Node[] {
   const url = abs(page.path);
   return [
@@ -281,6 +289,7 @@ export function statsGraph(page: {
         { "@type": "ListItem", position: 2, name: page.name, item: url },
       ],
     },
+    ...faqNodes(url, page.faq),
   ];
 }
 
@@ -317,6 +326,7 @@ export function pageGraph(page: {
   name: string;
   description: string;
   modified?: string;
+  faq?: Faq;
 }): Node[] {
   const url = abs(page.path);
   return [
@@ -340,5 +350,6 @@ export function pageGraph(page: {
         { "@type": "ListItem", position: 2, name: page.name, item: url },
       ],
     },
+    ...faqNodes(url, page.faq),
   ];
 }
