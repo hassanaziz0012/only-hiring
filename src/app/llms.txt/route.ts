@@ -9,6 +9,7 @@ import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
 import { PRESS_PATH } from "@/lib/press";
 import { num, pct, STATS_PATH } from "@/lib/stats";
 import { WRAPPED, wrappedPath, wrappedTitle, worldwideOdds } from "@/lib/wrapped";
+import { CREATORS_PATH, PACK_SIZE, WEEKLY_FEED_PATH, WEEKLY_PATH } from "@/lib/weekly";
 import { BEST_SUBS_PATH, SUBREDDITS, subredditPath } from "@/lib/subreddits";
 import { EXPIRY_DAYS, LIST_WINDOW_DAYS, MAKER, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD, SITE_NAME, SOURCE_URL, siteUrl } from "@/lib/site";
 
@@ -50,6 +51,8 @@ How to read it (no sign-up or key needed):
 - [Stats](${url(STATS_PATH)}): every post the site has read, by type and scam score, and the jobs' roles, pay, countries, languages and skills
 ${WRAPPED.map((w) => `- [${wrappedTitle(w)}](${url(wrappedPath(w.year))}): the year on Reddit's job subreddits: ${pct(w.hiring, w.read)} of ${num(w.read)} posts were hiring, ${worldwideOdds(w)} remote jobs was open worldwide, the most common scam scripts and the safest job subreddits`).join("\n")}
 ${MONTHLY_REPORTS.map((r) => `- [Reddit hiring report, ${r.title}](${url(monthlyPath(r.month))}): ${r.headline.value} ${r.headline.text}`).join("\n")}
+- [Remote jobs open worldwide this week](${url(WEEKLY_PATH)}): ${PACK_SIZE} scam-checked remote jobs from Reddit that anyone, anywhere can apply for, chosen every Monday with the ones that state pay first, plus lists per country. Past weeks are at /weekly/YYYY-Www, and the [weekly RSS feed](${url(WEEKLY_FEED_PATH)}) has each week's list as text
+- [For creators](${url(CREATORS_PATH)}): the weekly list is free for YouTube channels, Facebook groups and Telegram or WhatsApp channels to repost with credit; the terms
 - [Press](${url(PRESS_PATH)}): quotable figures, logos, screenshots and contact details
 - [RSS feed](${url("/feed.xml")}): the newest open jobs. Takes the homepage's filter query, e.g. ${url("/feed.xml?role=web_development&mode=remote")}
 - [Sitemap](${url("/sitemap.xml")})

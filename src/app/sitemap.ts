@@ -13,6 +13,8 @@ import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { siteUrl } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
 import { WRAPPED, wrappedPath } from "@/lib/wrapped";
+import { CREATORS_PATH, packPath } from "@/lib/weekly";
+import { getWeeklyPacks } from "@/lib/weekly-data";
 import { BEST_SUBS_PATH, isSubredditIndexable, subredditLive, subredditPath, SUBREDDITS } from "@/lib/subreddits";
 
 // No changeFrequency or priority: Google ignores both.
@@ -34,6 +36,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ? [...CATEGORIES, ...COUNTRIES].map((c) => ({ c, live: categoryLive(result.jobs, c, at) })).filter(({ live }) => isCategoryIndexable(live))
     : [];
 
+  // /weekly itself isn't listed: its canonical URL is the newest week's page.
+  const packs = getWeeklyPacks();
+
   return [
     // The homepage changes when a new job is listed, not on every deploy.
     { url: url("/"), lastModified: listed[0]?.postedAt ?? undefined },
@@ -53,6 +58,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url(STATS_PATH), lastModified: siteStats?.updatedAt ?? undefined },
     ...MONTHLY_REPORTS.map((r) => ({ url: url(monthlyPath(r.month)), lastModified: r.generatedAt })),
     ...WRAPPED.map((w) => ({ url: url(wrappedPath(w.year)), lastModified: w.generatedAt })),
+    { url: url(CREATORS_PATH), lastModified: packs.worldwide[0]?.start },
+    ...[...packs.worldwide, ...packs.countries].map((p) => ({ url: url(packPath(p.week, p.country?.slug)), lastModified: p.start })),
     ...categories.map(({ c, live }) => ({ url: url(c.path), lastModified: live.open[0]?.postedAt ?? undefined })),
     ...subs.map(({ s, live }) => ({ url: url(subredditPath(s.name)), lastModified: live.open[0]?.postedAt ?? undefined })),
     ...listed.map((job) => ({ url: url(`/jobs/${job.id}`), lastModified: job.postedAt ?? undefined })),

@@ -9,6 +9,7 @@ import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { SITE_NAME, SOURCE_URL } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
 import { BEST_SUBS_PATH } from "@/lib/subreddits";
+import { CREATORS_PATH } from "@/lib/weekly";
 import { hasRemovalContact, RemovalContact } from "./RemovalContact";
 import { Wordmark } from "./Wordmark";
 
@@ -140,6 +141,11 @@ export function SiteFooter() {
               <li>
                 <Link href={PRESS_PATH} className="link tap">
                   Press
+                </Link>
+              </li>
+              <li>
+                <Link href={CREATORS_PATH} className="link tap">
+                  For creators
                 </Link>
               </li>
               <li>

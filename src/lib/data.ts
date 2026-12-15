@@ -116,6 +116,15 @@ export async function getJob(id: string): Promise<{ ok: true; job: Job | null; f
   return d ? { ok: true, job, fetchedAt: new Date(now).toISOString() } : { ok: false };
 }
 
+/**
+ * Every job, whatever its age, newest first, with when the pipeline last updated them. For pages that cover past
+ * weeks (the creators' weekly pack, lib/weekly.ts). Null if there's no data.
+ */
+export function getAllJobs(): { jobs: Job[]; syncedAt: string | null } | null {
+  const d = data();
+  return d ? { jobs: d.jobs, syncedAt: d.syncedAt } : null;
+}
+
 /** Every job's ID, whatever its age: the job pages, their images and /api/jobs/<id> are all built for each. */
 export function getAllJobIds(): string[] {
   return data()?.jobs.map((job) => job.id) ?? [];

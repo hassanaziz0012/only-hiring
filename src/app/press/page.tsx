@@ -10,6 +10,7 @@ import { MAKER, removalEmail, SITE_NAME, siteUrl } from "@/lib/site";
 import { num, pct, STATS_PATH, statsDate, statsMonth, type SiteStats } from "@/lib/stats";
 import { summarise, type StatsSummary } from "@/lib/stats-csv";
 import { WRAPPED, wrappedFacts, wrappedPath, wrappedTitle } from "@/lib/wrapped";
+import { CREATORS_PATH, WEEKLY_PATH } from "@/lib/weekly";
 
 const description = `Fast facts, logos, screenshots and contact details for writing about ${SITE_NAME}, the Reddit job board that lists only hiring posts.`;
 
@@ -148,6 +149,21 @@ export default async function PressPage() {
               </ul>
             </ProseSection>
           )}
+
+          <ProseSection id="weekly" title="Weekly list for creators">
+            <p>
+              Every Monday, ten scam-checked remote jobs from Reddit that anyone, anywhere can apply for, as plain text and
+              a square image. Free to repost with credit.{" "}
+              <Link href={WEEKLY_PATH} className="link font-bold">
+                This week&apos;s list
+              </Link>{" "}
+              and the{" "}
+              <Link href={CREATORS_PATH} className="link font-bold">
+                reposting terms
+              </Link>
+              .
+            </p>
+          </ProseSection>
 
           <ProseSection id="about" title={`About ${SITE_NAME}`}>
             <p>
