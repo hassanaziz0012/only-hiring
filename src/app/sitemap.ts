@@ -11,6 +11,7 @@ import { PRESS_PATH } from "@/lib/press";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { siteUrl } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
+import { WRAPPED, wrappedPath } from "@/lib/wrapped";
 import { BEST_SUBS_PATH, isSubredditIndexable, subredditLive, subredditPath, SUBREDDITS } from "@/lib/subreddits";
 
 // No changeFrequency or priority: Google ignores both.
@@ -49,6 +50,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url(BEST_SUBS_PATH), lastModified: guidesChanged },
     { url: url(STATS_PATH), lastModified: siteStats?.updatedAt ?? undefined },
     ...MONTHLY_REPORTS.map((r) => ({ url: url(monthlyPath(r.month)), lastModified: r.generatedAt })),
+    ...WRAPPED.map((w) => ({ url: url(wrappedPath(w.year)), lastModified: w.generatedAt })),
     ...categories.map(({ c, live }) => ({ url: url(c.path), lastModified: live.open[0]?.postedAt ?? undefined })),
     ...subs.map(({ s, live }) => ({ url: url(subredditPath(s.name)), lastModified: live.open[0]?.postedAt ?? undefined })),
     ...listed.map((job) => ({ url: url(`/jobs/${job.id}`), lastModified: job.postedAt ?? undefined })),

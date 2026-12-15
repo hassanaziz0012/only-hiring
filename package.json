@@ -18,6 +18,7 @@
     "activity": "node scripts/activity.mjs",
     "newsletter": "node scripts/newsletter.mjs",
     "monthly-report": "node scripts/monthly-report.mjs",
+    "wrapped": "node scripts/wrapped.mjs",
     "channels": "node scripts/channels.mjs"
   },
   "dependencies": {

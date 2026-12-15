@@ -24,6 +24,7 @@ import {
 } from "@/lib/stats";
 import { BEST_SUBS_PATH } from "@/lib/subreddits";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
+import { WRAPPED, wrappedPath, wrappedTitle } from "@/lib/wrapped";
 
 const headline = "Reddit job posts, by the numbers";
 
@@ -226,6 +227,16 @@ export default async function StatsPage() {
 
         <KeyFacts facts={facts} asOf={stats.updatedAt} />
 
+        {WRAPPED.length > 0 && (
+          <p className="mt-6">
+            The year in review:{" "}
+            {WRAPPED.map((w) => (
+              <Link key={w.year} href={wrappedPath(w.year)} className="link tap mr-4 font-bold">
+                {wrappedTitle(w)}
+              </Link>
+            ))}
+          </p>
+        )}
         {MONTHLY_REPORTS.length > 0 && (
           <p className="mt-6">
             Monthly reports:{" "}

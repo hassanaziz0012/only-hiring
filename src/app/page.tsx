@@ -13,6 +13,7 @@ import { isExpired, isIndexable, isLikelyScam } from "@/lib/jobs";
 import { homeCollection, JsonLd } from "@/lib/jsonld";
 import { MARKDOWN_HOME_PATH } from "@/lib/markdown";
 import { BEST_SUBS_PATH } from "@/lib/subreddits";
+import { WRAPPED_LATEST, wrappedPath, wrappedTitle } from "@/lib/wrapped";
 
 // How many of the newest indexable jobs the homepage's structured data lists.
 const JSONLD_JOBS = 30;
@@ -72,6 +73,12 @@ export default async function Home() {
                 Hiring?{" "}
                 <Link href={`${BEST_SUBS_PATH}#hiring`} className="link font-bold">
                   Where to post your job
+                </Link>
+              </p>
+              <p className="mt-2">
+                New:{" "}
+                <Link href={wrappedPath(WRAPPED_LATEST.year)} className="link font-bold">
+                  {wrappedTitle(WRAPPED_LATEST)}
                 </Link>
               </p>
             </div>

@@ -9,6 +9,7 @@ import { BRAND_COLORS, LOGOS, PRESS_PATH, SCREENSHOTS } from "@/lib/press";
 import { MAKER, removalEmail, SITE_NAME, siteUrl } from "@/lib/site";
 import { num, pct, STATS_PATH, statsDate, statsMonth, type SiteStats } from "@/lib/stats";
 import { summarise, type StatsSummary } from "@/lib/stats-csv";
+import { WRAPPED, wrappedFacts, wrappedPath, wrappedTitle } from "@/lib/wrapped";
 
 const description = `Fast facts, logos, screenshots and contact details for writing about ${SITE_NAME}, the Reddit job board that lists only hiring posts.`;
 
@@ -113,6 +114,24 @@ export default async function PressPage() {
               </p>
             </ProseSection>
           )}
+
+          {WRAPPED.map((w) => (
+            <ProseSection key={w.year} id={`wrapped-${w.year}`} title={wrappedTitle(w)}>
+              <p>
+                The year on Reddit&apos;s job subreddits, as shareable cards, with the safest subreddits ranked and the most
+                common scam scripts.{" "}
+                <Link href={wrappedPath(w.year)} className="link font-bold">
+                  See {wrappedTitle(w)}
+                </Link>
+                .
+              </p>
+              <ul className="space-y-2">
+                {wrappedFacts(w).map((fact) => (
+                  <li key={fact}>{fact}</li>
+                ))}
+              </ul>
+            </ProseSection>
+          ))}
 
           {MONTHLY_REPORTS.length > 0 && (
             <ProseSection id="reports" title="Monthly reports">

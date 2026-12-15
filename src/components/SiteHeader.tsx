@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SITE_NAME, SOURCE_URL } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
+import { WRAPPED_LATEST, wrappedPath } from "@/lib/wrapped";
 import { AccountNav } from "./account/AccountNav";
 import { FeedbackNav } from "./FeedbackNav";
 import { LogoMark } from "./LogoMark";
@@ -10,6 +11,7 @@ import { Wordmark } from "./Wordmark";
 const LINKS: MenuLink[] = [
   { href: "/about", label: "How it works" },
   { href: STATS_PATH, label: "Stats" },
+  { href: wrappedPath(WRAPPED_LATEST.year), label: `Wrapped ${WRAPPED_LATEST.year}` },
   ...(SOURCE_URL ? [{ href: SOURCE_URL, label: "Source", external: true }] : []),
 ];
 

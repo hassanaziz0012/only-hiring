@@ -1,0 +1,545 @@
+{
+  "year": 2026,
+  "generatedAt": "2026-12-15T09:03:43.895Z",
+  "firstPost": "2026-04-14T13:19:18.050000+0000",
+  "lastPost": "2026-12-14T13:13:24.900000+0000",
+  "collectingSince": "2026-10",
+  "thresholds": {
+    "clean": 0.2,
+    "warn": 0.4,
+    "hide": 0.6,
+    "minSubHiring": 40,
+    "minPaySample": 20
+  },
+  "read": 5545,
+  "subredditCount": 20,
+  "hiring": 2377,
+  "postTypes": [
+    {
+      "label": "prefiltered",
+      "n": 1410
+    },
+    {
+      "label": "discussion_question",
+      "n": 694
+    },
+    {
+      "label": "for_hire_seeking_work",
+      "n": 543
+    },
+    {
+      "label": "spam_promotion",
+      "n": 323
+    },
+    {
+      "label": "other",
+      "n": 116
+    },
+    {
+      "label": "unpaid_collaboration",
+      "n": 81
+    },
+    {
+      "label": "hiring_job_offer",
+      "n": 1
+    }
+  ],
+  "scam": {
+    "clean": 1818,
+    "warned": 270,
+    "likely": 57,
+    "removedByReddit": 101,
+    "removedWarned": 24,
+    "scripts": [
+      {
+        "key": "vague",
+        "label": "The job with no job in it",
+        "text": "Vague about the actual work: no duties, deliverables or scope",
+        "n": 88
+      },
+      {
+        "key": "faceless",
+        "label": "The faceless recruiter",
+        "text": "No company named, few details, and \"DM me\" or WhatsApp to learn more",
+        "n": 86
+      },
+      {
+        "key": "low_pay",
+        "label": "Pay far below the work",
+        "text": "A budget that doesn't cover the hours or the skills asked for",
+        "n": 35
+      },
+      {
+        "key": "free_work",
+        "label": "The free test that's real work",
+        "text": "Unpaid samples, trials, contests or \"test projects\" before any pay",
+        "n": 26
+      },
+      {
+        "key": "accounts",
+        "label": "Rent us your account or ID",
+        "text": "Asks for your accounts, logins, ID documents or bank details",
+        "n": 22
+      },
+      {
+        "key": "too_good",
+        "label": "Too good to be true",
+        "text": "High pay for easy work that needs no experience",
+        "n": 14
+      },
+      {
+        "key": "commission",
+        "label": "Commission only",
+        "text": "No base pay: you earn only if you sell or recruit",
+        "n": 11
+      },
+      {
+        "key": "money",
+        "label": "Move money for us",
+        "text": "Handling payments, crypto, forex or transfers on their behalf",
+        "n": 9
+      }
+    ],
+    "unmatched": 62
+  },
+  "remote": {
+    "graded": 2167,
+    "remote": 935,
+    "worldwide": 96,
+    "restricted": 262,
+    "regions": [
+      {
+        "label": "US",
+        "n": 145
+      },
+      {
+        "label": "Canada",
+        "n": 45
+      },
+      {
+        "label": "Pakistan",
+        "n": 40
+      },
+      {
+        "label": "India",
+        "n": 33
+      },
+      {
+        "label": "UK",
+        "n": 26
+      },
+      {
+        "label": "EU",
+        "n": 18
+      },
+      {
+        "label": "Latin America",
+        "n": 16
+      },
+      {
+        "label": "Philippines",
+        "n": 16
+      },
+      {
+        "label": "Australia",
+        "n": 14
+      },
+      {
+        "label": "Europe",
+        "n": 11
+      }
+    ]
+  },
+  "roles": [
+    {
+      "label": "Art & illustration",
+      "n": 472
+    },
+    {
+      "label": "Software engineering",
+      "n": 269
+    },
+    {
+      "label": "Sales & business development",
+      "n": 200
+    },
+    {
+      "label": "Video & animation",
+      "n": 180
+    },
+    {
+      "label": "Design",
+      "n": 174
+    },
+    {
+      "label": "Data, ML & AI",
+      "n": 161
+    },
+    {
+      "label": "Marketing & SEO",
+      "n": 149
+    },
+    {
+      "label": "Virtual assistant & admin",
+      "n": 122
+    },
+    {
+      "label": "Writing & content",
+      "n": 93
+    },
+    {
+      "label": "Game development",
+      "n": 86
+    }
+  ],
+  "skills": [
+    {
+      "label": "Python",
+      "n": 193
+    },
+    {
+      "label": "Video editing",
+      "n": 100
+    },
+    {
+      "label": "TypeScript",
+      "n": 89
+    },
+    {
+      "label": "Character design",
+      "n": 76
+    },
+    {
+      "label": "Cold calling",
+      "n": 63
+    },
+    {
+      "label": "JavaScript",
+      "n": 63
+    },
+    {
+      "label": "Digital Illustration",
+      "n": 62
+    },
+    {
+      "label": "Pixel art",
+      "n": 59
+    },
+    {
+      "label": "Logo design",
+      "n": 56
+    },
+    {
+      "label": "Java",
+      "n": 55
+    },
+    {
+      "label": "TikTok",
+      "n": 55
+    },
+    {
+      "label": "3D Modeling",
+      "n": 52
+    }
+  ],
+  "pay": {
+    "stated": 1464,
+    "hourly": {
+      "n": 275,
+      "value": 35
+    },
+    "fixed": {
+      "n": 457,
+      "value": 100
+    },
+    "monthly": {
+      "n": 128,
+      "value": 1350
+    }
+  },
+  "weekdays": [
+    {
+      "label": "Sunday",
+      "n": 300,
+      "days": 11,
+      "perDay": 27.3
+    },
+    {
+      "label": "Monday",
+      "n": 328,
+      "days": 10,
+      "perDay": 32.8
+    },
+    {
+      "label": "Tuesday",
+      "n": 310,
+      "days": 10,
+      "perDay": 31
+    },
+    {
+      "label": "Wednesday",
+      "n": 348,
+      "days": 10,
+      "perDay": 34.8
+    },
+    {
+      "label": "Thursday",
+      "n": 387,
+      "days": 11,
+      "perDay": 35.2
+    },
+    {
+      "label": "Friday",
+      "n": 335,
+      "days": 11,
+      "perDay": 30.5
+    },
+    {
+      "label": "Saturday",
+      "n": 320,
+      "days": 11,
+      "perDay": 29.1
+    }
+  ],
+  "tests": {
+    "graded": 2060,
+    "withTest": 280,
+    "kinds": [
+      {
+        "label": "pay_not_stated",
+        "n": 137
+      },
+      {
+        "label": "paid",
+        "n": 132
+      },
+      {
+        "label": "unpaid",
+        "n": 11
+      }
+    ]
+  },
+  "subreddits": [
+    {
+      "name": "hiringpakistan",
+      "read": 584,
+      "hiring": 394,
+      "warned": 41,
+      "likely": 5,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "gameDevClassifieds",
+      "read": 478,
+      "hiring": 302,
+      "warned": 15,
+      "likely": 3,
+      "hourly": null,
+      "fixed": {
+        "n": 47,
+        "median": 375
+      }
+    },
+    {
+      "name": "forhire",
+      "read": 231,
+      "hiring": 216,
+      "warned": 39,
+      "likely": 10,
+      "hourly": {
+        "n": 63,
+        "median": 25
+      },
+      "fixed": {
+        "n": 34,
+        "median": 65
+      }
+    },
+    {
+      "name": "HungryArtists",
+      "read": 230,
+      "hiring": 211,
+      "warned": 6,
+      "likely": 1,
+      "hourly": null,
+      "fixed": {
+        "n": 152,
+        "median": 100
+      }
+    },
+    {
+      "name": "hiring",
+      "read": 176,
+      "hiring": 152,
+      "warned": 17,
+      "likely": 2,
+      "hourly": {
+        "n": 31,
+        "median": 20
+      },
+      "fixed": null
+    },
+    {
+      "name": "developerjobs",
+      "read": 689,
+      "hiring": 146,
+      "warned": 29,
+      "likely": 4,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "slavelabour",
+      "read": 160,
+      "hiring": 141,
+      "warned": 30,
+      "likely": 9,
+      "hourly": null,
+      "fixed": {
+        "n": 45,
+        "median": 15
+      }
+    },
+    {
+      "name": "DoneDirtCheap",
+      "read": 201,
+      "hiring": 118,
+      "warned": 30,
+      "likely": 10,
+      "hourly": null,
+      "fixed": {
+        "n": 34,
+        "median": 15
+      }
+    },
+    {
+      "name": "softwareengineerjobs",
+      "read": 1200,
+      "hiring": 111,
+      "warned": 12,
+      "likely": 4,
+      "hourly": {
+        "n": 26,
+        "median": 87.5
+      },
+      "fixed": null
+    },
+    {
+      "name": "DesignJobs",
+      "read": 109,
+      "hiring": 101,
+      "warned": 4,
+      "likely": 1,
+      "hourly": null,
+      "fixed": {
+        "n": 40,
+        "median": 200
+      }
+    },
+    {
+      "name": "MachineLearningJobs",
+      "read": 444,
+      "hiring": 95,
+      "warned": 11,
+      "likely": 1,
+      "hourly": {
+        "n": 27,
+        "median": 90
+      },
+      "fixed": null
+    },
+    {
+      "name": "artcommissions",
+      "read": 117,
+      "hiring": 86,
+      "warned": 0,
+      "likely": 0,
+      "hourly": null,
+      "fixed": {
+        "n": 73,
+        "median": 80
+      }
+    },
+    {
+      "name": "RemoteJobs",
+      "read": 541,
+      "hiring": 86,
+      "warned": 12,
+      "likely": 2,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "devjobs",
+      "read": 99,
+      "hiring": 69,
+      "warned": 13,
+      "likely": 1,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "HireaWriter",
+      "read": 43,
+      "hiring": 38,
+      "warned": 2,
+      "likely": 2,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "remotepython",
+      "read": 80,
+      "hiring": 29,
+      "warned": 3,
+      "likely": 0,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "jobbit",
+      "read": 36,
+      "hiring": 25,
+      "warned": 1,
+      "likely": 1,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "Artistsforhire",
+      "read": 29,
+      "hiring": 22,
+      "warned": 2,
+      "likely": 1,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "PythonJobs",
+      "read": 58,
+      "hiring": 21,
+      "warned": 2,
+      "likely": 0,
+      "hourly": null,
+      "fixed": null
+    },
+    {
+      "name": "remotejs",
+      "read": 40,
+      "hiring": 14,
+      "warned": 1,
+      "likely": 0,
+      "hourly": null,
+      "fixed": null
+    }
+  ],
+  "reports": {
+    "jobs": 1,
+    "total": 1,
+    "scam": 0,
+    "filled": 0,
+    "not_hiring": 1,
+    "scam_jobs": 0
+  }
+}

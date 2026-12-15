@@ -22,29 +22,29 @@ export const OG_FONTS_WITH_REGULAR = [
 ];
 
 /** One side of the square bracket from "[Hiring]" post titles. */
-export function Bracket({ side, height, stroke }: { side: "left" | "right"; height: number; stroke: number }) {
+export function Bracket({ side, height, stroke, color = OG_COLORS.ink }: { side: "left" | "right"; height: number; stroke: number; color?: string }) {
   return (
     <div
       style={{
         width: height * 0.28,
         height,
-        borderTop: `${stroke}px solid ${OG_COLORS.ink}`,
-        borderBottom: `${stroke}px solid ${OG_COLORS.ink}`,
-        [side === "left" ? "borderLeft" : "borderRight"]: `${stroke}px solid ${OG_COLORS.ink}`,
+        borderTop: `${stroke}px solid ${color}`,
+        borderBottom: `${stroke}px solid ${color}`,
+        [side === "left" ? "borderLeft" : "borderRight"]: `${stroke}px solid ${color}`,
       }}
     />
   );
 }
 
-/** "only [hiring]" at the given font size. */
-export function OgWordmark({ size }: { size: number }) {
+/** "only [hiring]" at the given font size, in ink unless `color` says otherwise (for dark backgrounds). */
+export function OgWordmark({ size, color }: { size: number; color?: string }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", fontSize: size, letterSpacing: "-0.05em", lineHeight: 1 }}>
+    <div style={{ display: "flex", alignItems: "center", fontSize: size, letterSpacing: "-0.05em", lineHeight: 1, ...(color && { color }) }}>
       <span>only</span>
       <div style={{ display: "flex", alignItems: "center", marginLeft: size * 0.24 }}>
-        <Bracket side="left" height={size} stroke={Math.max(3, Math.round(size * 0.1))} />
+        <Bracket side="left" height={size} stroke={Math.max(3, Math.round(size * 0.1))} color={color} />
         <span style={{ margin: `0 ${Math.round(size * 0.13)}px` }}>hiring</span>
-        <Bracket side="right" height={size} stroke={Math.max(3, Math.round(size * 0.1))} />
+        <Bracket side="right" height={size} stroke={Math.max(3, Math.round(size * 0.1))} color={color} />
       </div>
     </div>
   );
