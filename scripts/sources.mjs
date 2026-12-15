@@ -40,7 +40,7 @@ export async function sourceTotals(sql, { days = 30, campaigns = false } = {}) {
        FROM traffic_source
       WHERE day > (now() AT TIME ZONE 'UTC')::date - $1::int
       GROUP BY ${group}
-      ORDER BY visits DESC, accounts + newsletter + channel DESC, ${group}`,
+      ORDER BY visits DESC, sum(accounts + newsletter_signups + channel_signups) DESC, ${group}`,
     [days],
   );
 }
