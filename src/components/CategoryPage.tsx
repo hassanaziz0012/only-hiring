@@ -19,6 +19,7 @@ import { countLabel, workModeText } from "@/lib/format";
 import { categoryGraph, JsonLd } from "@/lib/jsonld";
 import { EMPLOYMENT_LABELS, labelFor, ROLE_LABELS } from "@/lib/labels";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
+import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { EXPIRY_DAYS, LIST_WINDOW_DAYS, SITE_NAME } from "@/lib/site";
 import { BEST_SUBS_PATH, subredditPath, subredditProfile } from "@/lib/subreddits";
 
@@ -325,7 +326,11 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
               <Link href={SCAM_GUIDE_PATH} className="link font-bold">
                 guide to Reddit job scams
               </Link>{" "}
-              has the warning signs we see most.
+              has the warning signs we see most. Got an offer by DM?{" "}
+              <Link href={SCAM_CHECKER_PATH} className="link font-bold">
+                Check it for scam signs
+              </Link>
+              .
             </p>
           </ProseSection>
 

@@ -186,12 +186,14 @@ src/
     page.tsx              home: masthead + job board (server component)
     jobs/[id]/page.tsx    job detail, prerendered for every job
     about/page.tsx        how it works, scam scores, limits, removal requests
+    scam-checker/         the free job offer scam checker; [count]/ is a shared result (count of classic signs only)
     robots.ts, sitemap.ts, opengraph-image.tsx, icon.svg
   components/
     account/              sign-in dialog, header link, session sync
     FeedbackNav.tsx       header Feedback link and dialog (posts to /api/feedback, in the Worker)
     newsletter/           the weekly email's signup form, inline box, popup, and /newsletter's status messages
     channels/             the country channels' vote form, leaderboard and share buttons
+    scam-checker/         the checker's form, result and share buttons (client-side: pasted text is never sent)
     JobReport.tsx         the job page's one-tap reports (posts to /api/report)
     board/                client-side filters, search, sorting, grouping
     JobItem.tsx           one job in the list
@@ -199,6 +201,7 @@ src/
   lib/
     data.ts               reads the job data from data/*.json (server-only)
     jobs.ts               job type, defensive parsing, expiry and scam rules
+    scam-rules.ts         scam bands shared by the board and the checker, and the checker's deterministic rules
     labels.ts             human labels for enum-like columns
     format.ts             pay, date and time formatting
     applied.ts            the "applied" store: localStorage, or the account when signed in

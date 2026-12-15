@@ -46,6 +46,9 @@ export const SCAM_HIDE_THRESHOLD = 0.6;
 /** Jobs at or above this scam score carry a visible warning. */
 export const SCAM_WARN_THRESHOLD = 0.4;
 
+/** Hiring posts at or under this scam score count as clean. Must match SCAM_CLEAN in the pipeline's site_stats.py. */
+export const SCAM_CLEAN_THRESHOLD = 0.2;
+
 /** The production site, which canonical URLs, the sitemap and Open Graph tags point at. */
 export const PRODUCTION_URL = "https://onlyhiring.hassandev.me";
 

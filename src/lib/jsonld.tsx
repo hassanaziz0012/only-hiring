@@ -353,3 +353,59 @@ export function pageGraph(page: {
     ...faqNodes(url, page.faq),
   ];
 }
+
+/** A free tool on the site, such as the scam checker: a WebPage whose main entity is a WebApplication, plus its breadcrumb. */
+export function toolGraph(tool: {
+  path: string;
+  name: string;
+  description: string;
+  published: string;
+  modified?: string;
+  image: string;
+  /** What it does, as short phrases (schema.org featureList). */
+  features: string[];
+  faq?: Faq;
+}): Node[] {
+  const url = abs(tool.path);
+  return [
+    {
+      "@type": "WebPage",
+      "@id": url,
+      url,
+      name: tool.name,
+      description: tool.description,
+      inLanguage: "en-GB",
+      datePublished: tool.published,
+      ...(tool.modified ? { dateModified: tool.modified } : {}),
+      isPartOf: { "@id": WEBSITE_ID() },
+      mainEntity: { "@id": `${url}#app` },
+      breadcrumb: { "@id": `${url}#breadcrumb` },
+    },
+    {
+      "@type": "WebApplication",
+      "@id": `${url}#app`,
+      url,
+      name: tool.name,
+      description: tool.description,
+      image: abs(tool.image),
+      applicationCategory: "SecurityApplication",
+      operatingSystem: "Any (runs in the browser)",
+      browserRequirements: "Requires JavaScript.",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      featureList: tool.features,
+      author: { "@id": MAKER.id },
+      publisher: { "@id": MAKER.id },
+      isPartOf: { "@id": WEBSITE_ID() },
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": `${url}#breadcrumb`,
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "All jobs", item: abs("/") },
+        { "@type": "ListItem", position: 2, name: tool.name, item: url },
+      ],
+    },
+    ...faqNodes(url, tool.faq),
+  ];
+}

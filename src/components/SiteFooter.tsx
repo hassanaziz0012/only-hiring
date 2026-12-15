@@ -5,6 +5,7 @@ import { REMOTE } from "@/lib/categories";
 import { NEWSLETTER_PATH } from "@/lib/newsletter";
 import { PRESS_PATH } from "@/lib/press";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
+import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { SITE_NAME, SOURCE_URL } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
 import { BEST_SUBS_PATH } from "@/lib/subreddits";
@@ -65,7 +66,12 @@ export function SiteFooter() {
               Check the post before you apply
             </h2>
             <p className="mt-2 max-w-[46ch]">
-              Read the original post on Reddit before you reply, and never pay anyone to get a job.
+              Read the original post on Reddit before you reply, and never pay anyone to get a job. Got an offer
+              you&apos;re unsure about?{" "}
+              <Link href={SCAM_CHECKER_PATH} className="link font-bold">
+                Check it for scam signs
+              </Link>
+              .
             </p>
           </section>
           {hasRemovalContact() && (
@@ -109,6 +115,11 @@ export function SiteFooter() {
               <li>
                 <Link href={BEST_SUBS_PATH} className="link tap">
                   Best subreddits for jobs
+                </Link>
+              </li>
+              <li>
+                <Link href={SCAM_CHECKER_PATH} className="link tap">
+                  Job scam checker
                 </Link>
               </li>
               <li>

@@ -9,6 +9,7 @@ import { getJobs, getSubredditStats } from "@/lib/data";
 import { hasScamWarning, isExpired, isLikelyScam } from "@/lib/jobs";
 import { guideGraph, JsonLd } from "@/lib/jsonld";
 import { SCAM_GUIDE_PATH, SCAM_GUIDE_PUBLISHED, scamReport } from "@/lib/scam-report";
+import { CLASSIC_COUNT, SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { EXPIRY_DAYS, MAKER, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD, SITE_NAME } from "@/lib/site";
 import { COLLECTED_SINCE, statsFor, type FlagKind, type SubredditStats } from "@/lib/subreddits";
 
@@ -209,6 +210,19 @@ export default async function ScamGuidePage() {
 
           <KeyFacts facts={facts} asOf={updated} className="mt-14 md:mt-20" />
 
+          <aside className="mt-10 max-w-[66ch] bg-pink p-6 text-pink-ink md:p-8" aria-labelledby="checker-callout">
+            <h2 id="checker-callout" className="text-lead font-bold tracking-tight">
+              Got an offer you&apos;re not sure about?
+            </h2>
+            <p className="mt-2">
+              Paste it into the free scam checker. It looks for the {CLASSIC_COUNT} classic scam signs and more, explains
+              each one it finds, and runs in your browser, so nothing you paste is stored.
+            </p>
+            <Link href={SCAM_CHECKER_PATH} className="btn mt-5">
+              Check a job offer
+            </Link>
+          </aside>
+
           <div className="mt-20 space-y-14 md:mt-28">
             <Section id="short" title="The short version">
               <p>
@@ -340,6 +354,13 @@ export default async function ScamGuidePage() {
                 <li>Search for the company name and for a distinctive sentence from the post.</li>
                 <li>Get the task, the pay and how you&apos;ll be paid in writing before you start.</li>
                 <li>Never pay, buy equipment, or send ID or bank details to get a job.</li>
+                <li>
+                  Unsure? Paste the offer into the{" "}
+                  <Link href={SCAM_CHECKER_PATH} className="link font-bold">
+                    scam checker
+                  </Link>{" "}
+                  for the red flags in it.
+                </li>
                 <li>For larger pieces of work, ask for part of the payment up front, or agree paid milestones.</li>
               </ol>
             </Section>

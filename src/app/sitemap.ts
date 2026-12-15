@@ -9,6 +9,7 @@ import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
 import { NEWSLETTER_PATH } from "@/lib/newsletter";
 import { PRESS_PATH } from "@/lib/press";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
+import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { siteUrl } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
 import { WRAPPED, wrappedPath } from "@/lib/wrapped";
@@ -46,6 +47,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url(NEWSLETTER_PATH) },
     { url: url(CHANNELS_PATH) },
     ...CHANNEL_COUNTRIES.map((c) => ({ url: url(channelPath(c.slug)) })),
+    { url: url(SCAM_CHECKER_PATH) },
     { url: url(SCAM_GUIDE_PATH), lastModified: guidesChanged },
     { url: url(BEST_SUBS_PATH), lastModified: guidesChanged },
     { url: url(STATS_PATH), lastModified: siteStats?.updatedAt ?? undefined },

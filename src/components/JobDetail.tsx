@@ -3,6 +3,7 @@ import { formatPay, languageText, workModeText } from "@/lib/format";
 import { hasScamWarning, isExpired, isFilled, isLikelyScam, scamWarningLabel, type Job } from "@/lib/jobs";
 import { categoryForRole, REMOTE } from "@/lib/categories";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
+import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { subredditPath, subredditProfile } from "@/lib/subreddits";
 import { EXPIRY_DAYS } from "@/lib/site";
 import {
@@ -114,6 +115,10 @@ export function JobDetail({ job, fetchedAt }: { job: Job; fetchedAt: string }) {
                 <p className="mt-4">
                   <Link href={SCAM_GUIDE_PATH} className="link font-bold">
                     How Reddit job scams work
+                  </Link>
+                  {" · "}
+                  <Link href={SCAM_CHECKER_PATH} className="link font-bold">
+                    Check an offer you were sent
                   </Link>
                 </p>
               </section>

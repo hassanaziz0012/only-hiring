@@ -2,6 +2,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PRODUCTION_URL } from "./site";
 
 export const OG_SIZE = { width: 1200, height: 630 };
 
@@ -86,6 +87,51 @@ export function OgCategoryCard({ noun }: { noun: string }) {
         <span style={{ fontSize, lineHeight: 1, letterSpacing: "-0.05em" }}>{noun.toLowerCase()}</span>
         <span style={{ marginTop: 24, fontSize: 54, letterSpacing: "-0.03em" }}>from reddit, scam-checked</span>
       </div>
+    </div>
+  );
+}
+
+/** The site's address without the scheme, for images that print it ("onlyhiring.hassandev.me/scam-checker"). */
+export function ogAddress(path: string): string {
+  return `${PRODUCTION_URL.replace(/^https?:\/\//, "")}${path}`;
+}
+
+/**
+ * The scam checker's images. With a count, a shared result: "4 of 5", pink when any classic sign was found. Without
+ * one, the checker's own card. Both print the checker's address, so a shared image leads back to it.
+ */
+export function OgScamCard({ classic, total, path }: { classic?: number; total: number; path: string }) {
+  const flagged = classic != null && classic > 0;
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        background: flagged ? OG_COLORS.pink : OG_COLORS.mint,
+        color: OG_COLORS.ink,
+        padding: "64px 80px",
+        fontFamily: "Pilcrow",
+      }}
+    >
+      <OgWordmark size={48} />
+      {classic == null ? (
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <span style={{ fontSize: 132, lineHeight: 1, letterSpacing: "-0.05em" }}>is this job a scam?</span>
+          <span style={{ marginTop: 28, fontSize: 50, letterSpacing: "-0.03em" }}>paste any job offer, get the red flags. free.</span>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <span style={{ fontSize: 50, letterSpacing: "-0.03em" }}>this job offer has</span>
+          <span style={{ fontSize: 190, lineHeight: 1, letterSpacing: "-0.05em", marginTop: 8 }}>
+            {classic === 0 ? `0 of ${total}` : `${classic} of ${total}`}
+          </span>
+          <span style={{ marginTop: 8, fontSize: 50, letterSpacing: "-0.03em" }}>classic scam signs</span>
+        </div>
+      )}
+      <span style={{ fontSize: 40, letterSpacing: "-0.02em", textDecoration: "underline" }}>{ogAddress(path)}</span>
     </div>
   );
 }

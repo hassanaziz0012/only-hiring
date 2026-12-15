@@ -4,6 +4,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
 import { CHANNELS_PATH } from "@/lib/channels";
 import { CONFIRM_LINK_DAYS } from "@/lib/newsletter";
+import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { MAKER, removalEmail, SITE_NAME } from "@/lib/site";
 
 const description = `What ${SITE_NAME} stores about you, who processes it, and how to delete it.`;
@@ -86,6 +87,11 @@ export default function PrivacyPage() {
                 opt-out add-on
               </a>
               , and the site works the same without it.
+            </p>
+            <p>
+              The <Link href={SCAM_CHECKER_PATH} className="link font-bold">scam checker</Link> runs in your browser.
+              What you paste into it is never sent to us or stored. Google Analytics gets only that a check happened,
+              its score and how many signs it found.
             </p>
           </Section>
 

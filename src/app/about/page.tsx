@@ -5,6 +5,7 @@ import { getJobs } from "@/lib/data";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
 import { countLabel } from "@/lib/format";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
+import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { BEST_SUBS_PATH, subredditPath, subredditProfile } from "@/lib/subreddits";
 import { hasRemovalContact, RemovalContact } from "@/components/RemovalContact";
 import {
@@ -244,7 +245,11 @@ export default async function AboutPage() {
                   <Link href={SCAM_GUIDE_PATH} className="link font-bold">
                     guide to Reddit job scams
                   </Link>{" "}
-                  covers the warning signs we see most.
+                  covers the warning signs we see most, and the{" "}
+                  <Link href={SCAM_CHECKER_PATH} className="link font-bold">
+                    scam checker
+                  </Link>{" "}
+                  checks any offer you paste for them.
                 </p>
               </div>
             </div>

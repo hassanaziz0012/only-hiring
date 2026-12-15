@@ -10,6 +10,7 @@ import { countLabel } from "@/lib/format";
 import { hasScamWarning, isExpired, isLikelyScam } from "@/lib/jobs";
 import { guideGraph, JsonLd } from "@/lib/jsonld";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
+import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { EXPIRY_DAYS, MAKER, SITE_NAME } from "@/lib/site";
 import {
   BEST_SUBS_PATH,
@@ -386,7 +387,11 @@ export default async function BestSubredditsPage() {
                 <Link href={SCAM_GUIDE_PATH} className="link font-bold">
                   guide to Reddit job scams
                 </Link>{" "}
-                breaks it down by subreddit, with the warning signs we see most.
+                breaks it down by subreddit, with the warning signs we see most, and the{" "}
+                <Link href={SCAM_CHECKER_PATH} className="link font-bold">
+                  scam checker
+                </Link>{" "}
+                checks any offer you&apos;re sent.
               </p>
             </Section>
 

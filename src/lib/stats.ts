@@ -6,7 +6,7 @@
 
 import { formatMoney } from "./format";
 import { EMPLOYMENT_LABELS, labelFor, ROLE_LABELS, SENIORITY_LABELS, TEST_TASK_LABELS } from "./labels";
-import { SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD } from "./site";
+import { SCAM_CLEAN_THRESHOLD, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD } from "./site";
 import type { Job } from "./jobs";
 import { MIN_PAY_SAMPLE, sumStats, type SubredditStats } from "./subreddits";
 
@@ -57,8 +57,8 @@ export type SiteStats = {
   skills: Bar[];
 };
 
-/** Hiring posts at or under this score count as clean. Must match SCAM_CLEAN in the pipeline's site_stats.py. */
-export const SCAM_CLEAN_THRESHOLD = 0.2;
+/** Defined in site.ts with the other thresholds; re-exported for the stats page. */
+export { SCAM_CLEAN_THRESHOLD };
 
 /** The scam-score bands, in order. `color` names the CSS variable (and Tailwind colour) that draws each one. */
 export const SCAM_BANDS: { key: keyof ScamBands; label: string; range: string; color: string }[] = [

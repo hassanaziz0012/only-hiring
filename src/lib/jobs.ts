@@ -1,7 +1,8 @@
 // The job row type, defensive parsing, and the expiry and scam rules.
 // Safe to import from client components: it never reads the data files.
 
-import { EXPIRY_DAYS, INDEX_DAYS_SUBSTANTIVE, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD } from "./site";
+import { scamBand } from "./scam-rules";
+import { EXPIRY_DAYS, INDEX_DAYS_SUBSTANTIVE } from "./site";
 
 /** A job in data/jobs.json, before parsing. Mirrors COLUMNS in the pipeline repo's export_site_data.py. */
 export type JobRow = {
@@ -205,7 +206,7 @@ export function isExpired(job: Job, now: number): boolean {
 
 /** Hidden from the main list by default. */
 export function isLikelyScam(job: Job): boolean {
-  return job.scamScore != null && job.scamScore >= SCAM_HIDE_THRESHOLD;
+  return job.scamScore != null && scamBand(job.scamScore) === "likely";
 }
 
 const NSFW = /\b(nsfw|hentai|porn)/i;
@@ -252,7 +253,9 @@ export function isIndexable(job: Job, now: number): boolean {
 
 /** Shows a warning chip, even when visible. */
 export function hasScamWarning(job: Job): boolean {
-  return job.scamScore != null && job.scamScore >= SCAM_WARN_THRESHOLD;
+  if (job.scamScore == null) return false;
+  const band = scamBand(job.scamScore);
+  return band === "warned" || band === "likely";
 }
 
 export function scamWarningLabel(job: Job): string | null {
