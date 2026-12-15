@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ARCHIVE_PATH } from "@/lib/archive";
+import { CHANNELS_PATH } from "@/lib/channels";
 import { REMOTE } from "@/lib/categories";
 import { NEWSLETTER_PATH } from "@/lib/newsletter";
 import { PRESS_PATH } from "@/lib/press";
@@ -98,6 +99,11 @@ export function SiteFooter() {
               <li>
                 <Link href={REMOTE.path} className="link tap">
                   Remote jobs
+                </Link>
+              </li>
+              <li>
+                <Link href={CHANNELS_PATH} className="link tap">
+                  Country channels
                 </Link>
               </li>
               <li>

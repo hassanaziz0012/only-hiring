@@ -1,6 +1,7 @@
 import { API_JOBS_PATH, apiJobPath } from "@/lib/api";
 import { MARKDOWN_HOME_JOBS, MARKDOWN_HOME_PATH } from "@/lib/markdown";
 import { CATEGORIES } from "@/lib/categories";
+import { CHANNELS_PATH, CHANNEL_THRESHOLD } from "@/lib/channels";
 import { COUNTRIES } from "@/lib/countries";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { monthlyPath, MONTHLY_REPORTS } from "@/lib/monthly";
@@ -55,6 +56,7 @@ ${CATEGORIES.map((c) => `- [${c.name}](${url(c.path)}): ${c.blurb}`).join("\n")}
 ## Remote jobs by country
 Each page lists the remote jobs open worldwide plus the ones that name the country or region, with its figures and answers to common questions (getting paid, who can apply).
 ${COUNTRIES.map((c) => `- [${c.name}](${url(c.path)}): ${c.blurb}`).join("\n")}
+- [Country channels](${url(CHANNELS_PATH)}): vote for your country's free daily Telegram and WhatsApp channel of remote jobs; a country's channel opens at ${CHANNEL_THRESHOLD} votes.
 
 ## Subreddits
 Each page lists the subreddit's open hiring posts, describes what gets posted there, and gives its figures.

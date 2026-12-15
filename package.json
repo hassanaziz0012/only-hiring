@@ -17,7 +17,8 @@
     "reports": "node scripts/reports.mjs",
     "activity": "node scripts/activity.mjs",
     "newsletter": "node scripts/newsletter.mjs",
-    "monthly-report": "node scripts/monthly-report.mjs"
+    "monthly-report": "node scripts/monthly-report.mjs",
+    "channels": "node scripts/channels.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",

@@ -1,0 +1,53 @@
+"use client";
+
+import { useState } from "react";
+import { channelPath, channelShareText, type ChannelCountry } from "@/lib/channels";
+import { siteUrl } from "@/lib/site";
+import { track } from "@/lib/track";
+import { useLeaderboard } from "./useLeaderboard";
+
+/** Share buttons for a country's page: the post asks for help for the country, not for the site. */
+export function ShareCountry({ country, className = "" }: { country: ChannelCountry; className?: string }) {
+  const data = useLeaderboard();
+  const [copied, setCopied] = useState(false);
+  const count = data && data !== "error" ? (data.counts[country.slug] ?? 0) : 0;
+  const url = new URL(channelPath(country.slug), siteUrl()).toString();
+  const text = channelShareText(country, count);
+  const shared = (via: string) => track("channel_share", { via, country: country.slug });
+
+  return (
+    <div className={`flex flex-wrap gap-2 ${className}`}>
+      <a
+        className="btn-quiet min-h-11"
+        href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => shared("whatsapp")}
+      >
+        Share on WhatsApp
+      </a>
+      <a
+        className="btn-quiet min-h-11"
+        href={`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => shared("telegram")}
+      >
+        Share on Telegram
+      </a>
+      <button
+        type="button"
+        className="btn-quiet min-h-11"
+        onClick={() => {
+          navigator.clipboard
+            ?.writeText(`${text} ${url}`)
+            .then(() => setCopied(true))
+            .catch(() => {});
+          shared("copy");
+        }}
+      >
+        {copied ? "Copied" : "Copy the post"}
+      </button>
+    </div>
+  );
+}

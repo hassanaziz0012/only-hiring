@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { CHANNEL_COUNTRIES, CHANNELS_PATH, channelPath } from "@/lib/channels";
 import { COUNTRIES } from "@/lib/countries";
 import { CATEGORIES, categoryLive, isCategoryIndexable } from "@/lib/categories";
 import { getJobs, getSiteStats, getSubredditStats } from "@/lib/data";
@@ -42,6 +43,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/privacy") },
     { url: url(PRESS_PATH) },
     { url: url(NEWSLETTER_PATH) },
+    { url: url(CHANNELS_PATH) },
+    ...CHANNEL_COUNTRIES.map((c) => ({ url: url(channelPath(c.slug)) })),
     { url: url(SCAM_GUIDE_PATH), lastModified: guidesChanged },
     { url: url(BEST_SUBS_PATH), lastModified: guidesChanged },
     { url: url(STATS_PATH), lastModified: siteStats?.updatedAt ?? undefined },

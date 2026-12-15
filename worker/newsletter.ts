@@ -2,6 +2,7 @@ import { CONFIRM_LINK_DAYS, DEFAULT_NEWSLETTER_FROM, NEWSLETTER_PATH, normalizeE
 import { SITE_NAME } from "@/lib/site";
 import type { Env } from "./env";
 import { ipHash } from "./ip";
+import { sha256Hex, signToken, verifyToken } from "./token";
 
 // The weekly email's signups. Nothing is kept in our database: the subscribers are contacts in Resend, in the segment
 // RESEND_NEWSLETTER_SEGMENT_ID (made once with `npm run newsletter -- --setup`). Double opt-in:
@@ -36,64 +37,25 @@ function redirect(env: Env, path: string): Response {
   return new Response(null, { status: 303, headers: { Location: siteLink(env, path), "Cache-Control": "no-store" } });
 }
 
-const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // ---------------------------------------------------------------------------------------------------------------
-// The confirm token: base64url(JSON { e: email, x: expiry in Unix seconds }) "." base64url(HMAC-SHA256)
+// The confirm token: a signed link (worker/token.ts) with payload { e: email, x: expiry in Unix seconds }
 
-const encoder = new TextEncoder();
-
-function base64url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function fromBase64url(value: string): Uint8Array<ArrayBuffer> | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
-  try {
-    const binary = atob(value.replace(/-/g, "+").replace(/_/g, "/"));
-    return Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  } catch {
-    return null;
-  }
-}
-
-function hmacKey(secret: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
-}
-
-export async function signConfirmToken(secret: string, email: string, now = Date.now()): Promise<string> {
-  const payload = base64url(encoder.encode(JSON.stringify({ e: email, x: Math.floor(now / 1000) + CONFIRM_LINK_DAYS * 86_400 })));
-  const signature = await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`${TOKEN_PURPOSE}.${payload}`));
-  return `${payload}.${base64url(new Uint8Array(signature))}`;
+export function signConfirmToken(secret: string, email: string, now = Date.now()): Promise<string> {
+  return signToken(secret, TOKEN_PURPOSE, { e: email }, CONFIRM_LINK_DAYS, now);
 }
 
 /** The address in a token that's whole, signed with this secret, and not expired; otherwise null. */
 export async function verifyConfirmToken(secret: string, token: string | null, now = Date.now()): Promise<string | null> {
-  if (!token || token.length > 1024) return null;
-  const [payload, signature, ...rest] = token.split(".");
-  if (!payload || !signature || rest.length > 0) return null;
-  const signatureBytes = fromBase64url(signature);
-  if (!signatureBytes) return null;
-  // crypto.subtle.verify compares in constant time.
-  const valid = await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBytes, encoder.encode(`${TOKEN_PURPOSE}.${payload}`));
-  if (!valid) return null;
-  const json = fromBase64url(payload);
-  if (!json) return null;
-  try {
-    const { e, x } = JSON.parse(new TextDecoder().decode(json)) as { e?: unknown; x?: unknown };
-    if (typeof x !== "number" || x * 1000 < now) return null;
-    return normalizeEmail(e);
-  } catch {
-    return null;
-  }
+  const payload = await verifyToken(secret, TOKEN_PURPOSE, token, now);
+  return payload ? normalizeEmail(payload.e) : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Resend
 
-function resend(env: Env, method: string, path: string, body?: unknown): Promise<Response | null> {
+export function resend(env: Env, method: string, path: string, body?: unknown): Promise<Response | null> {
   return fetch(`https://api.resend.com${path}`, {
     method,
     headers: {
@@ -169,11 +131,6 @@ async function addToList(env: Env, email: string): Promise<boolean> {
 
 // ---------------------------------------------------------------------------------------------------------------
 // The routes
-
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** The Cache API key that marks an address as sent a confirmation in the last COOLDOWN_SECONDS (in this location). */
 async function cooldownKey(env: Env, email: string): Promise<Request> {

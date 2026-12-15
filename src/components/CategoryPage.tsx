@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChannelSignup } from "@/components/channels/ChannelSignup";
+import { CountryProgress } from "@/components/channels/Leaderboard";
 import { DataError } from "@/components/DataError";
 import { JobRow, StatTile } from "@/components/JobRow";
 import { NewsletterBox } from "@/components/newsletter/NewsletterBox";
@@ -7,6 +9,7 @@ import { ProseSection } from "@/components/ProseSection";
 import { ExactTime } from "@/components/RelativeTime";
 import { SiteHeader } from "@/components/SiteHeader";
 import { CATEGORIES, REMOTE, categoryLive, isCategoryIndexable, type CategoryLive, type CategoryProfile } from "@/lib/categories";
+import { CHANNEL_THRESHOLD, CHANNELS_PATH, hubChannelCountries, OPEN_CHANNELS } from "@/lib/channels";
 import { COUNTRIES } from "@/lib/countries";
 import { getJobs } from "@/lib/data";
 import { ARCHIVE_PATH } from "@/lib/archive";
@@ -166,6 +169,30 @@ function KeyFacts({ place, live }: { place: string; live: CategoryLive }) {
   );
 }
 
+/** A hub's vote for its country's daily channel (/channels), or a region's countries. Hidden once they're all open. */
+function ChannelBox({ hubSlug, place }: { hubSlug: string; place: string }) {
+  const countries = hubChannelCountries(hubSlug).filter((c) => !OPEN_CHANNELS[c.slug]);
+  if (countries.length === 0) return null;
+  const one = countries.length === 1 ? countries[0] : null;
+  return (
+    <section className="mt-8 bg-surface p-5 md:p-6" aria-labelledby="channel-title">
+      <h2 id="channel-title" className="text-lead font-bold tracking-tight">
+        {one ? `Get a daily jobs channel for ${place}` : `Get a daily jobs channel for your country`}
+      </h2>
+      <p className="mt-2 max-w-[60ch]">
+        When {one ? place : "a country"} reaches {CHANNEL_THRESHOLD} votes, we open a free Telegram and WhatsApp
+        channel with these jobs, every day.{" "}
+        <Link href={CHANNELS_PATH} className="link font-bold">
+          See the leaderboard
+        </Link>
+        .
+      </p>
+      {one && <CountryProgress slug={one.slug} className="mt-4 max-w-[44rem]" />}
+      <ChannelSignup countries={countries} source="remote" fieldClassName="bg-ground" />
+    </section>
+  );
+}
+
 export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
   const result = await getJobs();
   const live = result.ok ? categoryLive(result.jobs, cat, Date.parse(result.fetchedAt)) : null;
@@ -251,6 +278,8 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
         {cat.role === null && (
           <NewsletterBox source="remote" title="Remote jobs open worldwide, once a week" className="mt-14 md:mt-20" />
         )}
+
+        {cat.place && <ChannelBox hubSlug={cat.slug} place={cat.place.name} />}
 
         <div className="mt-24 space-y-14 md:mt-32">
           <ProseSection id="about" title={`About ${cat.noun} on Reddit`}>

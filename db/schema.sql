@@ -87,3 +87,26 @@ create table user_activity (
 );
 
 create index user_activity_day_idx on user_activity (day);
+
+-- The country leaderboard (/channels, worker/channels.ts): people who confirmed they want a daily jobs channel for
+-- their country. A row is written only when the confirm link in the email is clicked, so every row is a real inbox.
+-- One country per address: signing up for another moves the vote. country is a slug from src/lib/channels.ts. The
+-- addresses are emailed once, when that country's channel opens (scripts/channels.mjs), and the leave link in every
+-- email deletes the row.
+create table channel_signup (
+  email text not null primary key,
+  country text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index channel_signup_country_idx on channel_signup (country);
+
+-- Countries that reached the signup threshold, one row each, written by the confirm that got there. The Worker emails
+-- REMOVAL_EMAIL once, when the row is written, so the channel can be opened. notified_at: when the people who signed
+-- up were told it's open (scripts/channels.mjs --notify).
+create table channel_milestone (
+  country text not null primary key,
+  reached_at timestamptz not null default now(),
+  notified_at timestamptz
+);

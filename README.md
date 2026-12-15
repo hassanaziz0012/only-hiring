@@ -93,6 +93,19 @@ The subscribers are kept in Resend, not in our database: each is a [contact](htt
 
   `--send` names the broadcast after the ISO week (`Only Hiring weekly 2026-W50`) and first looks for one of that name already sent to the segment, so a rerun in the same week sends nothing (Resend's broadcasts take no idempotency key); `--force` sends anyway. Resend delivers it to every subscribed contact in the segment, and its API allows 10 requests a second, which the script stays well under (it retries a 429 after `retry-after`). With no new jobs, nothing is sent. Braces in posts are escaped, so Resend can't read a post as a `{{{…}}}` placeholder. It reads `RESEND_API_KEY`, `RESEND_NEWSLETTER_SEGMENT_ID` and `NEWSLETTER_FROM` from the environment or `.env.local`. Nothing runs it on a schedule yet: run it weekly with cron or the pipeline's scheduler, after a data export, e.g. `0 9 * * 1 cd /path/to/only-hiring && npm run newsletter -- --send`.
 
+### Country channels leaderboard
+
+"Which country gets its own daily remote jobs channel next?" (growth plan, section 9). On `/channels` and on each country's page, `/channels/<slug>`, people vote for their country with their email; `/remote/<country>` hubs have the same vote box. The board ranks the countries live, and a country's channel opens at 200 votes (`CHANNEL_THRESHOLD` in `src/lib/channels.ts`, which also lists the countries and the open channels). The country pages are what people share ("Help Kenya get its own remote jobs channel"), with WhatsApp, Telegram and copy buttons and their own link preview image.
+
+- **Votes are double opt-in** (`worker/channels.ts`). `POST /api/channels/join` stores nothing: it emails a confirm link signed with `NEWSLETTER_SECRET` under its own purpose (`worker/token.ts`, shared with the newsletter). The click writes the vote to `channel_signup` in the accounts database and lands on `/channels/<slug>?status=confirmed`. So every vote is a real inbox, and nobody can stuff the board with made-up addresses. One vote per address: voting for another country moves it.
+- **Limits**: 5 signups a minute per IP (`CHANNEL_SIGNUP_LIMIT`, `namespace_id` `1002`), and one confirmation email per address and country every 15 minutes (Cache API), like the newsletter.
+- **The board**: `GET /api/channels/leaderboard` counts the votes per country, cached a minute in each Cloudflare location (a confirm or leave clears it there).
+- **Reaching 200**: the confirm that gets a country there writes a row to `channel_milestone` and emails `REMOVAL_EMAIL` once. Then make the channels, add them to `OPEN_CHANNELS` in `src/lib/channels.ts`, deploy, and email the voters: `npm run channels -- --notify <slug> --telegram <url> --whatsapp <url>` (a dry run; `--send` sends, once). `npm run channels` prints the votes.
+- **Leaving**: every email has a signed leave link, `/api/channels/leave?token=…`, which deletes the address.
+- Google Analytics gets `channel_signup` (`source`, `country`), `channel_confirm` and `channel_share` (`via`, `country`).
+
+Needs the `channel_signup` and `channel_milestone` tables from `db/schema.sql` in the production database before deploying.
+
 ### Monthly hiring report
 
 `npm run monthly-report` (`scripts/monthly-report.mjs`) counts the latest complete month's hiring posts from `data/jobs.json` (and the reader reports from `npm run reports -- --json`) and writes a headline figure and a few facts to `src/lib/monthly-reports.json`. That file is committed: it holds counts and sentences only, so a month's figures don't drift as deleted posts leave the data. The site builds `/stats/YYYY-MM` and its chart (`/stats/YYYY-MM/chart.png`) from it, linked from `/stats` and `/press`.
@@ -178,6 +191,7 @@ src/
     account/              sign-in dialog, header link, session sync
     FeedbackNav.tsx       header Feedback link and dialog (posts to /api/feedback, in the Worker)
     newsletter/           the weekly email's signup form, inline box, popup, and /newsletter's status messages
+    channels/             the country channels' vote form, leaderboard and share buttons
     JobReport.tsx         the job page's one-tap reports (posts to /api/report)
     board/                client-side filters, search, sorting, grouping
     JobItem.tsx           one job in the list
@@ -198,7 +212,8 @@ worker/
   social.ts               the cron: new jobs to Telegram and Bluesky, and a daily summary
   auth.ts                 better-auth config
   db.ts                   the accounts database over Neon's HTTP API
-  activity.ts, applied.ts, feedback.ts, newsletter.ts, report.ts, mcp.ts, feed.ts
+  activity.ts, applied.ts, channels.ts, feedback.ts, newsletter.ts, report.ts, mcp.ts, feed.ts
+  token.ts                signed links (newsletter and channel confirm and leave links)
 mcp-stdio/                the same MCP tools over stdio, reading the public JSON API (see "MCP server")
 scripts/
   cloudflare-assets.mjs   after the build: writes out/_headers, trims out/ to fit the free plan
@@ -206,6 +221,7 @@ scripts/
   reports.mjs             prints the job reports (npm run reports)
   activity.mjs            prints signed-in users' activity (npm run activity)
   newsletter.mjs          builds and sends the weekly email (npm run newsletter)
+  channels.mjs            prints the country channel votes, emails a country's voters (npm run channels)
 ```
 
 The site is a static export (`output: "export"` in `next.config.ts`): `next build` writes every page to `out/`, and nothing renders per request. A static export ignores `headers()`, `redirects()` and `rewrites()`, so `out/_headers` comes from `scripts/cloudflare-assets.mjs` and `out/_redirects` from `src/app/%5Fredirects`.

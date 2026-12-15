@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
+import { CHANNELS_PATH } from "@/lib/channels";
 import { CONFIRM_LINK_DAYS } from "@/lib/newsletter";
 import { MAKER, removalEmail, SITE_NAME } from "@/lib/site";
 
@@ -129,6 +130,20 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
+          <Section id="channels" title="Country channel votes">
+            <p>
+              When you vote for your country&apos;s jobs channel on the{" "}
+              <Link href={CHANNELS_PATH} className="link font-bold">
+                country channels page
+              </Link>
+              , we send one email to confirm your address. Only when you click its link do we store your email address
+              and the country you voted for, in our accounts database, to count the votes. We email you once more, when
+              that country&apos;s channel opens. Every email has a link that deletes your address straight away. We
+              never share or sell it. Votes are counted per IP address for a minute to block abuse; the IP address
+              isn&apos;t stored.
+            </p>
+          </Section>
+
           <Section id="feedback" title="Feedback">
             <p>
               When you send feedback, we store your message, the page you sent it from, the reply email if you give
@@ -153,7 +168,7 @@ export default function PrivacyPage() {
             <p>
               Delete your account from the account menu. That removes your account, sessions, sign-in details, usage
               counts and applied marks straight away. Feedback isn&apos;t linked to accounts. To stop the weekly email,
-              use the unsubscribe link in any of them.
+              use the unsubscribe link in any of them. To delete a country channel vote, use the link in its email.
               {email && (
                 <>
                   {" "}

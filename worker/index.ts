@@ -3,6 +3,7 @@ import { activity } from "./activity";
 import { applied } from "./applied";
 import { assetJson } from "./assets";
 import { auth } from "./auth";
+import { channels } from "./channels";
 import { accountsDb } from "./db";
 import type { Env } from "./env";
 import { feed } from "./feed";
@@ -51,6 +52,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === "/api/applied") return applied(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/feedback") return feedback(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/report") return report(request, env, accountsDb(env.DATABASE_URL));
+  if (pathname.startsWith("/api/channels/")) return channels(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/subscribe" || pathname === "/api/subscribe/confirm") return newsletter(request, env);
   if (pathname === "/mcp") return mcp(request, env);
   if (pathname === "/feed.xml") return feed(request, env);
