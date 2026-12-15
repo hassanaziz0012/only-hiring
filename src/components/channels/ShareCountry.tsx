@@ -16,9 +16,9 @@ export function ShareCountry({ country, className = "" }: { country: ChannelCoun
   const shared = (via: string) => track("channel_share", { via, country: country.slug });
 
   return (
-    <div className={`flex flex-wrap gap-2 ${className}`}>
+    <div className={`grid grid-cols-2 gap-2 sm:flex sm:flex-wrap ${className}`}>
       <a
-        className="btn-quiet min-h-11"
+        className="btn btn-quiet"
         href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`}
         target="_blank"
         rel="noopener noreferrer"
@@ -27,7 +27,7 @@ export function ShareCountry({ country, className = "" }: { country: ChannelCoun
         Share on WhatsApp
       </a>
       <a
-        className="btn-quiet min-h-11"
+        className="btn btn-quiet"
         href={`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}
         target="_blank"
         rel="noopener noreferrer"
@@ -37,7 +37,7 @@ export function ShareCountry({ country, className = "" }: { country: ChannelCoun
       </a>
       <button
         type="button"
-        className="btn-quiet min-h-11"
+        className="btn btn-quiet col-span-2 sm:col-span-1"
         onClick={() => {
           navigator.clipboard
             ?.writeText(`${text} ${url}`)
