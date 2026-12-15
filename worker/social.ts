@@ -2,6 +2,7 @@ import { formatPay } from "@/lib/format";
 import { monthlyChartPath, monthlyPath, MONTHLY_REPORTS, type MonthlyReport } from "@/lib/monthly";
 import { hasScamWarning, isExpired, isFilled, isLikelyScam, isNsfw, type Job } from "@/lib/jobs";
 import { labelFor, ROLE_LABELS } from "@/lib/labels";
+import { withUtm } from "@/lib/utm";
 import { assetJson } from "./assets";
 import { accountsDb, type Db } from "./db";
 import type { Env } from "./env";
@@ -94,6 +95,9 @@ function truncate(s: string, max: number): string {
 }
 
 const jobUrl = (env: Env, job: Job) => new URL(`/jobs/${encodeURIComponent(job.id)}`, env.SITE_URL).toString();
+// Links in posts carry UTM tags (src/lib/utm.ts, marketing/utm-conventions.md), so each channel's visits can be told
+// apart. Bluesky posts show the clean address and link to the tagged one; Telegram's plain text shows the tagged one.
+const tagged = (url: string, channel: Channel, campaign: string) => withUtm(url, { source: channel, medium: "social", campaign });
 const payText = (job: Job) => formatPay(job).text;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -103,7 +107,7 @@ export function telegramJobText(env: Env, job: Job): string {
     truncate(job.jobTitle, TELEGRAM_TITLE_MAX),
     `${payText(job)} · Remote, open worldwide`,
     role ? `${role} · from r/${job.subreddit}` : `From r/${job.subreddit}`,
-    `Details and the original post: ${jobUrl(env, job)}`,
+    `Details and the original post: ${tagged(jobUrl(env, job), "telegram", "job-alert")}`,
   ].join("\n");
 }
 
@@ -129,6 +133,8 @@ const ROLE_TAGS: Record<string, string> = {
   education_tutoring: "tutoring",
 };
 
+type LinkPiece = { link: string; text?: string };
+
 type Facet = {
   index: { byteStart: number; byteEnd: number };
   features: ({ $type: "app.bsky.richtext.facet#link"; uri: string } | { $type: "app.bsky.richtext.facet#tag"; tag: string })[];
@@ -141,12 +147,13 @@ export type BlueskyPost = {
 };
 
 /** Text built from pieces, with a link or tag facet for some of them (their offsets are in UTF-8 bytes). */
-function richText(pieces: (string | { link: string } | { tag: string })[]): Pick<BlueskyPost, "text" | "facets"> {
+/** A link piece shows `text` (the clean address) when it has one, and links to `link`. */
+function richText(pieces: (string | LinkPiece | { tag: string })[]): Pick<BlueskyPost, "text" | "facets"> {
   const encoder = new TextEncoder();
   let text = "";
   const facets: Facet[] = [];
   for (const piece of pieces) {
-    const s = typeof piece === "string" ? piece : "link" in piece ? piece.link : `#${piece.tag}`;
+    const s = typeof piece === "string" ? piece : "link" in piece ? (piece.text ?? piece.link) : `#${piece.tag}`;
     const byteStart = encoder.encode(text).length;
     text += s;
     const index = { byteStart, byteEnd: byteStart + encoder.encode(s).length };
@@ -158,13 +165,14 @@ function richText(pieces: (string | { link: string } | { tag: string })[]): Pick
 
 export function blueskyJobPost(env: Env, job: Job): BlueskyPost {
   const url = jobUrl(env, job);
+  const link = tagged(url, "bluesky", "job-alert");
   const roleTag = job.roleCategory ? ROLE_TAGS[job.roleCategory] : undefined;
   const tags = ["remotejobs", "hiring", ...(roleTag ? [roleTag] : [])];
   const tail = `, ${payText(job)} (r/${job.subreddit})`;
   const build = (title: string) =>
     richText([
       `Remote, open worldwide: ${title}${tail}\n`,
-      { link: url },
+      { link, text: url },
       "\n",
       ...tags.flatMap((tag, i) => (i ? [" ", { tag }] : [{ tag }])),
     ]);
@@ -174,7 +182,7 @@ export function blueskyJobPost(env: Env, job: Job): BlueskyPost {
     ...post,
     embed: {
       $type: "app.bsky.embed.external",
-      external: { uri: url, title: truncate(job.jobTitle, 300), description: truncate(job.summary, 300) },
+      external: { uri: link, title: truncate(job.jobTitle, 300), description: truncate(job.summary, 300) },
     },
   };
 }
@@ -203,7 +211,7 @@ const remoteUrl = (env: Env) => new URL("/remote", env.SITE_URL).toString();
 export function telegramSummaryText(env: Env, s: Summary): string {
   const lines = [summaryHead(s)];
   if (s.fresh.length) lines.push("", "New since yesterday:", ...s.fresh.map((job) => `- ${truncate(job.jobTitle, 120)}, ${payText(job)}`));
-  lines.push("", `Filter by role and country: ${remoteUrl(env)}`);
+  lines.push("", `Filter by role and country: ${tagged(remoteUrl(env), "telegram", "daily-summary")}`);
   return lines.join("\n");
 }
 
@@ -231,7 +239,7 @@ export function blueskySummaryPost(env: Env, s: Summary): BlueskyPost {
       `${summaryHead(s)}\n`,
       ...(fresh.length ? [`\nNew since yesterday:\n${fresh.map((job, i) => `- ${titles[i]}, ${payText(job)}`).join("\n")}\n`] : []),
       "\nFilter by role and country: ",
-      { link: remoteUrl(env) },
+      { link: tagged(remoteUrl(env), "bluesky", "daily-summary"), text: remoteUrl(env) },
     ]);
   // As many of the new jobs as fit, with their titles cut to share the room.
   for (let n = s.fresh.length; n > 0; n--) {
@@ -256,15 +264,16 @@ export function dueReport(now: number): MonthlyReport | undefined {
 const reportUrl = (env: Env, r: MonthlyReport) => new URL(monthlyPath(r.month), env.SITE_URL).toString();
 
 export function telegramReportText(env: Env, r: MonthlyReport): string {
-  return [`Reddit hiring report, ${r.title}`, "", `${r.headline.value} ${r.headline.text}.`, "", ...r.facts.map((f) => `- ${f}`), "", reportUrl(env, r)].join("\n");
+  return [`Reddit hiring report, ${r.title}`, "", `${r.headline.value} ${r.headline.text}.`, "", ...r.facts.map((f) => `- ${f}`), "", tagged(reportUrl(env, r), "telegram", `monthly-report-${r.month}`)].join("\n");
 }
 
 export function blueskyReportPost(env: Env, r: MonthlyReport): BlueskyPost {
   const url = reportUrl(env, r);
+  const link = tagged(url, "bluesky", `monthly-report-${r.month}`);
   const title = `Reddit hiring report, ${r.title}`;
   const description = `${r.headline.value} ${r.headline.text}.`;
-  const post = richText([`${title}: ${description}\n`, { link: url }, "\n", { tag: "hiring" }, " ", { tag: "remotejobs" }]);
-  return { ...post, embed: { $type: "app.bsky.embed.external", external: { uri: url, title, description } } };
+  const post = richText([`${title}: ${description}\n`, { link, text: url }, "\n", { tag: "hiring" }, " ", { tag: "remotejobs" }]);
+  return { ...post, embed: { $type: "app.bsky.embed.external", external: { uri: link, title, description } } };
 }
 
 // ---- Channels ----

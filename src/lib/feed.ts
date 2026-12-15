@@ -2,6 +2,7 @@ import { feedSearch, filterSummary, filtersFromSearch, matches } from "@/compone
 import { formatPay } from "./format";
 import { isIndexable, type Job } from "./jobs";
 import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "./site";
+import { withUtm } from "./utm";
 
 // RSS 2.0 feed of the newest open jobs, for feed readers and aggregators. A pure function of the job list: the build
 // writes the unfiltered feed (/feed-all.xml), and the Worker builds filtered ones from /api/board (worker/feed.ts).
@@ -15,6 +16,10 @@ const NO_APPLIED: ReadonlySet<string> = new Set();
 
 const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+// Feed readers' visits, told apart from the rest (src/lib/utm.ts). Only the item's link is tagged: its guid stays the
+// clean address, so readers don't take a tagged link for a new item, and the page's canonical URL stays clean too.
+const FEED_UTM = { source: "rss", medium: "feed", campaign: "job-feed" };
 
 /** What a feed is built from: getJobs() at build time, or /api/board in the Worker. */
 export type FeedSource = { ok: true; jobs: Job[]; fetchedAt: string; syncedAt: string | null } | { ok: false };
@@ -39,7 +44,7 @@ export function buildFeed(result: FeedSource, query: string, base: URL = siteUrl
     const description = pay.stated ? `${pay.text}. ${job.summary}` : job.summary;
     return `    <item>
       <title>${escape(`${job.jobTitle} (r/${job.subreddit})`)}</title>
-      <link>${url(`/jobs/${job.id}`)}</link>
+      <link>${escape(withUtm(url(`/jobs/${job.id}`), FEED_UTM))}</link>
       <guid isPermaLink="true">${url(`/jobs/${job.id}`)}</guid>
       ${job.postedAt ? `<pubDate>${new Date(job.postedAt).toUTCString()}</pubDate>` : ""}
       <category>${escape(`r/${job.subreddit}`)}</category>

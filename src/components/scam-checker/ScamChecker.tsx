@@ -14,6 +14,7 @@ import {
   type CheckResult,
 } from "@/lib/scam-rules";
 import { track } from "@/lib/track";
+import { shareUtm, withUtm } from "@/lib/utm";
 
 // The checker runs entirely in the browser: the pasted text is scored by lib/scam-rules.ts on this page and is never
 // sent, stored or put in a URL. Analytics get only the score and the counts. A shared result is a link to
@@ -30,8 +31,9 @@ const noSubscribe = () => () => {};
 const canNativeShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function";
 const notOnServer = () => false;
 
-function shareUrl(classic: number): string {
-  return new URL(scamResultPath(classic), window.location.origin).toString();
+/** The result's page, tagged with where it's shared to (src/lib/utm.ts), so the visits each share sends can be counted. */
+function shareUrl(classic: number, via: string): string {
+  return withUtm(new URL(scamResultPath(classic), window.location.origin), shareUtm(via, "scam-checker"));
 }
 
 function shareMessage(classic: number): string {
@@ -46,7 +48,7 @@ function ShareResult({ result }: { result: CheckResult }) {
   async function share() {
     track("scam_check_share", { method: "native", classic: result.classic });
     try {
-      await navigator.share({ title: "Is this job a scam?", text: shareMessage(result.classic), url: shareUrl(result.classic) });
+      await navigator.share({ title: "Is this job a scam?", text: shareMessage(result.classic), url: shareUrl(result.classic, "native-share") });
     } catch {
       // Cancelled, or not allowed: nothing to undo.
     }
@@ -55,7 +57,7 @@ function ShareResult({ result }: { result: CheckResult }) {
   async function copy() {
     track("scam_check_share", { method: "copy", classic: result.classic });
     try {
-      await navigator.clipboard.writeText(`${shareMessage(result.classic)} ${shareUrl(result.classic)}`);
+      await navigator.clipboard.writeText(`${shareMessage(result.classic)} ${shareUrl(result.classic, "copy")}`);
       setMessage("Link copied. Paste it to whoever sent you the offer, or to a friend.");
     } catch {
       setMessage("Couldn't copy. Select the link below and copy it instead.");
@@ -64,9 +66,9 @@ function ShareResult({ result }: { result: CheckResult }) {
 
   const encoded = (s: string) => encodeURIComponent(s);
   const links = [
-    { label: "WhatsApp", href: (u: string) => `https://wa.me/?text=${encoded(`${shareMessage(result.classic)} ${u}`)}` },
-    { label: "Telegram", href: (u: string) => `https://t.me/share/url?url=${encoded(u)}&text=${encoded(shareMessage(result.classic))}` },
-    { label: "X", href: (u: string) => `https://x.com/intent/post?text=${encoded(shareMessage(result.classic))}&url=${encoded(u)}` },
+    { label: "WhatsApp", via: "whatsapp", href: (u: string) => `https://wa.me/?text=${encoded(`${shareMessage(result.classic)} ${u}`)}` },
+    { label: "Telegram", via: "telegram", href: (u: string) => `https://t.me/share/url?url=${encoded(u)}&text=${encoded(shareMessage(result.classic))}` },
+    { label: "X", via: "x", href: (u: string) => `https://x.com/intent/post?text=${encoded(shareMessage(result.classic))}&url=${encoded(u)}` },
   ];
 
   return (
@@ -91,7 +93,7 @@ function ShareResult({ result }: { result: CheckResult }) {
           <a
             key={l.label}
             className="btn btn-quiet"
-            href={l.href(shareUrl(result.classic))}
+            href={l.href(shareUrl(result.classic, l.via))}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => track("scam_check_share", { method: l.label.toLowerCase(), classic: result.classic })}

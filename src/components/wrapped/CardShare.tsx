@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { shareUtm, withUtm } from "@/lib/utm";
 
 /**
  * A card's two buttons: Share (the phone's share sheet, or the link copied where there's none) and Save image (the
@@ -8,6 +9,7 @@ import { useState } from "react";
  */
 export function CardShare({
   url,
+  campaign,
   title,
   text,
   image,
@@ -16,6 +18,8 @@ export function CardShare({
 }: {
   /** The card's own page, absolute. Its link preview is the card. */
   url: string;
+  /** The UTM campaign the shared link is tagged with (src/lib/utm.ts), e.g. wrapped-2026. */
+  campaign: string;
   title: string;
   text: string;
   image: string;
@@ -28,10 +32,10 @@ export function CardShare({
     setMessage("");
     try {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title, text, url });
+        await navigator.share({ title, text, url: withUtm(url, shareUtm("native-share", campaign)) });
         return;
       }
-      await navigator.clipboard.writeText(`${text} ${url}`);
+      await navigator.clipboard.writeText(`${text} ${withUtm(url, shareUtm("copy", campaign))}`);
       setMessage("Link copied");
     } catch (error) {
       // Closing the share sheet isn't a failure.

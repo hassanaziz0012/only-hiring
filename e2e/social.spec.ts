@@ -106,6 +106,8 @@ const CREATE = "/bluesky/xrpc/com.atproto.repo.createRecord";
 const SESSION = "/bluesky/xrpc/com.atproto.server.createSession";
 
 const jobLink = (id: string) => `${BASE_URL}/jobs/${id}`;
+/** The address with the UTM tags the posts carry (src/lib/utm.ts). */
+const tagged = (url: string, source: string, campaign: string) => `${url}?utm_source=${source}&utm_medium=social&utm_campaign=${campaign}`;
 const jobIdIn = (text: string) => text.match(/\/jobs\/([a-z0-9]+)/)?.[1] ?? null;
 
 type BlueskyRecord = {
@@ -154,10 +156,10 @@ test("the first run posts only the 3 newest eligible jobs, and a second run noth
   expect(send.body).toMatchObject({ chat_id: SOCIAL.TELEGRAM_CHANNEL, disable_notification: false });
   expect(send.body.parse_mode).toBeUndefined();
   expect(send.body.text).toBe(
-    ["Voice actor for a short animated ad", "$250 per project · Remote, open worldwide", "From r/forhire", `Details and the original post: ${jobLink("e2esocial08")}`].join("\n"),
+    ["Voice actor for a short animated ad", "$250 per project · Remote, open worldwide", "From r/forhire", `Details and the original post: ${tagged(jobLink("e2esocial08"), "telegram", "job-alert")}`].join("\n"),
   );
   expect(telegramTexts(first)[1]).toBe(
-    ["Café menu and résumé designer", "€120 per project · Remote, open worldwide", "Design · from r/DesignJobs", `Details and the original post: ${jobLink("e2esocial09")}`].join("\n"),
+    ["Café menu and résumé designer", "€120 per project · Remote, open worldwide", "Design · from r/DesignJobs", `Details and the original post: ${tagged(jobLink("e2esocial09"), "telegram", "job-alert")}`].join("\n"),
   );
 
   // The older eligible jobs are recorded as skipped (no remote ID), so they never go out later either.
@@ -205,14 +207,15 @@ test("later runs post at most 5 a channel, oldest first, only eligible jobs, eac
 
     const links = record.facets.filter((f) => f.features[0].$type === "app.bsky.richtext.facet#link");
     expect(links).toHaveLength(1);
-    expect(links[0].features[0].uri).toBe(jobLink(id));
+    // The post shows the clean address and links to the tagged one.
+    expect(links[0].features[0].uri).toBe(tagged(jobLink(id), "bluesky", "job-alert"));
     expect(facetText(record.text, links[0])).toBe(jobLink(id));
     const tags = record.facets.filter((f) => f.features[0].$type === "app.bsky.richtext.facet#tag");
     expect(tags.length).toBeGreaterThanOrEqual(2);
     for (const tag of tags) expect(facetText(record.text, tag)).toBe(`#${tag.features[0].tag}`);
 
     expect(record.embed?.$type).toBe("app.bsky.embed.external");
-    expect(record.embed?.external.uri).toBe(jobLink(id));
+    expect(record.embed?.external.uri).toBe(tagged(jobLink(id), "bluesky", "job-alert"));
     expect(record.embed?.external.title.length).toBeGreaterThan(0);
   }
 
@@ -241,7 +244,7 @@ test("the daily summary goes out once, in the 13:00 UTC run", async ({ request }
   expect(telegram).toMatch(/^Today on Only Hiring: 15 remote jobs open worldwide, 16 remote jobs in all\.\n/);
   expect(telegram).toContain("\nNew since yesterday:\n- Full-stack developer");
   expect(telegram).toContain("\n- Café menu and résumé designer, €120 per project\n- Voice actor for a short animated ad, $250 per project\n");
-  expect(telegram).toMatch(/\nFilter by role and country: http:\/\/localhost:8788\/remote$/);
+  expect(telegram).toMatch(/\nFilter by role and country: http:\/\/localhost:8788\/remote\?utm_source=telegram&utm_medium=social&utm_campaign=daily-summary$/);
 
   const [bsky] = blueskyRecords(batch);
   expect(blueskyRecords(batch)).toHaveLength(1);
@@ -251,7 +254,7 @@ test("the daily summary goes out once, in the 13:00 UTC run", async ({ request }
   expect(bsky.text).toMatch(/\nNew since yesterday:\n- Full-stack developer[^\n]*…, \$30–\$45\/hr\n- Café menu and résumé designer, €120 per project\n- Voice actor[^\n]*, \$250 per project\n/);
   expect(bsky.facets).toHaveLength(1);
   expect(facetText(bsky.text, bsky.facets[0])).toBe(`${BASE_URL}/remote`);
-  expect(bsky.facets[0].features[0].uri).toBe(`${BASE_URL}/remote`);
+  expect(bsky.facets[0].features[0].uri).toBe(tagged(`${BASE_URL}/remote`, "bluesky", "daily-summary"));
 
   for (const channel of ["telegram", "bluesky"]) {
     expect((await rows(channel)).find((r) => r.job_id === "summary-2026-11-12")?.remote_id).toBeTruthy();

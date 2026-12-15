@@ -1,7 +1,9 @@
 import { CONFIRM_LINK_DAYS, DEFAULT_NEWSLETTER_FROM, NEWSLETTER_PATH, normalizeEmail, type ConfirmStatus } from "@/lib/newsletter";
 import { SITE_NAME } from "@/lib/site";
 import type { Env } from "./env";
+import { accountsDb } from "./db";
 import { ipHash } from "./ip";
+import { recordSignup } from "./visit";
 import { sha256Hex, signToken, verifyToken } from "./token";
 
 // The weekly email's signups. Nothing is kept in our database: the subscribers are contacts in Resend, in the segment
@@ -165,6 +167,8 @@ async function subscribe(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "Couldn't send the confirmation email. Try again in a few minutes." }, { status: 502 });
   }
   await cache.put(key, new Response("sent", { headers: { "Cache-Control": `max-age=${COOLDOWN_SECONDS}` } }));
+  // Credited to the tagged link that brought the visitor, if one did (worker/visit.ts). Only then is the database used.
+  await recordSignup(accountsDb(env.DATABASE_URL), request.headers, "newsletter_signups");
   return Response.json({ ok: true });
 }
 

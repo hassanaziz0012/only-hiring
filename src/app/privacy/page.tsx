@@ -89,6 +89,12 @@ export default function PrivacyPage() {
               , and the site works the same without it.
             </p>
             <p>
+              Links we post elsewhere carry a tag saying where they were posted (for example{" "}
+              <code>?utm_source=reddit</code>). When you arrive through one, we count the visit under that tag, and a
+              cookie named <code>oh_utm</code> holds the tag until you close the browser, so a signup in the same
+              visit is counted under it too. Only the totals per tag are kept, never who you are.
+            </p>
+            <p>
               The <Link href={SCAM_CHECKER_PATH} className="link font-bold">scam checker</Link> runs in your browser.
               What you paste into it is never sent to us or stored. Google Analytics gets only that a check happened,
               its score and how many signs it found.

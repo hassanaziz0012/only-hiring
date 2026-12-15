@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { WrappedCardView } from "@/components/wrapped/WrappedCardView";
 import { SITE_NAME, siteUrl } from "@/lib/site";
+import { shareUtm, withUtm } from "@/lib/utm";
 import {
   WRAPPED,
   wrappedCardPath,
@@ -59,13 +60,16 @@ export default async function WrappedCardPage({ params }: Props) {
   const next = cards[index + 1];
   const url = new URL(wrappedCardPath(w.year, card.slug), siteUrl()).toString();
   const text = encodeURIComponent(card.share);
-  const link = encodeURIComponent(url);
+  // Each button shares the card's page tagged with where it went (src/lib/utm.ts). The canonical URL stays clean.
+  const campaign = `wrapped-${w.year}`;
+  const tagged = (via: string) => withUtm(url, shareUtm(via, campaign));
+  const link = (via: string) => encodeURIComponent(tagged(via));
   const shareLinks = [
-    { label: "X", href: `https://x.com/intent/post?text=${text}&url=${link}` },
-    { label: "Bluesky", href: `https://bsky.app/intent/compose?text=${encodeURIComponent(`${card.share} ${url}`)}` },
-    { label: "LinkedIn", href: `https://www.linkedin.com/sharing/share-offsite/?url=${link}` },
-    { label: "WhatsApp", href: `https://wa.me/?text=${encodeURIComponent(`${card.share} ${url}`)}` },
-    { label: "Telegram", href: `https://t.me/share/url?url=${link}&text=${text}` },
+    { label: "X", href: `https://x.com/intent/post?text=${text}&url=${link("x")}` },
+    { label: "Bluesky", href: `https://bsky.app/intent/compose?text=${encodeURIComponent(`${card.share} ${tagged("bluesky")}`)}` },
+    { label: "LinkedIn", href: `https://www.linkedin.com/sharing/share-offsite/?url=${link("linkedin")}` },
+    { label: "WhatsApp", href: `https://wa.me/?text=${encodeURIComponent(`${card.share} ${tagged("whatsapp")}`)}` },
+    { label: "Telegram", href: `https://t.me/share/url?url=${link("telegram")}&text=${text}` },
   ];
 
   return (

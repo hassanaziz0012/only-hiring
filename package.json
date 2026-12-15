@@ -16,10 +16,11 @@
     "test:e2e": "playwright test",
     "reports": "node scripts/reports.mjs",
     "activity": "node scripts/activity.mjs",
-    "newsletter": "node scripts/newsletter.mjs",
+    "sources": "node scripts/sources.mjs",
+    "newsletter": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/newsletter.mjs",
     "monthly-report": "node scripts/monthly-report.mjs",
     "wrapped": "node scripts/wrapped.mjs",
-    "channels": "node scripts/channels.mjs"
+    "channels": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/channels.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",

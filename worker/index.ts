@@ -13,6 +13,7 @@ import { newsletter } from "./newsletter";
 import { report } from "./report";
 import { reportError } from "./sentry";
 import { socialJobFeed } from "./social";
+import { visit } from "./visit";
 import { agentHome, AGENT_HOME_PATH, markdownNotFound, notFoundPage } from "./markdown";
 import { prefersMarkdown } from "@/lib/markdown";
 
@@ -49,6 +50,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (pathname.startsWith("/api/auth/")) return auth(env).handler(request);
   if (pathname === "/api/activity") return activity(request, env, accountsDb(env.DATABASE_URL));
+  if (pathname === "/api/visit") return visit(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/applied") return applied(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/feedback") return feedback(request, env, accountsDb(env.DATABASE_URL));
   if (pathname === "/api/report") return report(request, env, accountsDb(env.DATABASE_URL));

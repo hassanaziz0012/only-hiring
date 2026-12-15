@@ -6,6 +6,7 @@ import { ErrorReporting } from "@/components/ErrorReporting";
 import { FeedbackDialog } from "@/components/FeedbackNav";
 import { NewsletterPrompt } from "@/components/newsletter/NewsletterPrompt";
 import { SiteFooter } from "@/components/SiteFooter";
+import { UtmCapture } from "@/components/UtmCapture";
 import { googleSignInEnabled } from "@/lib/google-sign-in";
 import { JsonLd, siteGraph } from "@/lib/jsonld";
 import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
@@ -77,6 +78,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AccountLayer googleEnabled={googleSignInEnabled()} />
         <FeedbackDialog />
         <NewsletterPrompt />
+        <UtmCapture />
         {CF_ANALYTICS_TOKEN && (
           // Cloudflare Web Analytics: cookieless page-view counts. The token is public (it's in every page).
           <script

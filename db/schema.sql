@@ -110,3 +110,21 @@ create table channel_milestone (
   reached_at timestamptz not null default now(),
   notified_at timestamptz
 );
+
+-- Visits that arrived through a tagged link (utm_source, utm_medium, utm_campaign; src/lib/utm.ts), and the signups
+-- that followed in the same browser session, one row per UTC day and tag set. Counts only: no address, IP or user.
+-- visits: the first page of a tagged visit (src/components/UtmCapture.tsx, through /api/visit, worker/visit.ts).
+-- The signup columns come from the oh_utm session cookie the visit set: accounts created (worker/auth.ts), newsletter
+-- signups and country channel votes (counted when the form is sent, before the email is confirmed). Untagged
+-- traffic isn't here; Google Analytics has it. `npm run sources` (scripts/sources.mjs) prints them.
+create table traffic_source (
+  day date not null,
+  source text not null,
+  medium text not null default '',
+  campaign text not null default '',
+  visits integer not null default 0,
+  accounts integer not null default 0,
+  newsletter_signups integer not null default 0,
+  channel_signups integer not null default 0,
+  primary key (day, source, medium, campaign)
+);

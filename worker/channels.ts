@@ -15,6 +15,7 @@ import type { Env } from "./env";
 import { ipHash } from "./ip";
 import { escapeHtml, resend } from "./newsletter";
 import { sha256Hex, signToken, verifyToken } from "./token";
+import { recordSignup } from "./visit";
 
 // The country leaderboard (src/lib/channels.ts): "Which country gets its own daily remote jobs channel next?"
 //
@@ -124,7 +125,7 @@ async function announceMilestone(env: Env, country: ChannelCountry, count: numbe
 }
 
 /** POST /api/channels/join */
-async function join(request: Request, env: Env): Promise<Response> {
+async function join(request: Request, env: Env, db: Db): Promise<Response> {
   let body: { email?: unknown; country?: unknown; website?: unknown };
   try {
     body = await request.json();
@@ -151,6 +152,8 @@ async function join(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "Couldn't send the confirmation email. Try again in a few minutes." }, { status: 502 });
   }
   await cache.put(key, new Response("sent", { headers: { "Cache-Control": `max-age=${COOLDOWN_SECONDS}` } }));
+  // Credited to the tagged link that brought the visitor, if one did (worker/visit.ts).
+  await recordSignup(db, request.headers, "channel_signups");
   return Response.json({ ok: true });
 }
 
@@ -241,7 +244,7 @@ export async function channels(request: Request, env: Env, db: Db): Promise<Resp
       console.error("Channel signup refused: RESEND_API_KEY or NEWSLETTER_SECRET isn't set");
       return Response.json({ error: "Signups aren't working right now. Try again later." }, { status: 503 });
     }
-    return join(request, env);
+    return join(request, env, db);
   }
   if (pathname === "/api/channels/confirm" || pathname === "/api/channels/leave") {
     if (method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });

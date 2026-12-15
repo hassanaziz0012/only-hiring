@@ -58,6 +58,7 @@ export function WrappedCardView({ w, card, heading = "h2" }: { w: WrappedData; c
       </div>
       <CardShare
         url={new URL(wrappedCardPath(w.year, card.slug), siteUrl()).toString()}
+        campaign={`wrapped-${w.year}`}
         title={`${wrappedTitle(w)}: ${card.kicker}`}
         text={card.share}
         image={wrappedStoryPath(w.year, card.slug)}

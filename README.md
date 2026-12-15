@@ -127,6 +127,7 @@ Few people write feedback, so the site also learns from what they do:
 - **Job reports.** Each job page has three one-tap buttons under the apply box: "Already filled", "Not really hiring" and "Looks like a scam". The Worker (`/api/report`, `worker/report.ts`) stores them in the accounts database's `job_report` table: job ID, reason, a salted IP hash and the time, no account. A visitor has one report per job and can send 30 an hour: picking another reason replaces their earlier one, and tapping the marked report again takes it back (`DELETE /api/report`). Both delete the old row, so `npm run reports` stops counting it. `npm run reports` prints the last 30 days, most-reported jobs first (`-- --days 7`, `-- --json`).
 - **Board events, in Google Analytics** (`src/components/board/tracking.ts`): `search` (`search_term`, `results`) for each search once typing settles, `board_no_results` (`search_term`, `filters`, `older_matches`, `hidden_scams`) when a search or filter finds nothing, `filter_change` (`filter`, `value`), `filters_clear`, `rss_click`, `older_posts_open`, `new_jobs_toggle`, `job_report` (`reason`, and `replaced` when it replaces an earlier report) and `job_report_undo` (`reason`). The site stores none of these itself. To see the parameters in GA's reports, register them as event-scoped custom dimensions (Admin, Custom definitions); `search_term` is built in.
 - **Signed-in activity.** For each signed-in user, one row per UTC day in the accounts database's `user_activity` table: sign-ins (counted by a better-auth hook on every new session, `worker/auth.ts`), visits (a page after 30 minutes away), page views, and active seconds (the tab visible and touched in the last minute). The browser batches the last three in localStorage (`src/lib/activity.ts`) and posts them to `/api/activity` (`worker/activity.ts`) when the tab is hidden, at most once a minute, or every 15 minutes of use. Anonymous visitors send nothing. `npm run activity` prints each user's last sign-in and last visit, and their counts today and over the last 7 and 30 days (`-- --user EMAIL` adds a day-by-day table, `-- --all` includes users not seen in 30 days, `-- --json`).
+- **Which channel sent them (UTM tags).** Links the site and its scripts send out carry `utm_source`, `utm_medium` and `utm_campaign` (`withUtm()` in `src/lib/utm.ts`; the values per channel are in `marketing/utm-conventions.md`): the Telegram and Bluesky posts, the weekly and monthly emails, the channel-open email, the share buttons and the RSS items. Canonical URLs and the sitemap stay clean. Google Analytics reads the tags itself. The site also counts them: the first page of a tagged visit posts its tags to `/api/visit` (`src/components/UtmCapture.tsx`, `worker/visit.ts`) once per browser session, and keeps them in the `oh_utm` session cookie so the accounts, newsletter signups and channel votes that follow are credited too. Counts per UTC day and tag set go in `traffic_source`; untagged visits never reach the database. `npm run sources` prints them (`-- --campaigns`, `-- --daily`, `-- --days 7`, `-- --json`), and `npm run activity` shows the 30-day totals above its users.
 - **New since your last visit.** The board marks jobs that weren't there at the browser's last visit, and can show them alone. It's kept only in `localStorage` (`src/lib/new-since.ts`): a visit starts after 30 minutes away.
 
 In production the Worker reads these as secrets (see [Hosting on Cloudflare](#hosting-on-cloudflare)), and the build reads `REMOVAL_EMAIL` and the Google pair from `.env.local`.
@@ -206,6 +207,7 @@ src/
     format.ts             pay, date and time formatting
     applied.ts            the "applied" store: localStorage, or the account when signed in
     activity.ts           counts a signed-in user's visits, page views and active time
+    utm.ts                withUtm() and the UTM tag rules, shared with the Worker and the Node scripts
     newsletter.ts         the weekly email's paths and shared rules; newsletter-prompt.ts, what the browser remembers
     visit-prompt.ts       one unasked prompt per visit (account nudge, newsletter popup, feedback question)
     google-sign-in.ts     whether Google sign-in is set up, read at build time
@@ -215,6 +217,7 @@ worker/
   social.ts               the cron: new jobs to Telegram and Bluesky, and a daily summary
   auth.ts                 better-auth config
   db.ts                   the accounts database over Neon's HTTP API
+  visit.ts                tagged visits and the signups after them (traffic_source)
   activity.ts, applied.ts, channels.ts, feedback.ts, newsletter.ts, report.ts, mcp.ts, feed.ts
   token.ts                signed links (newsletter and channel confirm and leave links)
 mcp-stdio/                the same MCP tools over stdio, reading the public JSON API (see "MCP server")
@@ -223,6 +226,7 @@ scripts/
   deploy.mjs              builds and deploys to Cloudflare
   reports.mjs             prints the job reports (npm run reports)
   activity.mjs            prints signed-in users' activity (npm run activity)
+  sources.mjs             prints visits and signups per UTM source (npm run sources)
   newsletter.mjs          builds and sends the weekly email (npm run newsletter)
   channels.mjs            prints the country channel votes, emails a country's voters (npm run channels)
 ```

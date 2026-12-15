@@ -18,6 +18,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
+import { withUtm } from "../src/lib/utm.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const SITE = (process.env.SITE_URL || "https://onlyhiring.hassandev.me").replace(/\/$/, "");
@@ -96,7 +97,8 @@ function leaveLink(email) {
   return `${SITE}/api/channels/leave?token=${body}.${signature}`;
 }
 
-const page = `${SITE}/channels/${slug}`;
+// Tagged (src/lib/utm.ts, marketing/utm-conventions.md), so visits from this email show up under its own campaign.
+const page = withUtm(`${SITE}/channels/${slug}`, { source: "channel-email", medium: "email", campaign: `channel-open-${slug}` });
 const links = [telegram && `Telegram: ${telegram}`, whatsapp && `WhatsApp: ${whatsapp}`].filter(Boolean);
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function email(to) {

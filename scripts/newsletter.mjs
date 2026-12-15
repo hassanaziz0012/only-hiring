@@ -31,6 +31,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { withUtm } from "../src/lib/utm.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const argv = process.argv.slice(2);
@@ -248,7 +249,11 @@ function whereText(j) {
 
 const truncate = (s, max) => (s.length <= max ? s : `${s.slice(0, max - 1).replace(/\s+\S*$/, "")}…`);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const jobUrl = (j) => `${SITE}/jobs/${j.id}`;
+// Every link to the site carries UTM tags (src/lib/utm.ts, marketing/utm-conventions.md), so the visits each email
+// sends show up under its own campaign: weekly-YYYY-MM-DD (the day it's sent) or monthly-report-YYYY-MM.
+const WEEKLY_CAMPAIGN = `weekly-${new Date(NOW).toISOString().slice(0, 10)}`;
+const emailLink = (url, campaign = WEEKLY_CAMPAIGN) => withUtm(url, { source: "newsletter", medium: "email", campaign });
+const jobUrl = (j) => emailLink(`${SITE}/jobs/${j.id}`);
 
 function buildDigest(jobs) {
   const since = NOW - DAYS * DAY_MS;
@@ -345,7 +350,7 @@ function renderHtml(d) {
   const roles = d.roles
     .map(
       ([key, n]) =>
-        `<a href="${esc(`${SITE}/?role=${key}#jobs`)}" style="display:inline-block;margin:0 6px 8px 0;padding:6px 12px;background:${C.card};border:2px solid ${C.line};border-radius:999px;color:${C.ink};font-size:14px;text-decoration:none">${esc(ROLE_LABELS[key])} <span style="color:${C.muted}">${n}</span></a>`,
+        `<a href="${esc(emailLink(`${SITE}/?role=${key}#jobs`))}" style="display:inline-block;margin:0 6px 8px 0;padding:6px 12px;background:${C.card};border:2px solid ${C.line};border-radius:999px;color:${C.ink};font-size:14px;text-decoration:none">${esc(ROLE_LABELS[key])} <span style="color:${C.muted}">${n}</span></a>`,
     )
     .join("");
   return `<!doctype html>
@@ -357,7 +362,7 @@ function renderHtml(d) {
 
 <tr><td bgcolor="${C.card}" style="background-color:${C.card};border-radius:20px 20px 0 0;border-bottom:2px solid ${C.line};padding:22px 24px 28px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td style="vertical-align:middle"><a href="${esc(SITE)}" style="text-decoration:none;color:${C.ink}"><img src="${LOGO}" width="32" height="32" alt="" style="vertical-align:middle;border:0;border-radius:8px"> <span style="vertical-align:middle;font-size:19px;font-weight:700;letter-spacing:-0.04em;color:${C.ink}">only ${bracketed("hiring", C.accent)}</span></a></td>
+<td style="vertical-align:middle"><a href="${esc(emailLink(SITE))}" style="text-decoration:none;color:${C.ink}"><img src="${LOGO}" width="32" height="32" alt="" style="vertical-align:middle;border:0;border-radius:8px"> <span style="vertical-align:middle;font-size:19px;font-weight:700;letter-spacing:-0.04em;color:${C.ink}">only ${bracketed("hiring", C.accent)}</span></a></td>
 <td style="text-align:right;vertical-align:middle;color:${C.muted};font-size:13px">weekly · ${esc(d.range)}</td>
 </tr></table>
 <h1 style="margin:28px 0 10px;color:${C.ink};font-size:40px;line-height:1;font-weight:700;letter-spacing:-0.03em;text-transform:lowercase">${esc(plural(d.week.length, "new job"))} from reddit this week.</h1>
@@ -373,7 +378,7 @@ ${htmlSection(
   "Anyone, anywhere can apply. Newest first.",
   d.worldwide,
   d.worldwideAll.length > d.worldwide.length
-    ? `${d.worldwideAll.length - d.worldwide.length} more on the ${link(`${SITE}/remote`, "remote jobs page")}.`
+    ? `${d.worldwideAll.length - d.worldwide.length} more on the ${link(emailLink(`${SITE}/remote`), "remote jobs page")}.`
     : "",
 )}
 ${htmlSection(
@@ -389,13 +394,13 @@ ${
     : ""
 }
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px 0 0"><tr><td bgcolor="${C.accent}" style="background-color:${C.accent};border-radius:12px">
-<a href="${esc(SITE)}" style="display:inline-block;padding:14px 22px;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none">See every job on the board</a>
+<a href="${esc(emailLink(SITE))}" style="display:inline-block;padding:14px 22px;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none">See every job on the board</a>
 </td></tr></table>
-<p style="margin:14px 0 0;color:${C.ink};font-size:15px">${link(`${SITE}/stats`, "More numbers on the stats page")}</p>
+<p style="margin:14px 0 0;color:${C.ink};font-size:15px">${link(emailLink(`${SITE}/stats`), "More numbers on the stats page")}</p>
 </td></tr>
 
 <tr><td bgcolor="${C.card}" style="background-color:${C.card};border-radius:0 0 20px 20px;border-top:2px solid ${C.line};padding:20px 24px;color:${C.muted};font-size:13px;line-height:1.5">
-You're getting this because you signed up for the ${esc(SITE_NAME)} weekly email at ${link(`${SITE}/newsletter`, SITE.replace(/^https?:\/\//, ""), C.accent)}. One email a week.
+You're getting this because you signed up for the ${esc(SITE_NAME)} weekly email at ${link(emailLink(`${SITE}/newsletter`), SITE.replace(/^https?:\/\//, ""), C.accent)}. One email a week.
 <a href="UNSUBSCRIBE_URL" style="color:${C.muted}">Unsubscribe</a>. ${esc(SITE_NAME)} isn't affiliated with Reddit.
 </td></tr>
 
@@ -424,7 +429,7 @@ function renderText(d) {
     "Remote, open worldwide",
     "Anyone, anywhere can apply. Newest first.",
     d.worldwide,
-    d.worldwideAll.length > d.worldwide.length ? `${d.worldwideAll.length - d.worldwide.length} more: ${SITE}/remote` : "",
+    d.worldwideAll.length > d.worldwide.length ? `${d.worldwideAll.length - d.worldwide.length} more: ${emailLink(`${SITE}/remote`)}` : "",
   );
   section(
     "Best paid",
@@ -439,11 +444,11 @@ function renderText(d) {
   lines.push(
     "",
     "",
-    `Every job: ${SITE}`,
-    `More numbers on the stats page: ${SITE}/stats`,
+    `Every job: ${emailLink(SITE)}`,
+    `More numbers on the stats page: ${emailLink(`${SITE}/stats`)}`,
     "",
     "--",
-    `You're getting this because you signed up for the ${SITE_NAME} weekly email at ${SITE}/newsletter. One email a week.`,
+    `You're getting this because you signed up for the ${SITE_NAME} weekly email at ${emailLink(`${SITE}/newsletter`)}. One email a week.`,
     "Unsubscribe: UNSUBSCRIBE_URL",
   );
   return lines.join("\n");
@@ -452,6 +457,7 @@ function renderText(d) {
 /** The monthly report's email: its headline figure, its chart and its facts, as on /stats/YYYY-MM. */
 function renderMonthly(r) {
   const page = `${SITE}/stats/${r.month}`;
+  const pageLink = emailLink(page, `monthly-report-${r.month}`);
   const headline = `${r.headline.value} ${r.headline.text}`;
   const why = `You're getting this because you signed up for the ${SITE_NAME} weekly email. Once a month we also send these numbers.`;
   const html = `<!doctype html>
@@ -460,18 +466,18 @@ function renderMonthly(r) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.bg}" style="background-color:${C.bg}"><tr><td align="center" style="padding:24px 12px 40px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
 <tr><td bgcolor="${C.card}" style="background-color:${C.card};border-radius:20px;padding:24px">
-<a href="${esc(SITE)}" style="text-decoration:none;color:${C.ink}"><img src="${LOGO}" width="32" height="32" alt="" style="vertical-align:middle;border:0;border-radius:8px"> <span style="vertical-align:middle;font-size:19px;font-weight:700">only ${bracketed("hiring", C.accent)}</span></a>
+<a href="${esc(emailLink(SITE, `monthly-report-${r.month}`))}" style="text-decoration:none;color:${C.ink}"><img src="${LOGO}" width="32" height="32" alt="" style="vertical-align:middle;border:0;border-radius:8px"> <span style="vertical-align:middle;font-size:19px;font-weight:700">only ${bracketed("hiring", C.accent)}</span></a>
 <h1 style="margin:24px 0 16px;font-size:30px;line-height:1.15">${esc(headline)}.</h1>
-<a href="${esc(page)}"><img src="${esc(page)}/chart.png" width="552" alt="${esc(`Most asked-for roles in ${r.title}: ${r.roles.map((x) => `${x.label} ${x.n}`).join(", ")}`)}" style="display:block;width:100%;height:auto;border:0;border-radius:12px"></a>
+<a href="${esc(pageLink)}"><img src="${esc(page)}/chart.png" width="552" alt="${esc(`Most asked-for roles in ${r.title}: ${r.roles.map((x) => `${x.label} ${x.n}`).join(", ")}`)}" style="display:block;width:100%;height:auto;border:0;border-radius:12px"></a>
 ${r.facts.map((f) => `<p style="margin:16px 0 0;padding-top:16px;border-top:2px solid ${C.line}">${esc(f)}</p>`).join("\n")}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td bgcolor="${C.accent}" style="background-color:${C.accent};border-radius:12px">
-<a href="${esc(page)}" style="display:inline-block;padding:14px 22px;color:#ffffff;font-weight:700;text-decoration:none">See the ${esc(r.title)} report</a>
+<a href="${esc(pageLink)}" style="display:inline-block;padding:14px 22px;color:#ffffff;font-weight:700;text-decoration:none">See the ${esc(r.title)} report</a>
 </td></tr></table>
 <p style="margin:24px 0 0;color:${C.muted};font-size:13px">${esc(why)} <a href="UNSUBSCRIBE_URL" style="color:${C.muted}">Unsubscribe</a>. ${esc(SITE_NAME)} isn't affiliated with Reddit.</p>
 </td></tr></table>
 </td></tr></table>
 </body></html>`;
-  const txt = [`${headline}.`, "", ...r.facts.flatMap((f) => [f, ""]), `The ${r.title} report: ${page}`, "", "--", why, "Unsubscribe: UNSUBSCRIBE_URL"].join("\n");
+  const txt = [`${headline}.`, "", ...r.facts.flatMap((f) => [f, ""]), `The ${r.title} report: ${pageLink}`, "", "--", why, "Unsubscribe: UNSUBSCRIBE_URL"].join("\n");
   return { html, txt, subject: `${r.title}: ${headline}` };
 }
 

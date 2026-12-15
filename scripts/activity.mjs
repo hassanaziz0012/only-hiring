@@ -1,6 +1,7 @@
 // Prints how signed-in users use the site, from the accounts database's user_activity table (db/schema.sql): for
 // each user, when they last signed in and were last seen, and their sign-ins, visits, page views and active time
-// today, over the last 7 days and over the last 30. Days are UTC. Read-only.
+// today, over the last 7 days and over the last 30. Days are UTC. Read-only. Above them, the visits and signups per
+// tagged channel (utm_source) over the last 30 days, from traffic_source (scripts/sources.mjs).
 //
 //   npm run activity                       # users seen in the last 30 days, most active first
 //   npm run activity -- --all              # every user, including those not seen in 30 days
@@ -13,6 +14,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
+import { formatTotals, sourceTotals } from "./sources.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
@@ -95,6 +97,9 @@ function when(value) {
 
 const row = (label, cells, width = 9) => `  ${label.padEnd(width)}${cells.map((c, i) => String(c).padStart(i === cells.length - 1 ? 10 : 9)).join("")}`;
 const HEADER = row("", ["sign-ins", "visits", "pages", "active"]);
+
+// Which channels sent visitors and signups (traffic_source; `npm run sources` for campaigns and days).
+if (!USER) console.log(`${formatTotals(await sourceTotals(sql, { days: 30 }), 30)}\n  More: npm run sources -- --campaigns\n`);
 
 if (USER && !users[0]) {
   console.log(`No user with the email ${USER}.`);

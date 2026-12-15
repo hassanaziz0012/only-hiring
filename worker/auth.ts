@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { recordSignIn } from "./activity";
 import { accountsDb, NeonHttpDialect } from "./db";
 import type { Env } from "./env";
+import { recordSignup } from "./visit";
 
 // Optional accounts, so "applied" marks survive cleared browser data and follow the visitor
 // across devices. Email and password, plus Google when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET
@@ -49,6 +50,16 @@ function createAuth(env: Env) {
     // user_activity. Refreshing a session updates it rather than creating one, so it doesn't count. A failed count
     // never fails the sign-in.
     databaseHooks: {
+      // A new account, by email or Google, credited to the tagged link that brought the visitor if one did: the
+      // oh_utm session cookie reaches the sign-up request and Google's callback alike (worker/visit.ts).
+      user: {
+        create: {
+          after: async (_user, context) => {
+            const headers = context?.request?.headers ?? context?.headers;
+            if (headers) await recordSignup(accountsDb(env.DATABASE_URL), headers, "accounts");
+          },
+        },
+      },
       session: {
         create: {
           after: async (session) => {
