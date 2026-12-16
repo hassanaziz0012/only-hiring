@@ -81,3 +81,6 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /.e2e-build/
+
+# Screenshots and the log from scripts/deploy.sh
+/ship-screenshots/

@@ -224,6 +224,8 @@ mcp-stdio/                the same MCP tools over stdio, reading the public JSON
 scripts/
   cloudflare-assets.mjs   after the build: writes out/_headers, trims out/ to fit the free plan
   deploy.mjs              builds and deploys to Cloudflare
+  deploy.sh               ships a change: checks, rebase, push, deploy, smoke check, screenshots
+  ship-check.mjs          the live smoke check and screenshots after a deploy (deploy.sh)
   reports.mjs             prints the job reports (npm run reports)
   activity.mjs            prints signed-in users' activity (npm run activity)
   sources.mjs             prints visits and signups per UTM source (npm run sources)
@@ -240,6 +242,8 @@ The site is a static export (`output: "export"` in `next.config.ts`): `next buil
 `npm run deploy -- --test --ref <branch>` deploys a branch to https://onlyhiring.hassanaziz0012.workers.dev instead, with `X-Robots-Tag: noindex` and no IndexNow. While the custom domain isn't on the Worker, that's the only address it has; once it is, a test deploy replaces production.
 
 A Git push doesn't deploy: Git has no data.
+
+`scripts/deploy.sh` ships a code change in one command, for agents: rebase onto `origin/main`, typecheck, lint, the whole e2e suite, push to `main`, `scripts/deploy.mjs` on that commit, then a live smoke check and desktop and mobile screenshots of `/` and the pages the change touched (`scripts/ship-check.mjs`), in `ship-screenshots/<short sha>/`. It prints about five lines and logs the rest to `ship-screenshots/last-deploy.log`. Every step can be skipped or adjusted (`--test`, `--commit MSG`, `--skip-e2e`, `--no-deploy`, `--pages /a,/b`, `--screenshots-only`, …): `scripts/deploy.sh --help`. Each deploy writes `/deploy.json` (the commit and data it serves), so the live check sees code-only changes too.
 
 ### Hosting on Cloudflare
 

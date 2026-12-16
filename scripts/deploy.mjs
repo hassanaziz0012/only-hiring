@@ -4,6 +4,7 @@
 //   npm run deploy -- --dry-run          # stage the files and stop, printing the folder
 //   npm run deploy -- --test --ref BRANCH  # a branch to the workers.dev address, noindexed, no IndexNow
 //   npm run deploy -- --skip-auth-tests    # deploy even if the auth tests haven't passed (an emergency fix)
+//   npm run deploy -- --e2e-passed         # the whole e2e suite just passed on this commit (scripts/deploy.sh)
 //
 // Deploys the committed `main` branch plus data/, not the working tree: the pipeline runs this on a schedule, and
 // half-finished edits must not go live with it. Code changes go live once they're committed to main.
@@ -15,7 +16,7 @@
 // the files they cover changed since they last passed. The pipeline's scheduled deploys change only data/, so they
 // skip them. A failing test stops the deploy.
 //
-// After the deploy it checks that the live site serves the new data, then announces the jobs the export added to
+// After the deploy it checks that the live site serves the new data and commit (out/deploy.json), then announces the jobs the export added to
 // IndexNow (Bing, Yandex and others; not Google). Those come from the pipeline's last_sync.json, which is renamed to
 // last_sync.sent.json once the site has them (set LAST_SYNC_FILE to read another file).
 //
@@ -86,15 +87,21 @@ function authTests() {
     return console.log("[deploy] auth code unchanged since the auth tests last passed");
   }
   if (process.argv.includes("--skip-auth-tests")) return console.log("[deploy] skipping the auth tests (--skip-auth-tests)");
-  console.log(`[deploy] the auth code changed, so running the auth tests on ${REF}`);
-  const result = spawnSync("npx", ["playwright", "test"], {
-    cwd: ROOT,
-    env: { ...process.env, E2E_REF: REF },
-    stdio: ["ignore", "inherit", "inherit"],
-    timeout: DEPLOY_TIMEOUT_MS,
-  });
-  if (result.error || result.status !== 0) {
-    fail("the auth tests failed, so nothing was deployed. See the output above, or run `npm run test:e2e`.");
+  // scripts/deploy.sh ran the whole suite on this commit a moment ago (a clean tree, pushed to REF), so don't run it
+  // again; remember it passed, so the pipeline's next deploy doesn't either.
+  if (process.argv.includes("--e2e-passed")) {
+    console.log("[deploy] the e2e tests passed on this commit (--e2e-passed)");
+  } else {
+    console.log(`[deploy] the auth code changed, so running the auth tests on ${REF}`);
+    const result = spawnSync("npx", ["playwright", "test"], {
+      cwd: ROOT,
+      env: { ...process.env, E2E_REF: REF },
+      stdio: ["ignore", "inherit", "inherit"],
+      timeout: DEPLOY_TIMEOUT_MS,
+    });
+    if (result.error || result.status !== 0) {
+      fail("the auth tests failed, so nothing was deployed. See the output above, or run `npm run test:e2e`.");
+    }
   }
   mkdirSync(join(ROOT, ".wrangler"), { recursive: true });
   writeFileSync(AUTH_TESTS_PASSED, fingerprint);
@@ -117,11 +124,15 @@ function stage(texts) {
   return dir;
 }
 
-async function isLive(syncedAt) {
+/** Whether the site serves this deploy: its data, and its commit (out/deploy.json), which a code-only change needs. */
+async function isLive(syncedAt, sha) {
+  const get = (path) =>
+    fetch(`${SITE}${path}?t=${Date.now()}`, { signal: AbortSignal.timeout(20_000) })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
   for (let i = 0; i < 10; i++) {
-    const res = await fetch(`${SITE}/api/jobs`, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
-    const list = res?.ok ? await res.json().catch(() => null) : null;
-    if (list?.syncedAt === syncedAt) return true;
+    const [list, marker] = await Promise.all([get("/api/jobs"), get("/deploy.json")]);
+    if (list?.syncedAt === syncedAt && marker?.commit === sha) return true;
     await sleep(3000);
   }
   return false;
@@ -157,6 +168,7 @@ if (existsSync(join(ROOT, ".env.local"))) process.loadEnvFile(join(ROOT, ".env.l
 const lastSync = existsSync(LAST_SYNC_FILE) ? readFileSync(LAST_SYNC_FILE, "utf8") : null;
 const { texts, syncedAt, count } = readData();
 const commit = execFileSync("git", ["log", "-1", "--format=%h %s", REF], { cwd: ROOT, encoding: "utf8" }).trim();
+const sha = execFileSync("git", ["rev-parse", `${REF}^{commit}`], { cwd: ROOT, encoding: "utf8" }).trim();
 if (!process.argv.includes("--dry-run")) authTests();
 const dir = stage(texts);
 console.log(`[deploy] ${REF} at ${commit}, with ${count} jobs exported ${syncedAt}${TEST ? " (test deploy)" : ""}`);
@@ -188,10 +200,12 @@ const buildEnv = Object.fromEntries(
 );
 run("npm", ["ci", "--prefer-offline", "--no-audit", "--no-fund"]);
 run("npm", ["run", "build"], { ...buildEnv, NEXT_TELEMETRY_DISABLED: "1", ...(TEST && { NOINDEX: "1" }) });
+// Which commit and data this deploy is, so the check below (and scripts/deploy.sh) can tell it's live.
+writeFileSync(join(dir, "out/deploy.json"), JSON.stringify({ commit: sha, syncedAt, deployedAt: new Date().toISOString() }));
 run("npx", ["wrangler", "deploy", ...(TEST ? ["--var", "NOINDEX:1"] : [])]);
 rmSync(dir, { recursive: true, force: true });
 
-if (!(await isLive(syncedAt))) fail(`the deploy finished, but ${SITE} isn't serving the data exported ${syncedAt}.`);
+if (!(await isLive(syncedAt, sha))) fail(`the deploy finished, but ${SITE} isn't serving ${sha.slice(0, 7)} with the data exported ${syncedAt}.`);
 console.log("[deploy] live");
 
 if (lastSync && !TEST) {
