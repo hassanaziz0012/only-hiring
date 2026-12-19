@@ -16,7 +16,7 @@
 // the files they cover changed since they last passed. The pipeline's scheduled deploys change only data/, so they
 // skip them. A failing test stops the deploy.
 //
-// After the deploy it checks that the live site serves the new data and commit (out/deploy.json), then announces the jobs the export added to
+// After the deploy it checks that the live site serves the new data and commit (out/deploy.json), then announces the jobs the export added, and sitemap pages not announced before (new role pages), to
 // IndexNow (Bing, Yandex and others; not Google). Those come from the pipeline's last_sync.json, which is renamed to
 // last_sync.sent.json once the site has them (set LAST_SYNC_FILE to read another file).
 //
@@ -138,24 +138,43 @@ async function isLive(syncedAt, sha) {
   return false;
 }
 
-/** Tell IndexNow about the new jobs that the sitemap lists, and the homepage, which lists them too. */
+const ANNOUNCED_PAGES = join(ROOT, ".wrangler/announced-pages.json");
+
+/** The sitemap's pages other than jobs and the homepage, which aren't already in `seen`. */
+function newPages(sitemap, seen) {
+  return [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)]
+    .map((m) => m[1])
+    .filter((url) => !url.startsWith(`${SITE}/jobs/`) && url !== `${SITE}/` && !seen.includes(url));
+}
+
+/**
+ * Tell IndexNow about the new jobs that the sitemap lists, new pages that it lists (a role page that has just become
+ * indexable, say), and the homepage, which lists the jobs too. The sitemap leaves noindex pages out, so they're never sent.
+ * Pages already sent are remembered in .wrangler/announced-pages.json; the first run only records the current ones.
+ */
 async function announce(ids) {
-  if (ids.length === 0) return;
   // The key file proves we own the host.
   const key = readdirSync(join(ROOT, "public")).map((f) => f.match(/^([0-9a-f]{32})\.txt$/)?.[1]).find(Boolean);
   if (!key) return console.error("[deploy] no IndexNow key file in public/, so nothing was announced");
   try {
     const sitemap = await (await fetch(`${SITE}/sitemap.xml`, { signal: AbortSignal.timeout(20_000) })).text();
-    const urls = ids.map((id) => `${SITE}/jobs/${id}`).filter((url) => sitemap.includes(`<loc>${url}</loc>`));
-    if (urls.length === 0) return console.log("[deploy] no new indexable jobs to announce");
-    const res = await fetch("https://api.indexnow.org/indexnow", {
-      method: "POST",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ host: new URL(SITE).host, key, keyLocation: `${SITE}/${key}.txt`, urlList: [`${SITE}/`, ...urls] }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-    console.log(`[deploy] announced ${urls.length + 1} URLs to IndexNow`);
+    const jobs = ids.map((id) => `${SITE}/jobs/${id}`).filter((url) => sitemap.includes(`<loc>${url}</loc>`));
+    const seen = existsSync(ANNOUNCED_PAGES) ? JSON.parse(readFileSync(ANNOUNCED_PAGES, "utf8")) : null; // none: first run
+    const all = newPages(sitemap, []);
+    const urls = [...jobs, ...(seen ? newPages(sitemap, seen) : [])];
+    if (urls.length > 0) {
+      const res = await fetch("https://api.indexnow.org/indexnow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ host: new URL(SITE).host, key, keyLocation: `${SITE}/${key}.txt`, urlList: [`${SITE}/`, ...urls] }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+      console.log(`[deploy] announced ${urls.length + 1} URLs to IndexNow`);
+    } else console.log("[deploy] no new indexable jobs or pages to announce");
+    // After a failed submission this isn't reached, so the next deploy tries the same pages again.
+    mkdirSync(join(ROOT, ".wrangler"), { recursive: true });
+    writeFileSync(ANNOUNCED_PAGES, JSON.stringify(all));
   } catch (error) {
     // The jobs are live either way.
     console.error("[deploy] IndexNow submission failed:", error.message);
@@ -208,16 +227,16 @@ rmSync(dir, { recursive: true, force: true });
 if (!(await isLive(syncedAt, sha))) fail(`the deploy finished, but ${SITE} isn't serving ${sha.slice(0, 7)} with the data exported ${syncedAt}.`);
 console.log("[deploy] live");
 
-if (lastSync && !TEST) {
+if (!TEST) {
   let added = [];
   try {
-    added = JSON.parse(lastSync).added ?? [];
+    added = lastSync ? (JSON.parse(lastSync).added ?? []) : [];
   } catch {
-    console.error(`[deploy] ${LAST_SYNC_FILE} can't be read, so nothing was announced`);
+    console.error(`[deploy] ${LAST_SYNC_FILE} can't be read, so no new jobs were announced`);
   }
   await announce(added);
   // An export that ran meanwhile has added to the file, so it stays for the next deploy.
-  if (existsSync(LAST_SYNC_FILE) && readFileSync(LAST_SYNC_FILE, "utf8") === lastSync) {
+  if (lastSync && existsSync(LAST_SYNC_FILE) && readFileSync(LAST_SYNC_FILE, "utf8") === lastSync) {
     renameSync(LAST_SYNC_FILE, LAST_SYNC_FILE.replace(/\.json$/, ".sent.json"));
   }
 }
