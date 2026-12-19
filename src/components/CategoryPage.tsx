@@ -209,6 +209,7 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
   const result = await getJobs();
   const live = result.ok ? categoryLive(result.jobs, cat, Date.parse(result.fetchedAt)) : null;
   const others = CATEGORIES.filter((c) => c.slug !== cat.slug);
+  const otherRoles = others.filter((c) => c.role !== null);
   const faq = cat.place?.faq ?? cat.faq;
 
   return (
@@ -352,15 +353,29 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
               </p>
             )}
             <ul className="space-y-5">
-              {others.map((c) => (
-                <li key={c.slug}>
+              {others
+                .filter((c) => c.role === null)
+                .map((c) => (
+                  <li key={c.slug}>
+                    <Link href={c.path} className="link font-bold">
+                      {c.name}
+                    </Link>
+                    <p className="mt-1">{c.blurb}</p>
+                  </li>
+                ))}
+            </ul>
+            <p>
+              Jobs by kind of work:{" "}
+              {otherRoles.map((c, i) => (
+                <span key={c.slug}>
+                  {i > 0 && (i === otherRoles.length - 1 ? " and " : ", ")}
                   <Link href={c.path} className="link font-bold">
                     {c.name}
                   </Link>
-                  <p className="mt-1">{c.blurb}</p>
-                </li>
+                </span>
               ))}
-            </ul>
+              .
+            </p>
             <p>
               <Link href={BEST_SUBS_PATH} className="link font-bold">
                 The best subreddits for jobs

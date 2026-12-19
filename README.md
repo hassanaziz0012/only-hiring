@@ -120,6 +120,15 @@ npm run monthly-report -- --announce       # then commit and deploy: the Worker 
 
 The social post goes out in the 15:00 UTC run, once per channel, and only while the month ended less than 45 days ago.
 
+### Daily videos
+
+`npm run video -- jobs` and `npm run video -- quiz` each make one vertical video (1080×1920) for TikTok, Reels and Shorts, with a cover and a caption, in `.videos/<date>-<kind>/` (not committed). Each takes under a minute and uses no AI: `scripts/video/make.mjs` draws `template.html` in Chrome and ffmpeg encodes it. Needs Google Chrome, ffmpeg and the fonts (`npm run fonts`).
+
+- **jobs**: five remote jobs from the last 7 days, worldwide ones first, with the pay and who can apply. It leaves out jobs with a scam score of 0.3 or more, adult posts, jobs readers reported, pay that's tiny or too good to be true, and jobs used in an earlier video. With fewer than five, it makes nothing.
+- **quiz**: "Would you apply?", one made-up post from `quiz.json` and its red flags. Add scenarios there; when they run out it starts again from the oldest.
+
+The videos say "Link in bio", since the address is too long to type from a screen. `caption.txt` ends with the tagged bio link. `--stills` draws one frame per scene, for checking a layout change.
+
 ### Quiet feedback
 
 Few people write feedback, so the site also learns from what they do:

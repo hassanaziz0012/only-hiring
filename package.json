@@ -20,6 +20,7 @@
     "newsletter": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/newsletter.mjs",
     "monthly-report": "node scripts/monthly-report.mjs",
     "wrapped": "node scripts/wrapped.mjs",
+    "video": "node scripts/video/make.mjs",
     "channels": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/channels.mjs"
   },
   "dependencies": {

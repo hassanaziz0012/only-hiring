@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     ".e2e-build/**",
     "playwright-report/**",
     "test-results/**",
+    // Other sessions' worktrees, with their own build output.
+    ".claude/**",
   ]),
 ]);
 

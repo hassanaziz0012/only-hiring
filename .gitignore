@@ -84,3 +84,6 @@ next-env.d.ts
 
 # Screenshots and the log from scripts/deploy.sh
 /ship-screenshots/
+
+# Daily videos (scripts/video/make.mjs)
+/.videos/
