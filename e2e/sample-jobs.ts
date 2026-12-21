@@ -10,6 +10,8 @@ export const SAMPLE_JOBS = {
   safeRemote: { id: "samplewebdev", title: "Senior React Developer for a Climate Dashboard" },
   /** Detailed, safe hybrid design role: in the feed and sitemap. */
   safeHybrid: { id: "samplehybrid", title: "Brand Designer for a Coffee Roastery" },
+  /** Detailed, safe hybrid web role: matches Role: Web development but not Work mode: Remote. */
+  safeWebHybrid: { id: "samplewebhyb", title: "Frontend Developer for a Local Bike Shop" },
   /** Detailed, but a likely scam (score 0.9): kept out of the feed and sitemap only by its score. */
   likelyScam: { id: "samplescam", title: "Remote Data Entry Assistant, Weekly Pay" },
   /** Possible scam (score 0.45), visible with a warning. */
@@ -34,6 +36,7 @@ export function sampleJobs(now: Date = new Date()): (JobRow & { first_synced_at:
 
   const safeRemote = SAMPLE_JOBS.safeRemote;
   const safeHybrid = SAMPLE_JOBS.safeHybrid;
+  const safeWebHybrid = SAMPLE_JOBS.safeWebHybrid;
   const likelyScam = SAMPLE_JOBS.likelyScam;
   const possibleScam = SAMPLE_JOBS.possibleScam;
   const filled = SAMPLE_JOBS.filled;
@@ -103,6 +106,39 @@ export function sampleJobs(now: Date = new Date()): (JobRow & { first_synced_at:
       skills: ["Branding", "Packaging", "Illustrator"],
       apply_method: "reddit_dm",
       scam_score: 0.08,
+      red_flags: [],
+      first_synced_at: synced,
+    },
+    {
+      id: safeWebHybrid.id,
+      subreddit: "forhire",
+      reddit_url: `https://www.reddit.com/r/forhire/comments/${safeWebHybrid.id}/frontend_developer_bike_shop/`,
+      reddit_title: "[Hiring] Frontend developer for a local bike shop website",
+      author: "bikeshopowner",
+      flair: "Hiring",
+      body_excerpt:
+        "Our independent bike shop in Bristol is building a simple new website and needs a frontend developer to turn our designer's pages into a fast, accessible site. The work is mostly remote, but we'd like someone who can come to the shop near the harbour for a planning afternoon once a week to meet the team and see what we do. You'll build the product pages, opening hours and workshop booking form, and hand the code over to our part-time admin. Please share a couple of sites you've built and your hourly rate.",
+      posted_at: ago(4 * HOUR),
+      job_title: safeWebHybrid.title,
+      summary: "Build the product pages, opening hours and booking form for a Bristol bike shop; hybrid, one afternoon a week at the shop.",
+      role_category: "web_development",
+      seniority: "mid",
+      employment_type: "full_time",
+      pay_type: "hourly",
+      pay_min: 40,
+      pay_max: 50,
+      pay_currency: "USD",
+      pay_raw: "$40–50/hr",
+      work_mode: "hybrid",
+      location: "Bristol, UK",
+      remote_scope: null,
+      remote_regions: [],
+      language_requirements: [{ language: "English", level: "good" }],
+      test_task: null,
+      test_task_details: null,
+      skills: ["React", "TypeScript", "Accessibility"],
+      apply_method: "reddit_dm",
+      scam_score: 0.06,
       red_flags: [],
       first_synced_at: synced,
     },
