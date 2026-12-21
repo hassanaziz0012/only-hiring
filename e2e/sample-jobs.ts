@@ -46,7 +46,9 @@ export function sampleJobs(now: Date = new Date()): (JobRow & { first_synced_at:
     {
       id: safeRemote.id,
       subreddit: "forhire",
-      reddit_url: `https://www.reddit.com/r/forhire/comments/${safeRemote.id}/senior_react_developer/`,
+      // A distinctive post address, unlike any other sample job's and unlike the subreddit's, so a link to the wrong
+      // post can't pass the job page test (job-page.spec.ts).
+      reddit_url: "https://www.reddit.com/r/forhire/comments/e2euniquepost/senior_react_developer_climate_dashboard/",
       reddit_title: "[Hiring] Senior React Developer for a climate analytics dashboard",
       author: "greenmetrics",
       flair: "Hiring",
