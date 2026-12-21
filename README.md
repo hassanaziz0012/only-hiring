@@ -180,11 +180,11 @@ curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/30+*+*+*+*&time=$(dat
 
 Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`.
 
-### Auth tests
+### E2E tests
 
 `npm run test:e2e` tests sign-up and sign-in in a real browser (Playwright): email and password, and Google. `e2e/feedback.spec.ts` also covers the job reports, the board events and "new since your last visit", and `e2e/newsletter.spec.ts` the weekly email's signup, confirm link, limits and popup, and `scripts/newsletter.mjs` (setup, dry run, test copy, broadcast). Resend is faked too: the Worker's emails are written down for the tests instead of sent, its contacts are kept in a file, and the script talks to a fake server (`RESEND_API_URL`). It needs Docker, and Chromium once (`npx playwright install chromium`). It never touches the real accounts database: `e2e/setup.ts` starts a fresh Postgres with `db/schema.sql` behind Neon's HTTP API in Docker, builds the working tree with made-up jobs (`e2e/fixtures/`) in `.e2e-build/`, and runs the Worker with wrangler on http://localhost:8788. Google is faked: an automated browser can't sign in to a real Google account, so the tests stand in for Google's sign-in page and token endpoint, and check what the site sends them. About a minute; `E2E_KEEP_BUILD=1` reuses the pages built last time.
 
-They run on GitHub Actions for every push and pull request that touches the auth code (`.github/workflows/auth-tests.yml`), and `npm run deploy` runs them first when that code changed since they last passed.
+They run on GitHub Actions for every push to `main` and every pull request (`.github/workflows/auth-tests.yml`), and `npm run deploy` runs them first when anything in `src`, `public`, `scripts`, `worker`, `e2e` or the build config changed since they last passed.
 
 `npm run dev` and `npm run build` first run `scripts/fetch-fonts.mjs`, which downloads the Pilcrow Rounded font files from Fontshare into `src/app/fonts/`. That folder is gitignored on purpose; see [License](#license).
 
@@ -246,7 +246,7 @@ The site is a static export (`output: "export"` in `next.config.ts`): `next buil
 
 ### Deploying
 
-`npm run deploy` (`scripts/deploy.mjs`) builds the committed `main` branch plus `data/` in a temporary folder and deploys it to Cloudflare with wrangler. The pipeline runs it after every export, so uncommitted work is never deployed, and anything committed to `main` goes live with the next run. If the auth code changed since the [auth tests](#auth-tests) last passed, it runs them first and stops if they fail (`--skip-auth-tests` to deploy anyway). It then checks that the live site has the new data and announces new jobs, and sitemap pages it has not announced before (such as a role page that just became indexable), to IndexNow; the first run only records the existing pages (`.wrangler/announced-pages.json`). Wrangler must be signed in (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN` set.
+`npm run deploy` (`scripts/deploy.mjs`) builds the committed `main` branch plus `data/` in a temporary folder and deploys it to Cloudflare with wrangler. The pipeline runs it after every export, so uncommitted work is never deployed, and anything committed to `main` goes live with the next run. If the app code changed since the [e2e tests](#e2e-tests) last passed, it runs them first and stops if they fail (`--skip-auth-tests` to deploy anyway). It then checks that the live site has the new data and announces new jobs, and sitemap pages it has not announced before (such as a role page that just became indexable), to IndexNow; the first run only records the existing pages (`.wrangler/announced-pages.json`). Wrangler must be signed in (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN` set.
 
 `npm run deploy -- --test --ref <branch>` deploys a branch to https://onlyhiring.hassanaziz0012.workers.dev instead, with `X-Robots-Tag: noindex` and no IndexNow. While the custom domain isn't on the Worker, that's the only address it has; once it is, a test deploy replaces production.
 

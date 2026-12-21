@@ -42,15 +42,10 @@ const DATA_FILES = ["jobs.json", "subreddit-stats.json"];
 const LAST_SYNC_FILE = process.env.LAST_SYNC_FILE || join(homedir(), "Desktop/programming/only-hiring-pipeline/last_sync.json");
 const DEPLOY_TIMEOUT_MS = 20 * 60 * 1000;
 
-// What the auth tests cover. Keep in step with the paths in .github/workflows/auth-tests.yml.
+// What the e2e tests cover: all app code, so the pipeline's scheduled deploy can't ship untested code.
 const AUTH_PATHS = [
-  "worker", "src/lib/auth-client.ts", "src/lib/session.ts", "src/lib/account-dialog.ts", "src/lib/google-sign-in.ts",
-  "src/lib/applied.ts", "src/lib/activity.ts", "src/components/account", "src/components/JobReport.tsx", "src/lib/job-report.ts",
-  "src/lib/new-since.ts", "src/components/board", "src/components/JobDetail.tsx", "src/components/SiteHeader.tsx", "src/components/MobileMenu.tsx",
-  "src/app/layout.tsx", "db/schema.sql", "e2e", "playwright.config.ts", "wrangler.jsonc", "next.config.ts",
-  "package.json", "package-lock.json", "src/components/newsletter", "src/app/newsletter", "src/lib/newsletter.ts", "scripts/newsletter.mjs",
-  "src/lib/newsletter-prompt.ts", "src/lib/visit-prompt.ts", "src/components/FeedbackNav.tsx", "src/components/CategoryPage.tsx",
-  "src/components/SiteFooter.tsx",
+  "src", "public", "scripts", "worker", "db/schema.sql", "e2e", "playwright.config.ts", "wrangler.jsonc", "next.config.ts",
+  "package.json", "package-lock.json",
 ];
 // The fingerprint of those files the last time the tests passed. .wrangler/ is gitignored.
 const AUTH_TESTS_PASSED = join(ROOT, ".wrangler/auth-tests-passed");
@@ -79,12 +74,12 @@ function readData() {
   return { texts, syncedAt: new Date(jobs.synced_at).toISOString(), count: jobs.jobs.length };
 }
 
-/** Run the auth tests on REF unless they've already passed on the same auth code. */
+/** Run the e2e tests on REF unless they've already passed on the same app code. */
 function authTests() {
   const listing = execFileSync("git", ["ls-tree", "-r", REF, "--", ...AUTH_PATHS], { cwd: ROOT, encoding: "utf8" });
   const fingerprint = createHash("sha256").update(listing).digest("hex");
   if (existsSync(AUTH_TESTS_PASSED) && readFileSync(AUTH_TESTS_PASSED, "utf8").trim() === fingerprint) {
-    return console.log("[deploy] auth code unchanged since the auth tests last passed");
+    return console.log("[deploy] app code unchanged since the e2e tests last passed");
   }
   if (process.argv.includes("--skip-auth-tests")) return console.log("[deploy] skipping the auth tests (--skip-auth-tests)");
   // scripts/deploy.sh ran the whole suite on this commit a moment ago (a clean tree, pushed to REF), so don't run it
@@ -92,7 +87,7 @@ function authTests() {
   if (process.argv.includes("--e2e-passed")) {
     console.log("[deploy] the e2e tests passed on this commit (--e2e-passed)");
   } else {
-    console.log(`[deploy] the auth code changed, so running the auth tests on ${REF}`);
+    console.log(`[deploy] the app code changed, so running the e2e tests on ${REF}`);
     const result = spawnSync("npx", ["playwright", "test"], {
       cwd: ROOT,
       env: { ...process.env, E2E_REF: REF },
@@ -100,7 +95,7 @@ function authTests() {
       timeout: DEPLOY_TIMEOUT_MS,
     });
     if (result.error || result.status !== 0) {
-      fail("the auth tests failed, so nothing was deployed. See the output above, or run `npm run test:e2e`.");
+      fail("the e2e tests failed, so nothing was deployed. See the output above, or run `npm run test:e2e`.");
     }
   }
   mkdirSync(join(ROOT, ".wrangler"), { recursive: true });
