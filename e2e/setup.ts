@@ -14,7 +14,7 @@
 // E2E_KEEP_DB=1 leaves the database running afterwards, to look at what the tests wrote.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { SOCIAL } from "./social-fakes";
 import * as miniflare from "miniflare";
@@ -26,6 +26,7 @@ import {
   NEWSLETTER_SECRET,
   NEWSLETTER_SEGMENT_ID,
   PORT,
+  REMOVAL_EMAIL,
   RESEND_CONTACT_FAILS,
   RESEND_FAILS,
   clearSentEmails,
@@ -35,6 +36,7 @@ import {
   writeResendContacts,
   type SentEmail,
 } from "./env";
+import { sampleJobs } from "./sample-jobs";
 
 const ROOT = join(__dirname, "..");
 const E2E = __dirname;
@@ -65,7 +67,13 @@ function stage(dir: string) {
   // Gitignored, and licensed for self-hosting only. The build fetches them if there's no local copy.
   if (existsSync(join(ROOT, "src/app/fonts"))) cpSync(join(ROOT, "src/app/fonts"), join(dir, "src/app/fonts"), { recursive: true });
   mkdirSync(join(dir, "data"), { recursive: true });
-  for (const name of ["jobs.json", "subreddit-stats.json"]) cpSync(join(E2E, "fixtures", name), join(dir, "data", name));
+  for (const name of ["subreddit-stats.json"]) cpSync(join(E2E, "fixtures", name), join(dir, "data", name));
+  // Keep the fixed fixture jobs and synced_at as written, and add the sample jobs dated relative to now.
+  const fixture = JSON.parse(readFileSync(join(E2E, "fixtures", "jobs.json"), "utf8")) as { synced_at: string; jobs: unknown[] };
+  writeFileSync(
+    join(dir, "data", "jobs.json"),
+    JSON.stringify({ ...fixture, jobs: [...fixture.jobs, ...sampleJobs(new Date())] }, null, 1),
+  );
   // wrangler reads .dev.vars next to its config. The real one is gitignored, so it's never copied; this keeps it so.
   writeFileSync(join(dir, ".dev.vars"), "");
 }
@@ -95,6 +103,7 @@ function build(): string {
       // Only whether they're set matters to the build: it shows the Google button.
       GOOGLE_CLIENT_ID,
       GOOGLE_CLIENT_SECRET: "e2e-secret",
+      REMOVAL_EMAIL,
     },
   });
   if (result.status !== 0) throw new Error(`The test build failed (exit ${result.status}).`);
@@ -201,8 +210,9 @@ export default async function globalSetup() {
       BETTER_AUTH_SECRET: { type: "plain_text", value: "e2e-secret-e2e-secret-e2e-secret-e2e" },
       GOOGLE_CLIENT_ID: { type: "plain_text", value: GOOGLE_CLIENT_ID },
       GOOGLE_CLIENT_SECRET: { type: "plain_text", value: "e2e-secret" },
-      // Answered by fakeResend. REMOVAL_EMAIL stays unset, so feedback isn't emailed.
+      // Answered by fakeResend.
       RESEND_API_KEY: { type: "plain_text", value: "e2e-resend-key" },
+      REMOVAL_EMAIL: { type: "plain_text", value: REMOVAL_EMAIL },
       NEWSLETTER_SECRET: { type: "plain_text", value: NEWSLETTER_SECRET },
       RESEND_NEWSLETTER_SEGMENT_ID: { type: "plain_text", value: NEWSLETTER_SEGMENT_ID },
     },

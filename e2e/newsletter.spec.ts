@@ -23,7 +23,8 @@ import {
   unsubscribeInResend,
 } from "./env";
 
-// The fixture jobs were posted on 2026-12-07. A browser a day later sees them on the board, not in "older posts".
+// The popup's tests pin the browser clock to a fixed time. The board's signup box uses the real clock: the sample
+// jobs (e2e/sample-jobs.ts) are dated relative to when setup ran, so the board always has current jobs.
 const FIXTURE_NOW = new Date("2026-12-08T12:00:00Z");
 
 const uniqueEmail = (label: string) => anyEmail(`news-${label}`);
@@ -166,7 +167,6 @@ test.describe("signing up on the site", () => {
   test.beforeEach(({ context }) => quietNewsletterPrompt(context));
 
   test("the box on the board signs up, and the link confirms", async ({ page }) => {
-    await page.clock.setFixedTime(FIXTURE_NOW);
     const email = uniqueEmail("board");
     await page.goto("/");
 
