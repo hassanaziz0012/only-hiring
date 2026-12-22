@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { NEWSLETTER_PATH, NEWSLETTER_PITCH } from "@/lib/newsletter";
 import { useSubscribedAtLoad } from "@/lib/newsletter-prompt";
-import { NewsletterForm, type SignupSource } from "./NewsletterForm";
+import { NewsletterForm, type SignupMemory, type SignupSource } from "./NewsletterForm";
 
 /** The signup box on the home board and /remote. A browser that had signed up already sees a one-line note instead. */
 export function NewsletterBox({
@@ -12,6 +12,7 @@ export function NewsletterBox({
   className = "",
   alwaysForm = false,
   pitch = NEWSLETTER_PITCH,
+  memory,
 }: {
   source: SignupSource;
   title?: string;
@@ -20,6 +21,8 @@ export function NewsletterBox({
   alwaysForm?: boolean;
   /** Null where the page already says what the email is. */
   pitch?: string | null;
+  /** Where the box can move while someone is using it (see useSignupMemory). */
+  memory?: SignupMemory;
 }) {
   const subscribed = useSubscribedAtLoad();
   if (subscribed && !alwaysForm) {
@@ -44,7 +47,7 @@ export function NewsletterBox({
         {title}
       </h2>
       {pitch && <p className="mt-2 max-w-[60ch]">{pitch}</p>}
-      <NewsletterForm source={source} fieldClassName="bg-ground" />
+      <NewsletterForm source={source} fieldClassName="bg-ground" memory={memory} />
     </section>
   );
 }

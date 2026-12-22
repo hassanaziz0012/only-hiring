@@ -1,0 +1,13 @@
+4. Keep applied jobs after signing up
+
+**In plain English:** Checks that jobs you marked as applied are still there after you create an account and on your other devices, because saving them is the main reason to sign up.
+
+- **File:** `e2e/applied.spec.ts`
+- **Must check:**
+  - a job marked while signed out stays marked after a reload
+  - after creating an account, the mark is still there and is saved in the `applied_job` table
+  - signing in from a second, clean browser shows the same mark
+  - unmarking the job removes it from the account
+  - if saving fails while signed in, the tick is undone
+- **Watch for:** marking a job while signed out can open a sign-up prompt. Use it to sign up, or close it.
+- **Break to try:** in `src/lib/applied.ts`, send an empty list instead of the browser's marks when the account connects.

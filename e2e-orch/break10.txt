@@ -1,0 +1,1 @@
+in `src/components/board/JobBoard.tsx`, ignore the failure, so the page says "Loading" forever.

@@ -1,0 +1,12 @@
+8. Send feedback
+
+**In plain English:** Checks that feedback reaches you and isn't lost when sending fails, because it's how users tell you something is wrong.
+
+- **File:** `e2e/feedback-form.spec.ts`
+- **Must check:**
+  - sending a message shows a thank-you, saves it in the `feedback` table and emails it once
+  - the email includes the message and the reply address, if one was given
+  - if the request fails, an error appears and the typed message is still there
+  - trying again then works
+- **Setup:** needs `REMOVAL_EMAIL` from step A. Use a unique message to find the right email, and Playwright's `page.route` to make the request fail.
+- **Break to try:** in `worker/feedback.ts`, skip the database insert but still report success.

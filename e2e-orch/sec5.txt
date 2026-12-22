@@ -1,0 +1,12 @@
+5. Use the site on a phone
+
+**In plain English:** Checks that the menu, filters and job pages work on a small screen, because phones get a different layout that no test covers today.
+
+- **File:** `e2e/mobile.spec.ts`
+- **Must check:**
+  - the menu opens, and one of its links goes to the right page
+  - the filter sheet opens, a filter changes the results, and the sheet closes
+  - a job opens from the board, and its Reddit button is visible
+  - the board, job page and menu don't scroll sideways
+- **Setup:** use Playwright's `Pixel 7` device, because only Chromium is installed in CI.
+- **Break to try:** in `src/components/MobileMenu.tsx`, stop the menu button from opening the menu.

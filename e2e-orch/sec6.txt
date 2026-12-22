@@ -1,0 +1,11 @@
+6. Every kind of page opens
+
+**In plain English:** Opens one of every kind of page and checks it loads without errors, because a small change can quietly break a page nobody looked at.
+
+- **File:** `e2e/pages.spec.ts`
+- **Must check:**
+  - each page returns 200, has a visible main heading and throws no JavaScript errors
+  - the list includes the home page, a job, all jobs, a role, remote, a country, a subreddit, stats, a monthly report, every guide, Wrapped, channels, newsletter, scam checker, press, about and privacy
+  - every other page in `/sitemap.xml`, apart from individual jobs, also returns 200
+- **Setup:** the sitemap lists the live site's addresses, so keep only each path and open it on the test site. Never visit production. Role, country and subreddit pages with few jobs aren't in the sitemap, so list those by hand.
+- **Break to try:** throw an error from a `useEffect` in `src/components/StatsShare.tsx`.

@@ -3,18 +3,18 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, sql, visitorIp } from "./env";
+import { SAMPLE_JOBS } from "./sample-jobs";
 
-// The fixture jobs were posted on 2026-12-07. Pin the browser's clock a day later, so they're current (not in
-// "older posts") however long after that the tests run.
-const FIXTURE_NOW = new Date("2026-12-08T12:00:00Z");
-
+// setup.ts adds the sample jobs dated relative to when the tests run, so the board's current jobs are always
+// current (the fixed 2026-12-07 fixture jobs are older posts by now).
+// The board records when it was seen; anything at or after this was recorded by this run.
+const RUN_START = Date.now();
 let counter = 0;
 // Each test is a different visitor, so their reports and rate limits don't mix.
-test.beforeEach(async ({ context, page }, testInfo) => {
+test.beforeEach(async ({ context }, testInfo) => {
   const n = counter++;
   await context.setExtraHTTPHeaders({ "cf-connecting-ip": visitorIp(3, testInfo.workerIndex, n) });
   await quietNewsletterPrompt(context);
-  await page.clock.setFixedTime(FIXTURE_NOW);
 });
 
 type GaEvent = { name: string; params: Record<string, unknown> };
@@ -36,7 +36,7 @@ const gaEvents = (page: Page) => page.evaluate(() => (window as unknown as { __e
 async function boardLoaded(page: Page) {
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("oh-board-seen") ?? "null")?.at))
-    .toBe(FIXTURE_NOW.getTime());
+    .toBeGreaterThanOrEqual(RUN_START);
 }
 
 const boardCount = (page: Page) => page.locator('p[aria-live="polite"]');
@@ -165,34 +165,58 @@ test.describe("board events", () => {
 test.describe("new since your last visit", () => {
   test("jobs that weren't there at the last visit are marked, and can be shown alone", async ({ page }) => {
     await fakeGtag(page);
-    // A visit two days earlier that saw only e2etest0.
-    await page.addInitScript((at) => {
-      if (!localStorage.getItem("oh-board-seen")) localStorage.setItem("oh-board-seen", JSON.stringify({ at, ids: ["e2etest0"] }));
-    }, FIXTURE_NOW.getTime() - 2 * 24 * 60 * 60 * 1000);
+    // A visit two days earlier that saw only the safe remote job.
+    await page.addInitScript(
+      ({ at, id }) => {
+        if (!localStorage.getItem("oh-board-seen")) localStorage.setItem("oh-board-seen", JSON.stringify({ at, ids: [id] }));
+      },
+      { at: Date.now() - 2 * 24 * 60 * 60 * 1000, id: SAMPLE_JOBS.safeRemote.id },
+    );
     await page.goto("/");
     await boardLoaded(page);
 
-    await expect(page.getByText("2 new since your last visit")).toBeVisible();
     const card = (title: string) => page.getByRole("article").filter({ has: page.getByRole("heading", { name: title }) });
-    await expect(card("Example Illustrator").getByText("New", { exact: true })).toBeVisible();
-    await expect(card("Example Web Developer").getByText("New", { exact: true })).toHaveCount(0);
+    const newLabel = (title: string) => card(title).getByText("New", { exact: true });
+    await expect(newLabel(SAMPLE_JOBS.safeHybrid.title)).toBeVisible();
+    await expect(newLabel(SAMPLE_JOBS.possibleScam.title)).toBeVisible();
+    await expect(newLabel(SAMPLE_JOBS.safeRemote.title)).toHaveCount(0);
+    // The likely scam is hidden by default, and the filled and 20-day-old posts are in older posts.
+    await expect(card(SAMPLE_JOBS.likelyScam.title)).toHaveCount(0);
+    await expect(card(SAMPLE_JOBS.filled.title)).toHaveCount(0);
+    await expect(card(SAMPLE_JOBS.old.title)).toHaveCount(0);
 
     await page.getByRole("button", { name: "Show only new" }).click();
-    await expect(boardCount(page)).toHaveText("2 jobs new since your last visit");
-    await expect(card("Example Web Developer")).toHaveCount(0);
+    await expect(boardCount(page)).toContainText("new since your last visit");
+    await expect(card(SAMPLE_JOBS.safeHybrid.title)).toBeVisible();
+    await expect(card(SAMPLE_JOBS.possibleScam.title)).toBeVisible();
+    await expect(card(SAMPLE_JOBS.safeRemote.title)).toHaveCount(0);
     await page.getByRole("button", { name: "Show all jobs" }).click();
-    await expect(boardCount(page)).toHaveText("3 jobs posted in the last 14 days");
+    await expect(card(SAMPLE_JOBS.safeRemote.title)).toBeVisible();
+    await expect(card(SAMPLE_JOBS.safeHybrid.title)).toBeVisible();
+    await expect(card(SAMPLE_JOBS.possibleScam.title)).toBeVisible();
+    await expect(boardCount(page)).toContainText("posted in the last 14 days");
 
     // A reload in the same visit keeps the same jobs new.
     await page.reload();
     await boardLoaded(page);
-    await expect(page.getByText("2 new since your last visit")).toBeVisible();
+    await expect(newLabel(SAMPLE_JOBS.safeHybrid.title)).toBeVisible();
+    await expect(newLabel(SAMPLE_JOBS.safeRemote.title)).toHaveCount(0);
   });
 
   test("a first visit shows nothing new", async ({ page }) => {
     await page.goto("/");
     await boardLoaded(page);
     await expect(page.getByText(/new since your last visit/)).toHaveCount(0);
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("oh-board-seen") ?? "null")?.ids?.length)).toBe(3);
+    const seen = await page.evaluate(() => JSON.parse(localStorage.getItem("oh-board-seen") ?? "null")?.ids as string[] | undefined);
+    expect(seen).toEqual(
+      expect.arrayContaining([
+        SAMPLE_JOBS.safeRemote.id,
+        SAMPLE_JOBS.safeHybrid.id,
+        SAMPLE_JOBS.possibleScam.id,
+        SAMPLE_JOBS.likelyScam.id,
+      ]),
+    );
+    expect(seen).not.toContain(SAMPLE_JOBS.filled.id);
+    expect(seen).not.toContain(SAMPLE_JOBS.old.id);
   });
 });

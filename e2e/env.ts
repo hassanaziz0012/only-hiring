@@ -12,6 +12,8 @@ export const BASE_URL = `http://localhost:${PORT}`;
 /** The Docker database (docker-compose.yml). worker/db.ts sends queries for this host to the local proxy. */
 export const DATABASE_URL = "postgres://postgres:postgres@db.localtest.me:5432/main";
 export const GOOGLE_CLIENT_ID = "e2e-client.apps.googleusercontent.com";
+/** The made-up address feedback (and channel milestones) are emailed to in the tests. */
+export const REMOVAL_EMAIL = "owner@example.com";
 
 /**
  * An email address no other test uses, in this run or any other. Not Date.now() plus a counter: each Playwright worker

@@ -1,0 +1,1 @@
+e2e/delete-account.spec.ts

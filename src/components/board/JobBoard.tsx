@@ -9,6 +9,7 @@ import { EXPIRY_DAYS } from "@/lib/site";
 import { track } from "@/lib/track";
 import { JobItem } from "../JobItem";
 import { NewsletterBox } from "../newsletter/NewsletterBox";
+import { useSignupMemory } from "../newsletter/NewsletterForm";
 import { FilterPanel } from "./FilterPanel";
 import {
   activeFilterCount,
@@ -196,6 +197,7 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
     }
     return out;
   }, [groups, size, preview.jobs.length]);
+  const newsletter = useSignupMemory();
   // The newsletter box goes after the fifth job drawn (or the last, on a shorter list): [group, job] index.
   const boxAt = useMemo(() => {
     let seen = 0;
@@ -388,7 +390,7 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
                               isNew={newSince?.ids.has(job.id)}
                             />
                             {/* After the fifth job: seen by anyone who reads a little, before they scroll on. */}
-                            {i === boxAt[0] && j === boxAt[1] && <NewsletterBox source="board" />}
+                            {i === boxAt[0] && j === boxAt[1] && <NewsletterBox source="board" memory={newsletter} />}
                           </Fragment>
                         ))}
                       </div>

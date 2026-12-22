@@ -1,0 +1,1 @@
+in `src/components/JobDetail.tsx`, point the main Reddit link at the subreddit instead of the post.
