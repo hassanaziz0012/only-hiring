@@ -13,11 +13,8 @@ export function removalEmail(): string | null {
   return process.env.REMOVAL_EMAIL?.trim() || null;
 }
 
-/**
- * Public source repository. Null while the GitHub repo is private, which hides every source link and the "Open source"
- * note on /about. If the repo goes public again, set it to https://github.com/hassanaziz0012/only-hiring.
- */
-export const SOURCE_URL: string | null = null;
+/** Public source repository. Set to null if the repo goes private: that hides every source link and note. */
+export const SOURCE_URL: string | null = "https://github.com/hassanaziz0012/only-hiring";
 
 /** Who builds the site. `id` is the Person node hassandev.me publishes, so search engines see one entity. */
 export const MAKER = {

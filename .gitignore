@@ -70,10 +70,13 @@ next-env.d.ts
 # Database backups: emails, password hashes and sign-in tokens. Never commit (this repo is public).
 /backups/
 
-# Outreach and journalist drafts hold third-party contact details
-/marketing/outreach-*.md
-/marketing/drafts-*.md
-/marketing/journalist-opportunities.md
+# Marketing and SEO notes: plans, pitches, logs, contact details. Never publish: this repo is public. They live in the
+# secrets vault (`secrets file pull`). Only the UTM guide is committed, because the code refers to it.
+/marketing/*
+!/marketing/utm-conventions.md
+/seo-report/
+/POSTS.md
+/CLOUDFLARE_MIGRATION_HANDOFF.md
 
 # The weekly email's dry runs (npm run newsletter)
 /.newsletter/

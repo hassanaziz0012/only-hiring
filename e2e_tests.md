@@ -2,7 +2,7 @@
 
 Ten new Playwright tests for the core of the app: finding a job, trusting it, applying and keeping an account. DeepSeek writes and checks them. Claude orchestrates.
 
-**Status:** all ten tests are written and in [pull request 7](https://github.com/hassanaziz0012/only-hiring/pull/7), from the branch `e2e-core-journeys`.
+**Status:** all ten tests are written and in pull request 7 (in the private archive of this repo), from the branch `e2e-core-journeys`.
 
 ## What happened (22 December 2026)
 
