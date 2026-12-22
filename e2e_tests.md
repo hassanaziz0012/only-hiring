@@ -307,5 +307,5 @@ Today's sample jobs have fixed dates, include no likely scam, and are too short 
 - [x] Step B is done
 - [x] Tests 7 to 10 are written, verified and committed
 - [x] Every test failed when its feature was broken on purpose, and every break was undone
-- [ ] The full suite passes twice in a row locally, and once on GitHub
-- [ ] Hassan has a short report: what was added, any real bugs found, and anything skipped
+- [x] The full suite passes twice in a row locally, and once on GitHub
+- [x] Hassan has a short report: what was added, any real bugs found, and anything skipped
