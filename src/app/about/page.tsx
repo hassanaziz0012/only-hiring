@@ -308,23 +308,18 @@ export default async function AboutPage() {
                   <RemovalContact lead="Wrote one of these posts and want it gone?" />
                 </div>
               )}
-              <div>
-                <h3 className="text-lead font-bold">Open source</h3>
-                <p className="mt-2">
-                  This website&apos;s code is open source under the MIT license
-                  {SOURCE_URL ? (
-                    <>
-                      {" "}
-                      (
-                      <a className="link font-bold" href={SOURCE_URL}>
-                        source
-                      </a>
-                      )
-                    </>
-                  ) : null}
-                  . The job-collection pipeline isn&apos;t part of it.
-                </p>
-              </div>
+              {SOURCE_URL && (
+                <div>
+                  <h3 className="text-lead font-bold">Open source</h3>
+                  <p className="mt-2">
+                    This website&apos;s code is open source under the MIT license (
+                    <a className="link font-bold" href={SOURCE_URL}>
+                      source
+                    </a>
+                    ). The job-collection pipeline isn&apos;t part of it.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </section>
