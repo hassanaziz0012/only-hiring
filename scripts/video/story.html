@@ -24,7 +24,19 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:P;font-weight:700;le
 .in{position:absolute;inset:0;transform-origin:540px 0;transform:translateY(-104px) scale(.76)}
 #girl{position:absolute;left:146px;top:964px;width:720px;height:1280px;transform-origin:50% 76%}
 #girl img{position:absolute;inset:0;width:100%;height:100%;visibility:hidden}
-#girl img.eyes{clip-path:inset(24.5% 34% 68.2% 34%)}
+#girl img.eyes{clip-path:inset(25% 34% 66.8% 34%)}
+/* Scenes built from a story file: the pieces stack up and stay centred. */
+.col{position:absolute;left:60px;right:60px;top:300px;height:920px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;text-align:center}
+.col>*{text-wrap:balance}
+.col.lit{color:#fff}
+.b-head{font-size:92px;line-height:1.05;max-width:900px}
+.lit .b-head{color:#c3edce}
+.b-huge{font-size:360px;line-height:.86;letter-spacing:-.065em}
+.b-card{background:#fff;border-radius:44px;padding:50px 56px 56px;width:920px;text-align:left;box-shadow:0 30px 80px rgba(0,0,0,.18)}
+.b-line{background:#0a0a0a;color:#fff;border-radius:30px;padding:20px 38px 26px;font-size:70px;line-height:1.08;max-width:920px}
+.b-hot{background:#d5202f;color:#fff;border-radius:30px;padding:20px 40px 28px;font-size:78px;line-height:1.05;max-width:920px}
+.b-stamp{color:#fff;background:#d5202f;border:12px solid #fff;border-radius:36px;padding:14px 44px 26px;font-size:112px;line-height:1;letter-spacing:-.045em}
+.b-button{background:#c3edce;color:#0a0a0a;font-size:84px;padding:26px 52px 34px;border-radius:36px}
 #cap{position:absolute;left:0;right:0;top:896px;text-align:center;z-index:99}
 #cap span{display:inline-block;white-space:nowrap;font-size:112px;line-height:1;color:#fff;-webkit-text-stroke:20px #0a0a0a;paint-order:stroke fill;letter-spacing:-.02em}
 #cap b.on{color:#ffd84a}
@@ -45,9 +57,9 @@ const pop=(e,t,at,d=.32,from=.4)=>{const l=t-at;e.style.opacity=cl(l/.07);e.styl
 const slam=(e,t,at,r=0)=>{const l=t-at;e.style.opacity=cl(l/.05);e.style.transform=`rotate(${r}deg) scale(${1+1.6*(1-out(l/.2))})`};
 const rise=(e,t,at)=>{const k=back((t-at)/.4);e.style.opacity=cl((t-at)/.1);e.style.transform=`translateY(${(1-k)*110}px)`};
 for(let i=0;i<5;i++){const b=document.createElement('div');b.className='a';b.style.cssText='background:#1f6b3a;color:#fff;font-size:58px;padding:12px 26px 18px;border-radius:16px;top:860px';b.textContent='$30';$('bills').append(b)}
-const hits=[C.scam,C.wait,C.what,C.no,C.nope,C.bye,C.close];
+let hits=[C.scam,C.wait,C.what,C.no,C.nope,C.bye,C.close];
 // Her expression at each point in the script.
-const P=[['excited',0],['smug',C.scam-.45],['neutral',C.okay],['excited',C.amazing-.45],['smug',C.but],['unimpressed',C.thirty-.1],['shocked',C.wait],['smug',C.oh],['unimpressed',C.message-.05],['wave',C.bye-.12],['sincere',C.seriously+.25],['excited',D.voiceEnd+.25],['wave',D.voiceEnd+1.3]];
+let P=[['excited',0],['smug',C.scam-.45],['neutral',C.okay],['excited',C.amazing-.45],['smug',C.but],['unimpressed',C.thirty-.1],['shocked',C.wait],['smug',C.oh],['unimpressed',C.message-.05],['wave',C.bye-.12],['sincere',C.seriously+.25],['excited',D.voiceEnd+.25],['wave',D.voiceEnd+1.3]];
 const pics={};for(const[k,src]of Object.entries(D.pics)){const i=pics[k]=new Image();i.src=src;if(k.endsWith('-blink'))i.className='eyes';$('girl').append(i)}
 const blinkAt=t=>{const n=Math.floor(t/2.6),s=n*2.6+.7+(n*7%5)*.28;return t>=s&&t<s+.13};
 const girl=(t,sh)=>{let i=P.length-1;while(i&&t<P[i][1])i--;const[p,s]=P[i],l=t-s,f=Math.floor(t*30+.01);
@@ -59,7 +71,7 @@ const girl=(t,sh)=>{let i=P.length-1;while(i&&t<P[i][1])i--;const[p,s]=P[i],l=t-
  const q=i||t<.6?Math.exp(-l*9)*Math.cos(l*26):0,big=p==='shocked'?.07*back(l/.25):0,wag=p==='wave'?Math.sin(l*11)*1.6:0;
  $('girl').style.transform=`translate(${Math.sin(t*88)*12*sh}px,${-e*12+(p==='shocked'?70:0)+(1-out(i?1:(t+.12)/.35))*500}px) rotate(${Math.sin(t*1.7)*.8+wag}deg) scale(${1+big+.045*q},${1+big-.07*q+.006*Math.sin(t*3.2)})`};
 document.querySelectorAll('.s').forEach(s=>{const d=document.createElement('div');d.className='in';d.append(...s.childNodes);s.append(d)});
-const S=[['s1',0],['s2',C.okay],['s3',C.wait],['s4',C.you],['s5',C.oh],['s6',C.no],['s7',C.seriously],['s8',D.voiceEnd+.25]];
+let S=[['s1',0],['s2',C.okay],['s3',C.wait],['s4',C.you],['s5',C.oh],['s6',C.no],['s7',C.seriously],['s8',D.voiceEnd+.25]];
 const F={
 s1(t){$('big').textContent='$'+Math.round(45*out((t-.15)/(C.pays45+.35)));$('big').style.color='#fff';$('big').style.transform=`scale(${1+.04*t})`;pop($('hr'),t,C.hour-.15);slam($('stamp'),t,C.scam,-9);$('s1').style.background=t>=C.scam?'#8a1823':'#0d1410'},
 s2(t){rise($('card'),t,C.okay);rise($('l0'),t,C.data-.05);rise($('l1'),t,C.work+.1);rise($('l2'),t,C.noexp-.05);rise($('l3'),t,C.start-.05);const z=out((t-C.amazing)/.3)*(1-out((t-C.amazing-.5)/.4));$('l1').style.transform+=` scale(${1+.18*z}) rotate(${-4*z}deg)`;const h=t>=C.thirty-.1;$('l4').style.display=h?'block':'none';if(h)pop($('l4'),t,C.thirty-.1,.35,.2);const k=out((t-C.but)/.8);$('card').style.transform+=` scale(${1+.05*k})`;$('s2').style.background=t>=C.thirty-.1?'#f8c7c9':'#c3edce'},
@@ -69,12 +81,23 @@ s5(t){rise($('tg'),t,C.oh);const on=t>=C.message-.05;const dots='•'.repeat(1+M
 s6(t){slam($('n1'),t,C.no,-4);slam($('n2'),t,C.nope,3);slam($('n3'),t,C.bye,-3)},
 s7(t){const c=t>=C.close-.05;$('t7').style.display=c?'none':'block';rise($('t7'),t,C.if-.1);if(t<C.if-.1)$('t7').style.opacity=0;rise($('win'),t,C.seriously);const p=cl((t-C.close)/.35);if(p>0){$('win').style.transform=`translateY(${p*p*900}px) rotate(${p*8}deg)`}$('x').style.transform=`scale(${1+.25*Math.max(0,Math.sin((t-C.close+.5)*9))*(t>C.close-.5)})`;$('close').style.display=c?'block':'none';slam($('close'),t,C.close-.05,0)},
 s8(t){const b=D.voiceEnd+.25;rise($('b8'),t,b);rise($('p8'),t,b+.2);pop($('k8'),t,b+.45);if(t>b+.9)$('k8').style.transform=`scale(${1+.04*Math.sin((t-b-.9)*7)})`}};
-window.meta={duration:D.voiceEnd+2.9,hits,cuts:S.slice(1).map(s=>s[1])};
+// A story file (D.beats) replaces the hand-made scenes above: each beat can start a scene, add pieces to it and change her expression.
+if(D.beats){P=[];S=[];hits=[];let col,items;
+ for(const b of D.beats){const s=S.length||P.length?Math.max(0,b.s-.06):0;
+  if(b.scene){const id='b'+S.length,el=document.createElement('div'),list=items=[];el.className='s';el.id=id;el.style.background=b.scene;const n=parseInt(b.scene.slice(1),16),dark=(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11<130;
+   el.innerHTML=`<div class="in"><div class="col${dark?' lit':''}"></div></div>`;$('cam').append(el);col=el.querySelector('.col');S.push([id,s]);
+   F[id]=t=>{for(const[e,at,k]of list)(k==='stamp'||k==='hot')?slam(e,t,at,k==='stamp'?-5:-2):k==='card'||k==='line'?rise(e,t,at):pop(e,t,at,.32,.6)}}
+  for(const x of b.show||[]){const k=['head','huge','card','line','hot','stamp','button'].find(k=>x[k]),e=document.createElement('div');e.className='b-'+k;
+   if(k==='card'){const ti=document.createElement('div'),pay=document.createElement('div');ti.className='ti';ti.style.marginTop=0;ti.textContent=x.card;pay.className='pay';pay.textContent=x.pay;e.append(ti,pay)}else e.textContent=x[k];
+   col.append(e);items.push([e,s,k])}
+  if(b.pose)P.push([b.pose,s]);if(b.hit)hits.push(b.s)}}
+window.fit=()=>{for(const e of document.querySelectorAll('.b-huge')){const s=e.closest('.s');s.style.display='block';let f=360;while(f>90&&(e.scrollWidth>960||e.offsetHeight>f*1.9||e.parentNode.scrollHeight>920)){f-=10;e.style.fontSize=f+'px'}s.style.display='none'}};
+window.meta={duration:D.voiceEnd+(D.beats?1.8:2.9),hits,cuts:S.slice(1).map(s=>s[1])};
 window.seek=(t,bare)=>{let i=S.length-1;while(t<S[i][1])i--;S.forEach((s,k)=>$(s[0]).style.display=k===i?'block':'none');F[S[i][0]](t);
  let sh=0;for(const h of hits)if(t>=h&&t<h+.35)sh=Math.max(sh,1-(t-h)/.35);const l=t-S[i][1];const z=1.0+.012*Math.min(l,4)+(i?.06*(1-out(l/.3)):0);
  $('cam').style.transform=`translate(${Math.sin(t*95)*16*sh}px,${Math.cos(t*81)*16*sh}px) scale(${z+.03*sh})`;
  girl(t,sh);
  const cap=$('cap').firstChild;let c=null;if(!bare)D.caps.forEach((x,k)=>{const n=D.caps[k+1];if(t>=x.s-.04&&t<Math.min(x.e+.35,n?n.s-.04:1e9))c=x});cap.style.display=c?'inline-block':'none';
  if(c){const w=Math.max(0,c.words.filter(x=>t>=x.s-.02).length-1);cap.innerHTML=c.words.map((x,k)=>`<b class="${k===w?'on':''}">${x.w}</b>`).join(' ');cap.style.fontSize='112px';let f=112;while(f>60&&cap.scrollWidth>900){f-=4;cap.style.fontSize=f+'px'}cap.style.transform=`scale(${.85+.15*back((t-c.s+.04)/.16)})`}};
-Promise.all([document.fonts.ready,...Object.values(pics).map(i=>i.decode())]).then(()=>{seek(0);window.ready=true});
+Promise.all([document.fonts.ready,...Object.values(pics).map(i=>i.decode())]).then(()=>{fit();seek(0);window.ready=true});
 </script>

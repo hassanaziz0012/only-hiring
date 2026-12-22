@@ -33,14 +33,14 @@ def cutout(bgr):
 MOUTH = (0.507, 0.348, 0.066, 0.026)
 SCREAM = (0.507, 0.3505, 0.068, 0.0285)
 LIPS = (0.507, 0.3495, 0.044, 0.0165)  # just the mouth, for when it is shrunk and the chin has to stay
-EYES = (0.5, 0.281, 0.15, 0.034)
+LEFT_EYE, RIGHT_EYE = (0.418, 0.297, 0.074, 0.033), (0.580, 0.287, 0.074, 0.033)
 CLIPS = (0.636, 0.2285, 0.036, 0.024)
 # version: (picture it is taken from, area, size)
 BORROW = {
     "neutral-open": ("sincere-open", MOUTH, 1), "smug-open": ("sincere-open", MOUTH, 0.9), "unimpressed-open": ("sincere-open", LIPS, 0.75),
     "sincere-open": ("sincere-open", MOUTH, 1), "wave-open": ("excited", MOUTH, 1), "excited-closed": ("neutral", MOUTH, 1),
     "shocked-closed": ("sincere-open", SCREAM, 1),
-    **{f"{p}-blink": ("neutral-blink", EYES, 1) for p in POSES if p != "shocked"},
+    **{f"{p}-blink": ("neutral-blink", LEFT_EYE, 1) for p in POSES if p != "shocked"},
 }
 
 
@@ -78,6 +78,8 @@ for pose in POSES:
     for name, (donor, area, size) in BORROW.items():
         if name.split("-")[0] == pose and donor in art:
             todo[name], info = borrow(art[pose], art[donor], area, size)
+            if area is LEFT_EYE:
+                todo[name], _ = borrow(todo[name], art[donor], RIGHT_EYE, size)
             print(name, "from", donor, info)
     for name, img in todo.items():
         rgba = cutout(img)
