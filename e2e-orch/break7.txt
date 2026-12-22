@@ -1,0 +1,1 @@
+in `src/components/account/AccountDialog.tsx`, close the dialog without calling `deleteUser`.

@@ -1,0 +1,10 @@
+10. The job list fails to load
+
+**In plain English:** Checks that people still see jobs or a clear message when the connection fails, because a blank page looks like the site is dead.
+
+- **File:** `e2e/board-offline.spec.ts`
+- **Must check, with `/api/board` blocked:**
+  - the home page still shows its first jobs
+  - a filtered link says the list didn't load and suggests reloading
+  - after unblocking it and reloading, the filtered jobs appear
+- **Break to try:** in `src/components/board/JobBoard.tsx`, ignore the failure, so the page says "Loading" forever.

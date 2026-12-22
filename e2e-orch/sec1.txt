@@ -1,0 +1,12 @@
+1. Find a job
+
+**In plain English:** Checks that searching and filtering show the right jobs, because finding a job is the main reason people visit.
+
+- **File:** `e2e/board.spec.ts`
+- **Must check:**
+  - searching for a job's title shows that job and hides an unrelated one
+  - filtering by role and work mode together shows only jobs that match both
+  - reloading keeps the same filters and results
+  - opening the same link in a fresh browser shows the same results
+  - "Clear filters" brings the hidden jobs back
+- **Break to try:** in `src/components/board/filters.ts`, make `matches` ignore the selected filters.

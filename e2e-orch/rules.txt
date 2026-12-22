@@ -1,0 +1,11 @@
+Rules:
+- Read AGENTS.md, e2e/setup.ts, e2e/env.ts and e2e/auth.spec.ts first. Reuse their helpers and style.
+- Find things the way a person does: getByRole, getByLabel and visible text. No CSS classes.
+- Check outcomes, not exact job totals, styling or marketing copy.
+- Wait with expect(...) or expect.poll(...). Never use fixed sleeps.
+- Give each test its own visitor address with visitorIp, using a file number no other spec uses (grep e2e/ for visitorIp to see which numbers are taken). Use uniqueEmail for accounts, and quietNewsletterPrompt to keep the popup away.
+- Never call a real outside service. Check the Reddit link's address without opening it.
+- Don't change app code (src/, worker/, public/, scripts/). If the app looks broken, stop and report it: the test may have found a real bug.
+- Don't commit, push or deploy. Leave feedback-modal-live.png, e2e_tests.md and other untracked files alone.
+- Run only ONE playwright run at a time. Commands: `npx playwright test e2e/<file> --trace off` (fresh build) or `E2E_KEEP_BUILD=1 npx playwright test e2e/<file> --trace off` (reuse last build; only when nothing in src/ or e2e/fixtures/ or e2e/setup.ts changed). Redirect output to a log file and read only the tail.
+- Do not run any sleep longer than a few seconds.

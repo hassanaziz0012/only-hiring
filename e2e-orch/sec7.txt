@@ -1,0 +1,12 @@
+7. Delete an account
+
+**In plain English:** Checks that deleting an account really removes the person's data and needs the right password, because this is a privacy promise.
+
+- **File:** `e2e/delete-account.spec.ts`
+- **Must check:**
+  - a wrong password shows an error, and the account still exists
+  - the right password signs the person out
+  - the user, their sign-in details and their applied jobs are gone from the database
+  - the old email and password no longer work
+- **Watch for:** sign-in attempts are limited for each visitor address. Wait for the app's response between attempts.
+- **Break to try:** in `src/components/account/AccountDialog.tsx`, close the dialog without calling `deleteUser`.
