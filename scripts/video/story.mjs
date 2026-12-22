@@ -1,8 +1,8 @@
 // The scam-quiz video told as a story: one continuous voice take, with pictures that react to its words.
 //   node scripts/video/story.mjs take.wav take.words.json out-dir name [--stills]
 // words.json comes from align.py. Draft: the scenes are written for the data-entry scenario's script only.
-import { spawn } from "node:child_process";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
@@ -27,7 +27,9 @@ for (const s of sentences) {
   }
 }
 const m = words.findIndex((w) => w.w === "Message");
-const data = { cues, caps, msg: words.slice(m, m + 6), voiceEnd: words.at(-1).e };
+const pics = {};
+for (const f of await readdir(join(here, "mascot"))) if (f.endsWith(".webp")) pics[f.slice(0, -5)] = `data:image/webp;base64,${(await readFile(join(here, "mascot", f))).toString("base64")}`;
+const data = { pics, ...lips(wav), cues, caps, msg: words.slice(m, m + 6), voiceEnd: words.at(-1).e };
 const font = await Promise.all(["400", "700"].map(async (w) => `@font-face{font-family:P;font-weight:${w};src:url(data:font/ttf;base64,${(await readFile(join(root, `src/app/fonts/PilcrowRounded-${w}.ttf`))).toString("base64")})}`));
 const html = (await readFile(join(here, "story.html"), "utf8")).replace("/*FONT*/", () => font.join("")).replace("/*DATA*/0", () => JSON.stringify(data));
 const browser = await chromium.launch({ channel: "chrome" });
@@ -51,6 +53,19 @@ if (stills) {
   await rm(frames, { recursive: true, force: true });
 }
 await browser.close();
+/** How loud the voice is in each frame (0 to 1), and whether her mouth is open, so it moves with the real audio. */
+function lips(path) {
+  const pcm = execFileSync("ffmpeg", ["-loglevel", "error", "-i", path, "-ac", "1", "-ar", "15360", "-f", "s16le", "-"], { maxBuffer: 1e9 }), step = 15360 / FPS;
+  const rms = Array.from({ length: Math.floor(pcm.length / 2 / step) }, (_, f) => { let s = 0; for (let i = 0; i < step; i++) s += pcm.readInt16LE((f * step + i) * 2) ** 2; return Math.sqrt(s / step); });
+  const top = [...rms].sort((a, b) => a - b)[Math.floor(rms.length * 0.95)], loud = rms.map((v) => Math.min(1, v / top)), mouth = [];
+  // Drawn on twos, like TV anime: open on the louder part of each syllable.
+  for (let f = 0; f < loud.length; f += 2) {
+    const near = loud.slice(Math.max(0, f - 5), f + 7), mean = near.reduce((a, b) => a + b, 0) / near.length, v = Math.max(loud[f], loud[f + 1] ?? 0);
+    const open = v > 0.14 && v > mean * 0.95 && !(mouth[f - 1] && mouth[f - 3] && mouth[f - 5]);
+    mouth.push(open, open);
+  }
+  return { mouth, loud: loud.map((v) => Math.round(v * 100) / 100) };
+}
 function run(cmd, args) { return new Promise((ok, fail) => spawn(cmd, args, { stdio: "inherit" }).on("exit", (c) => (c ? fail(new Error(`${cmd} exited ${c}`)) : ok()))); }
 /** A bouncy beat with a whoosh at each cut and a thump at each hit, made here so no one else's music is in it. */
 function soundtrack({ duration, cuts, hits }) {

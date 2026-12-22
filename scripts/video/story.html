@@ -20,7 +20,12 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:P;font-weight:700;le
 .nope{font-size:330px;line-height:.9;letter-spacing:-.06em;color:#fff}
 .tab{left:90px;width:860px;height:150px;background:#fff;border-radius:44px 44px 0 0;display:flex;align-items:center;justify-content:space-between;padding:0 44px;font-size:50px}
 .x{width:92px;height:92px;border-radius:50%;background:#d5202f;color:#fff;display:flex;align-items:center;justify-content:center;font-size:62px;line-height:1;padding-bottom:8px}
-#cap{position:absolute;left:0;right:0;top:1330px;text-align:center;z-index:99}
+/* The scenes sit in the top half, the captions under them, and the mascot below that. */
+.in{position:absolute;inset:0;transform-origin:540px 0;transform:translateY(-104px) scale(.76)}
+#girl{position:absolute;left:146px;top:964px;width:720px;height:1280px;transform-origin:50% 76%}
+#girl img{position:absolute;inset:0;width:100%;height:100%;visibility:hidden}
+#girl img.eyes{clip-path:inset(24.5% 34% 68.2% 34%)}
+#cap{position:absolute;left:0;right:0;top:896px;text-align:center;z-index:99}
 #cap span{display:inline-block;white-space:nowrap;font-size:112px;line-height:1;color:#fff;-webkit-text-stroke:20px #0a0a0a;paint-order:stroke fill;letter-spacing:-.02em}
 #cap b.on{color:#ffd84a}
 </style><body><div id="cam">
@@ -28,11 +33,11 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:P;font-weight:700;le
 <div class="s" id="s2" style="background:#c3edce"><div class="a card" id="card" style="top:330px"><div class="top"><i></i>Example post, based on real patterns</div><div class="ti" id="l0">Data entry, work from home</div><div class="pay" id="l1">$45/hr</div><div class="li" id="l2">No experience needed</div><div class="li" id="l3">Start today</div><div class="li" id="l4"><span class="hot">Buy a $30 training kit first</span></div></div></div>
 <div class="s" id="s3" style="background:#ffd84a"><div class="a c" id="wait" style="top:430px;font-size:300px;line-height:.88;letter-spacing:-.06em">WAIT,<br>WHAT?</div></div>
 <div class="s" id="s4" style="background:#8a1823"><div class="a c" id="q4" style="top:330px;color:#fff;font-size:120px;line-height:1">You're paying<br>THEM?</div><div class="a node" style="left:80px;top:740px;background:#c3edce">YOU</div><div class="a node" style="left:640px;top:740px;background:#0a0a0a;color:#fff" id="them">THEM</div><div id="bills"></div></div>
-<div class="s" id="s5" style="background:#229ed9"><div class="a" id="tg" style="left:80px;top:360px;color:#fff;font-size:64px">Telegram</div><div class="a bub" id="bub" style="top:480px"></div></div>
+<div class="s" id="s5" style="background:#229ed9"><div class="a" id="tg" style="left:80px;top:500px;color:#fff;font-size:72px">Telegram</div><div class="a bub" id="bub" style="top:630px"></div></div>
 <div class="s" id="s6" style="background:#d5202f"><div class="a c nope" id="n1" style="top:350px">NO</div><div class="a c nope" id="n2" style="top:640px;font-size:290px">NOPE</div><div class="a c nope" id="n3" style="top:920px;font-size:290px;color:#ffd84a">BYE</div></div>
 <div class="s" id="s7" style="background:#c3edce"><div class="a" id="t7" style="left:90px;width:880px;top:330px;font-size:132px;line-height:.98;letter-spacing:-.045em">If a job wants your money <span style="color:#8a1823">before you've made any</span></div><div id="win"><div class="a tab" style="top:900px"><span>Data entry, $45/hr</span><span class="x" id="x">×</span></div><div class="a" style="left:90px;width:860px;top:1050px;height:210px;background:#fff;opacity:.6"></div></div><div class="a c" id="close" style="top:480px;font-size:270px;line-height:.88;letter-spacing:-.06em">Close<br>the tab.</div></div>
 <div class="s" id="s8" style="background:#1f6b3a;color:#fff"><div class="a" id="b8" style="left:90px;top:420px;font-size:250px;line-height:.88;letter-spacing:-.06em">Only<br>Hiring</div><div class="a" id="p8" style="left:90px;width:860px;top:930px;font-size:68px;line-height:1.15;font-weight:400">Got a job offer? Paste it into our free scam checker.</div><div class="a" id="k8" style="left:90px;top:1200px;background:#c3edce;color:#0a0a0a;font-size:78px;padding:26px 48px 32px;border-radius:36px">Link in bio</div></div>
-</div><div id="cap"><span></span></div><script>
+</div><div id="girl"></div><div id="cap"><span></span></div><script>
 const D=/*DATA*/0,$=i=>document.getElementById(i),C=D.cues;
 const cl=x=>Math.max(0,Math.min(1,x)),out=x=>1-Math.pow(1-cl(x),4);
 const back=x=>{x=cl(x);return 1+2.7*Math.pow(x-1,3)+1.7*Math.pow(x-1,2)}; // overshoots, then settles
@@ -41,6 +46,19 @@ const slam=(e,t,at,r=0)=>{const l=t-at;e.style.opacity=cl(l/.05);e.style.transfo
 const rise=(e,t,at)=>{const k=back((t-at)/.4);e.style.opacity=cl((t-at)/.1);e.style.transform=`translateY(${(1-k)*110}px)`};
 for(let i=0;i<5;i++){const b=document.createElement('div');b.className='a';b.style.cssText='background:#1f6b3a;color:#fff;font-size:58px;padding:12px 26px 18px;border-radius:16px;top:860px';b.textContent='$30';$('bills').append(b)}
 const hits=[C.scam,C.wait,C.what,C.no,C.nope,C.bye,C.close];
+// Her expression at each point in the script.
+const P=[['excited',0],['smug',C.scam-.45],['neutral',C.okay],['excited',C.amazing-.45],['smug',C.but],['unimpressed',C.thirty-.1],['shocked',C.wait],['smug',C.oh],['unimpressed',C.message-.05],['wave',C.bye-.12],['sincere',C.seriously+.25],['excited',D.voiceEnd+.25],['wave',D.voiceEnd+1.3]];
+const pics={};for(const[k,src]of Object.entries(D.pics)){const i=pics[k]=new Image();i.src=src;if(k.endsWith('-blink'))i.className='eyes';$('girl').append(i)}
+const blinkAt=t=>{const n=Math.floor(t/2.6),s=n*2.6+.7+(n*7%5)*.28;return t>=s&&t<s+.13};
+const girl=(t,sh)=>{let i=P.length-1;while(i&&t<P[i][1])i--;const[p,s]=P[i],l=t-s,f=Math.floor(t*30+.01);
+ const talk=D.mouth[f]&&t<D.voiceEnd+.1,e=D.loud[f]||0,
+ // Shocked and excited are drawn mouth-open, so they hold that when she isn't talking.
+ idle=e<.08&&(p==='shocked'||t>D.voiceEnd),body=(idle?0:pics[p+(talk?'-open':'-closed')])||pics[p],eyes=blinkAt(t)&&l>.3&&pics[p+'-blink'];
+ for(const k in pics)pics[k].style.visibility=pics[k]===body||pics[k]===eyes?'visible':'hidden';
+ // A squash when the expression changes, a small bounce with her voice, and slow breathing.
+ const q=i||t<.6?Math.exp(-l*9)*Math.cos(l*26):0,big=p==='shocked'?.07*back(l/.25):0,wag=p==='wave'?Math.sin(l*11)*1.6:0;
+ $('girl').style.transform=`translate(${Math.sin(t*88)*12*sh}px,${-e*12+(p==='shocked'?70:0)+(1-out(i?1:(t+.12)/.35))*500}px) rotate(${Math.sin(t*1.7)*.8+wag}deg) scale(${1+big+.045*q},${1+big-.07*q+.006*Math.sin(t*3.2)})`};
+document.querySelectorAll('.s').forEach(s=>{const d=document.createElement('div');d.className='in';d.append(...s.childNodes);s.append(d)});
 const S=[['s1',0],['s2',C.okay],['s3',C.wait],['s4',C.you],['s5',C.oh],['s6',C.no],['s7',C.seriously],['s8',D.voiceEnd+.25]];
 const F={
 s1(t){$('big').textContent='$'+Math.round(45*out((t-.15)/(C.pays45+.35)));$('big').style.color='#fff';$('big').style.transform=`scale(${1+.04*t})`;pop($('hr'),t,C.hour-.15);slam($('stamp'),t,C.scam,-9);$('s1').style.background=t>=C.scam?'#8a1823':'#0d1410'},
@@ -55,7 +73,8 @@ window.meta={duration:D.voiceEnd+2.9,hits,cuts:S.slice(1).map(s=>s[1])};
 window.seek=(t,bare)=>{let i=S.length-1;while(t<S[i][1])i--;S.forEach((s,k)=>$(s[0]).style.display=k===i?'block':'none');F[S[i][0]](t);
  let sh=0;for(const h of hits)if(t>=h&&t<h+.35)sh=Math.max(sh,1-(t-h)/.35);const l=t-S[i][1];const z=1.0+.012*Math.min(l,4)+(i?.06*(1-out(l/.3)):0);
  $('cam').style.transform=`translate(${Math.sin(t*95)*16*sh}px,${Math.cos(t*81)*16*sh}px) scale(${z+.03*sh})`;
+ girl(t,sh);
  const cap=$('cap').firstChild;let c=null;if(!bare)D.caps.forEach((x,k)=>{const n=D.caps[k+1];if(t>=x.s-.04&&t<Math.min(x.e+.35,n?n.s-.04:1e9))c=x});cap.style.display=c?'inline-block':'none';
  if(c){const w=Math.max(0,c.words.filter(x=>t>=x.s-.02).length-1);cap.innerHTML=c.words.map((x,k)=>`<b class="${k===w?'on':''}">${x.w}</b>`).join(' ');cap.style.fontSize='112px';let f=112;while(f>60&&cap.scrollWidth>900){f-=4;cap.style.fontSize=f+'px'}cap.style.transform=`scale(${.85+.15*back((t-c.s+.04)/.16)})`}};
-document.fonts.ready.then(()=>{seek(0);window.ready=true});
+Promise.all([document.fonts.ready,...Object.values(pics).map(i=>i.decode())]).then(()=>{seek(0);window.ready=true});
 </script>
