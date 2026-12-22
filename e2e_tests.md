@@ -16,7 +16,7 @@ Ten new Playwright tests for the core of the app: finding a job, trusting it, ap
 | `d7d6df2` | Test 2, `e2e/job-page.spec.ts`. Passed first round. |
 | `fa9668f` | Test 3, `e2e/scam-protection.spec.ts`. Passed first round; Claude removed one marketing-copy assertion. |
 
-Full suite last passed on a fresh build at test 1 (62 tests). Tests 2 and 3 were checked with their related specs only, so run the full suite once before test 4.
+Full suite last passed on 22 December, on a fresh clone after test 3 (70 tests).
 
 **Decisions:** Hassan chose not to make GitHub block merges to `main` until the tests pass. Nothing else is waiting on him.
 
