@@ -1,0 +1,97 @@
+// Sending feedback from the header's Feedback dialog: it's saved in the feedback table and emailed once (to
+// REMOVAL_EMAIL, through the fake Resend) with the message and any reply address. If the request fails, the dialog
+// says so and keeps the typed message, and trying again works. Every message is unique, so the tests find only their
+// own rows and emails.
+
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { quietNewsletterPrompt, REMOVAL_EMAIL, sentEmails, sql, uniqueEmail, visitorIp } from "./env";
+
+let counter = 0;
+
+test.beforeEach(async ({ context }, testInfo) => {
+  const n = counter++;
+  await context.setExtraHTTPHeaders({ "cf-connecting-ip": visitorIp(14, testInfo.workerIndex, n) });
+  await quietNewsletterPrompt(context);
+  // Keep the dialog from opening by itself on a slow run.
+  await context.addInitScript(() => localStorage.setItem("oh-feedback-prompted-at", String(Date.now())));
+});
+
+type FeedbackRow = { message: string; reply_email: string | null; emailed: boolean };
+type FeedbackEmail = { text?: string; reply_to?: string };
+
+const dialog = (page: Page) => page.getByRole("dialog");
+const messageBox = (page: Page) => dialog(page).getByRole("textbox", { name: "Your feedback" });
+const emailBox = (page: Page) => dialog(page).getByRole("textbox", { name: /^Email/ });
+const sendButton = (page: Page) => dialog(page).getByRole("button", { name: "Send feedback" });
+const thanks = (page: Page) => dialog(page).getByRole("heading", { name: /Thanks/ });
+
+const uniqueMessage = () => `The salary filter is hard to find. e2e ${randomUUID()}`;
+const rows = (message: string) => sql<FeedbackRow>("SELECT message, reply_email, emailed FROM feedback WHERE message = $1", [message]);
+const emails = (message: string) => sentEmails(REMOVAL_EMAIL).filter((email) => email.text?.includes(message)) as FeedbackEmail[];
+
+/** Opens a page and its Feedback dialog. The button does nothing until the page hydrates, so it's clicked until it does. */
+async function openFeedback(page: Page) {
+  await page.goto("/about");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Feedback", exact: true }).click();
+    await expect(messageBox(page)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
+
+test("a message with a reply address is thanked, saved and emailed once", async ({ page }) => {
+  const message = uniqueMessage();
+  const reply = uniqueEmail("feedback");
+  await openFeedback(page);
+
+  await messageBox(page).fill(message);
+  await emailBox(page).fill(reply);
+  await sendButton(page).click();
+
+  await expect(thanks(page)).toBeVisible();
+  // The Worker answers only after saving and emailing, so both are there once the thank-you is.
+  expect(await rows(message)).toEqual([{ message, reply_email: reply, emailed: true }]);
+  const sent = emails(message);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].text).toContain(reply);
+  expect(sent[0].reply_to).toBe(reply);
+});
+
+test("a message without a reply address is saved and emailed without one", async ({ page }) => {
+  const message = uniqueMessage();
+  await openFeedback(page);
+
+  await messageBox(page).fill(message);
+  await sendButton(page).click();
+
+  await expect(thanks(page)).toBeVisible();
+  expect(await rows(message)).toEqual([{ message, reply_email: null, emailed: true }]);
+  const sent = emails(message);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].reply_to).toBeUndefined();
+});
+
+test("a failed request shows an error, keeps the message, and trying again works", async ({ page }) => {
+  const message = uniqueMessage();
+  const reply = uniqueEmail("feedback-retry");
+  await openFeedback(page);
+  await messageBox(page).fill(message);
+  await emailBox(page).fill(reply);
+
+  await page.route("**/api/feedback", (route) => route.abort());
+  await sendButton(page).click();
+
+  await expect(dialog(page).getByRole("alert")).toContainText("Couldn't send that");
+  await expect(messageBox(page)).toHaveValue(message);
+  await expect(emailBox(page)).toHaveValue(reply);
+  await expect(thanks(page)).toBeHidden();
+  expect(await rows(message)).toEqual([]);
+  expect(emails(message)).toHaveLength(0);
+
+  await page.unroute("**/api/feedback");
+  await sendButton(page).click();
+
+  await expect(thanks(page)).toBeVisible();
+  expect(await rows(message)).toEqual([{ message, reply_email: reply, emailed: true }]);
+  expect(emails(message)).toHaveLength(1);
+});
