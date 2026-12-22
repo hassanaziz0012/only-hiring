@@ -10,12 +10,10 @@ Ten new Playwright tests for the core of the app: finding a job, trusting it, ap
 - Every break listed for tests 4 to 10 was built into one throwaway copy of the site. Each made its own test fail, and the tests for untouched features still passed.
 - On a slow laptop each test database query took about 560 ms, because Neon's proxy checks the password on every query. `e2e/fast-password-check.sql` cuts it to about 60 ms.
 
-**Bugs found in the site, not fixed yet:**
+**Bugs the tests found in the site, both fixed in the same pull request:**
 
-1. **Unticking "Applied" can come back.** While signed in, untick a job and reload or leave before the server answers. The browser treats the interrupted request as a failed save and puts the tick back, then trusts that copy for up to 30 minutes. The account itself is right. The cause is the `catch` in `setApplied`, `src/lib/applied.ts`.
-2. **The newsletter box on the board can lose a typed email.** The box sits after the fifth job. When the full list replaces the first few jobs, the box is recreated empty. Clicking into the box is one of the things that starts loading that list. See `src/components/board/JobBoard.tsx`.
-
-The tests wait past both, so they don't fail because of them. When a bug is fixed, remove its wait (`applied.spec.ts`, `newsletter.spec.ts`) or add a test for it.
+1. **Unticking "Applied" could come back.** While signed in, untick a job and reload or leave before the server answers. The browser treated the interrupted request as a failed save and put the tick back, then trusted that copy for up to 30 minutes. Fixed in `setApplied`, `src/lib/applied.ts`, and tested in `applied.spec.ts`.
+2. **The newsletter box on the board could lose a typed email.** The server groups jobs by UTC day, and the page regroups them by the visitor's own day as it starts. That can recreate the box, and an email typed before then was wiped. The box now remembers it (`useSignupMemory` in `NewsletterForm.tsx`), tested in `newsletter.spec.ts`.
 
 ## Implementation plan
 

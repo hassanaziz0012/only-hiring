@@ -169,10 +169,8 @@ test.describe("signing up on the site", () => {
   test("the box on the board signs up, and the link confirms", async ({ page }) => {
     const email = uniqueEmail("board");
     await page.goto("/");
-    // The full list replaces the first few jobs when it arrives, and recreates this box empty. Older posts only show
-    // once it's here.
+    // Older posts only show once React is running, and the button does nothing useful before that.
     await expect(page.getByText("Show older posts")).toBeVisible();
-
     const box = page.getByRole("region", { name: "The best new jobs, once a week" });
     await box.getByLabel("Email").fill(email);
     await box.getByRole("button", { name: "Get the weekly email" }).click();
@@ -190,6 +188,49 @@ test.describe("signing up on the site", () => {
     await page.goto("/");
     await expect(page.getByText("You're signed up for the weekly email.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Get the weekly email" })).toHaveCount(0);
+  });
+
+  test("the box on the board keeps an email typed before the page is ready", async ({ browser }, testInfo) => {
+    // The server groups jobs by UTC day, and the page regroups them by the visitor's own day once React is running,
+    // which can recreate the box. Whatever the time a job was posted, its day differs from UTC's in one of these zones.
+    let recreated = 0;
+    for (const [n, timezoneId] of ["Pacific/Kiritimati", "Pacific/Pago_Pago"].entries()) {
+      const context = await browser.newContext({ timezoneId });
+      try {
+        await context.setExtraHTTPHeaders({ "cf-connecting-ip": `10.151.${testInfo.workerIndex % 256}.${n}` });
+        await quietNewsletterPrompt(context);
+        const page = await context.newPage();
+        // Hold the page's scripts back until some of the email is typed.
+        let release = () => {};
+        const typed = new Promise<void>((resolve) => (release = resolve));
+        await page.route("**/_next/static/chunks/*.js", async (route) => {
+          await typed;
+          await route.continue();
+        });
+        const email = uniqueEmail("typing");
+        await page.goto("/", { waitUntil: "commit" });
+
+        const box = page.getByRole("region", { name: "The best new jobs, once a week" });
+        const field = box.getByLabel("Email");
+        await field.pressSequentially(email.slice(0, 10));
+        const before = await field.elementHandle();
+        release();
+        // Older posts only show once React is running and the full list is here.
+        await expect(page.getByText("Show older posts")).toBeVisible();
+        if (!(await before!.evaluate((el) => el.isConnected))) recreated++;
+        await expect(field).toHaveValue(email.slice(0, 10));
+        await expect(field).toBeFocused();
+
+        // Carrying on typing, without clicking the field again, picks up where it was.
+        await page.keyboard.type(email.slice(10));
+        await box.getByRole("button", { name: "Get the weekly email" }).click();
+        await expect(box.getByRole("status")).toContainText(`We sent a link to ${email}`);
+      } finally {
+        await context.close();
+      }
+    }
+    // Otherwise this didn't test anything.
+    expect(recreated).toBeGreaterThan(0);
   });
 
   test("the newsletter page links to the page that explains unsubscribing", async ({ page }) => {

@@ -1,10 +1,26 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { markSubscribed } from "@/lib/newsletter-prompt";
 import { track } from "@/lib/track";
 
 export type SignupSource = "popup" | "board" | "remote" | "page";
+
+type Signup = { status: "editing" | "sending" | "sent"; error: string | null; sentTo: string };
+type Draft = { email: string; focused: boolean };
+/** What the form knows: how far the signup got, and what was in the email field when the form was last taken away. */
+export type SignupMemory = { signup: Signup; setSignup: (signup: Signup) => void; draft: RefObject<Draft | null> };
+
+/**
+ * Keep this in a parent that stays when the form itself can be recreated: the board draws its box after the fifth job,
+ * so it moves when the list changes or is regrouped by the visitor's own day (just after the page loads), and a new form
+ * would forget the email being typed or that it was sent.
+ */
+export function useSignupMemory(): SignupMemory {
+  const [signup, setSignup] = useState<Signup>({ status: "editing", error: null, sentTo: "" });
+  const draft = useRef<Draft | null>(null);
+  return { signup, setSignup, draft };
+}
 
 /**
  * The email field and button, posting to /api/subscribe. After it's sent, it says to check the inbox, since the
@@ -15,40 +31,64 @@ export function NewsletterForm({
   autoFocus = false,
   onSent,
   fieldClassName = "",
+  memory,
 }: {
   source: SignupSource;
   autoFocus?: boolean;
   onSent?: () => void;
   /** Extra classes for the email field, such as a background that stands out on the panel it sits on. */
   fieldClassName?: string;
+  /** From useSignupMemory, where the form can be recreated while someone is using it. */
+  memory?: SignupMemory;
 }) {
-  const [status, setStatus] = useState<"editing" | "sending" | "sent">("editing");
-  const [error, setError] = useState<string | null>(null);
-  const [sentTo, setSentTo] = useState("");
+  const own = useSignupMemory();
+  const { signup, setSignup, draft } = memory ?? own;
+  const { status, error, sentTo } = signup;
   const ids = useId();
+  const emailRef = useRef<HTMLInputElement>(null);
+
+  // Hand the email over from the form being removed to the one replacing it. Both happen in the same commit, so the
+  // keyboard focus only moves along then, and isn't taken by a form that comes back later.
+  useLayoutEffect(() => {
+    const input = emailRef.current;
+    if (!input) return;
+    const left = draft.current;
+    if (left) {
+      input.value = left.email;
+      if (left.focused) input.focus({ preventScroll: true });
+    }
+    return () => {
+      const next: Draft = { email: input.value, focused: document.activeElement === input };
+      draft.current = next;
+      queueMicrotask(() => {
+        next.focused = false;
+      });
+    };
+  }, [draft]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") ?? "").trim();
-    setStatus("sending");
-    setError(null);
+    setSignup({ status: "sending", error: null, sentTo: "" });
     const res = await fetch("/api/subscribe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, website: form.get("website") }),
     }).catch(() => null);
     if (res?.ok) {
-      setSentTo(email);
-      setStatus("sent");
+      setSignup({ status: "sent", error: null, sentTo: email });
       onSent?.();
       markSubscribed();
       track("newsletter_signup", { source });
       return;
     }
     const data: { error?: string } | null = await res?.json().catch(() => null);
-    setError(data?.error ?? "Couldn't sign you up. Check your connection and try again.");
-    setStatus("editing");
+    setSignup({
+      status: "editing",
+      error: data?.error ?? "Couldn't sign you up. Check your connection and try again.",
+      sentTo: "",
+    });
   }
 
   if (status === "sent") {
@@ -67,6 +107,7 @@ export function NewsletterForm({
       </label>
       <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
         <input
+          ref={emailRef}
           id={`${ids}-email`}
           name="email"
           type="email"

@@ -18,6 +18,8 @@ const KEY = "only-hiring:applied";
 const ACCOUNT_KEY = "only-hiring:account-applied";
 /** How long a tab trusts the copy of the account's marks before asking the server. */
 const ACCOUNT_CACHE_MS = 30 * 60 * 1000;
+/** How long a failed save waits before its mark is undone (see setApplied). */
+const UNDO_DELAY_MS = 500;
 const EMPTY: ReadonlySet<string> = new Set();
 
 const listeners = new Set<() => void>();
@@ -128,11 +130,13 @@ function subscribe(onChange: () => void) {
   };
 }
 
-async function postApplied(body: { add?: string[]; remove?: string[] }): Promise<string[]> {
+/** `keepalive` lets the request finish after the visitor leaves the page (the browser caps its size at 64 KB). */
+async function postApplied(body: { add?: string[]; remove?: string[] }, keepalive = false): Promise<string[]> {
   const response = await fetch("/api/applied", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    keepalive,
   });
   if (!response.ok) throw new Error(`Saving applied marks failed (${response.status})`);
   const data: { ids?: unknown } = await response.json();
@@ -140,8 +144,12 @@ async function postApplied(body: { add?: string[]; remove?: string[] }): Promise
 }
 
 /** postApplied, keeping the other tabs' copy up to date with the server's answer. */
-async function postAccountApplied(userId: string, body: { add?: string[]; remove?: string[] }): Promise<string[]> {
-  const ids = await postApplied(body);
+async function postAccountApplied(
+  userId: string,
+  body: { add?: string[]; remove?: string[] },
+  keepalive = false,
+): Promise<string[]> {
+  const ids = await postApplied(body, keepalive);
   writeAccountCache(userId, ids, Date.now());
   return ids;
 }
@@ -161,15 +169,19 @@ export function setApplied(id: string, applied: boolean) {
     account = { userId, ids: next };
     writeAccountCache(userId, next, readAccountCache(userId)?.at ?? 0);
     notify();
-    postAccountApplied(userId, applied ? { add: [id] } : { remove: [id] }).catch((error) => {
+    postAccountApplied(userId, applied ? { add: [id] } : { remove: [id] }, true).catch(async (error) => {
       console.error(error);
+      // Leaving the page cuts the request off, which looks the same as a failed save, though the server gets it.
+      // Undoing the mark then put it back for the next page. A page being left never gets past this wait.
+      await new Promise((resolve) => setTimeout(resolve, UNDO_DELAY_MS));
       if (account?.userId !== userId) return;
       // Undo just this change, keeping any made since.
       const reverted = new Set(account.ids);
       if (applied) reverted.delete(id);
       else reverted.add(id);
       account = { ...account, ids: reverted };
-      writeAccountCache(userId, reverted, readAccountCache(userId)?.at ?? 0);
+      // 0: the save may have got through and only its answer been lost, so the next page asks the server.
+      writeAccountCache(userId, reverted, 0);
       notify();
     });
     return;
