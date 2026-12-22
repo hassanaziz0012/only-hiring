@@ -33,7 +33,7 @@ const data = { pics, ...lips(wav), cues, caps, msg: words.slice(m, m + 6), voice
 const font = await Promise.all(["400", "700"].map(async (w) => `@font-face{font-family:P;font-weight:${w};src:url(data:font/ttf;base64,${(await readFile(join(root, `src/app/fonts/PilcrowRounded-${w}.ttf`))).toString("base64")})}`));
 const html = (await readFile(join(here, "story.html"), "utf8")).replace("/*FONT*/", () => font.join("")).replace("/*DATA*/0", () => JSON.stringify(data));
 const browser = await chromium.launch({ channel: "chrome" });
-const open = async () => { const p = await browser.newPage({ viewport: { width: 1080, height: 1920 } }); await p.setContent(html); await p.waitForFunction("window.ready"); return p; };
+const open = async () => { const p = await browser.newPage({ viewport: { width: 1080, height: 1920 } }); p.setDefaultTimeout(180000); await p.setContent(html); await p.waitForFunction("window.ready"); return p; };
 const first = await open(), meta = await first.evaluate("window.meta");
 const shot = async (p, t, path, bare = false) => { await p.evaluate(([x, b]) => window.seek(x, b), [t, bare]); await p.screenshot({ path, type: "jpeg", quality: 92 }); };
 const frames = join(dir, `${name}-frames`);
