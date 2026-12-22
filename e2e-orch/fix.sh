@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: fix.sh N  -> resume writer with verifier PROBLEMS, then fresh verifier
 set -u
-N=$1; O=/home/hassan/Desktop/programming/onlyhiring/e2e-orch; DS=~/.claude/skills/opencode-deepseek/scripts/ds; R=/home/hassan/Desktop/programming/onlyhiring
+N=$1; O=$(cd "$(dirname "$0")" && pwd); DS=~/.claude/skills/opencode-deepseek/scripts/ds; R=$(dirname "$O")
 WID=$(rg -o 'run (\d{4}-\d{4}-[0-9a-f]{4})' -r '$1' $O/w$N.out | head -1)
 { echo "A verifier checked your test and found these problems. Fix them, rerun until it passes, then run it twice more. Same rules as before. Then output the same 10-line summary."
   rg -A3 '^(MISSING|BREAK TEST|PROBLEMS):' $O/v$N.out; } > $O/f$N.txt

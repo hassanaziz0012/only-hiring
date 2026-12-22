@@ -77,7 +77,7 @@ Only the expected files should be listed. An unexpected file under `src/` or `wo
 
 ```bash
 DS=~/.claude/skills/opencode-deepseek/scripts/ds
-$DS run -C /home/hassan/Desktop/programming/onlyhiring -t 25 "PROMPT"
+$DS run -C "$PWD" -t 25 "PROMPT"
 ```
 
 - Start runs in the background. `-t 25` allows 25 minutes, because each fresh run builds the site.

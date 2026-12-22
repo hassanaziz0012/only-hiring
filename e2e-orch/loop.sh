@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: loop.sh N  -> writer then verifier; prints both summaries
 set -u
-N=$1; O=/home/hassan/Desktop/programming/onlyhiring/e2e-orch; DS=~/.claude/skills/opencode-deepseek/scripts/ds; R=/home/hassan/Desktop/programming/onlyhiring
+N=$1; O=$(cd "$(dirname "$0")" && pwd); DS=~/.claude/skills/opencode-deepseek/scripts/ds; R=$(dirname "$O")
 F=$(cat $O/file$N.txt)
 {
 echo "Write one Playwright test file in this repo: $F."
