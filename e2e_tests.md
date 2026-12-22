@@ -2,31 +2,20 @@
 
 Ten new Playwright tests for the core of the app: finding a job, trusting it, applying and keeping an account. DeepSeek writes and checks them. Claude orchestrates.
 
-**Status:** in progress. Step A, step B and tests 1 to 3 are done and committed on the branch `e2e-core-journeys` (pushed, no pull request yet). Next: test 4. Written 19 December 2026 against commit `a0b1af3`.
+**Status:** all ten tests are written and in [pull request 7](https://github.com/hassanaziz0012/only-hiring/pull/7), from the branch `e2e-core-journeys`.
 
-## Handoff (22 December 2026)
+## What happened (22 December 2026)
 
-**Done, on `e2e-core-journeys`:**
+- Tests 1 to 3 were written with DeepSeek, and 4 to 10 with Sonnet subagents, which was much faster. The DeepSeek instructions below and `e2e-orch/` are kept as a record.
+- Every break listed for tests 4 to 10 was built into one throwaway copy of the site. Each made its own test fail, and the tests for untouched features still passed.
+- On a slow laptop each test database query took about 560 ms, because Neon's proxy checks the password on every query. `e2e/fast-password-check.sql` cuts it to about 60 ms.
 
-| Commit | What |
-|---|---|
-| `d364434` | Step B. Workflow renamed "E2E tests" and runs on every PR and push to `main`; `deploy.mjs` fingerprints all of `src`, `public`, `scripts` and the rest; README updated. |
-| `38ea025` | Step A. `e2e/sample-jobs.ts` exports `SAMPLE_JOBS`; `setup.ts` adds them dated relative to now; `REMOVAL_EMAIL=owner@example.com`; `feedback.spec.ts` and `newsletter.spec.ts` check specific jobs instead of totals. |
-| `a588ada` | Test 1, `e2e/board.spec.ts`. Needed one fix round: the fresh-browser check passed before the list loaded. Added the `safeWebHybrid` sample job so work mode is proven on its own. |
-| `d7d6df2` | Test 2, `e2e/job-page.spec.ts`. Passed first round. |
-| `fa9668f` | Test 3, `e2e/scam-protection.spec.ts`. Passed first round; Claude removed one marketing-copy assertion. |
+**Bugs found in the site, not fixed yet:**
 
-Full suite last passed on 22 December, on a fresh clone after test 3 (70 tests).
+1. **Unticking "Applied" can come back.** While signed in, untick a job and reload or leave before the server answers. The browser treats the interrupted request as a failed save and puts the tick back, then trusts that copy for up to 30 minutes. The account itself is right. The cause is the `catch` in `setApplied`, `src/lib/applied.ts`.
+2. **The newsletter box on the board can lose a typed email.** The box sits after the fifth job. When the full list replaces the first few jobs, the box is recreated empty. Clicking into the box is one of the things that starts loading that list. See `src/components/board/JobBoard.tsx`.
 
-**Decisions:** Hassan chose not to make GitHub block merges to `main` until the tests pass. Nothing else is waiting on him.
-
-**Environment notes:**
-- Playwright's Chromium for this version (`chromium_headless_shell-1255`) had to be installed with `npx playwright install chromium`. It is installed now.
-- `e2e-orch/` holds the driver scripts. `e2e-orch/loop.sh N` runs the writer then a fresh verifier for test N and prints only both summaries. `e2e-orch/fix.sh N` resumes the writer with the verifier's problems and verifies again. Run either in the background; each takes 10 to 20 minutes. The `secN`, `fileN` and `breakN` files are the test sections cut from this file, and `rules.txt` is the worker rules. Outputs are written to `e2e-orch/wN.out` and `vN.out`.
-- After a PASS: run the quick check (use the full suite if `sample-jobs.ts` changed), then commit the spec and any `sample-jobs.ts` change.
-
-**Next:** test 4 (`e2e-orch/loop.sh 4`), then 5 to 10, then step 6 of the plan (two full runs, typecheck, lint, push, PR, check GitHub, report).
-
+The tests wait past both, so they don't fail because of them. When a bug is fixed, remove its wait (`applied.spec.ts`, `newsletter.spec.ts`) or add a test for it.
 
 ## Implementation plan
 
@@ -314,9 +303,9 @@ Today's sample jobs have fixed dates, include no likely scam, and are too short 
 ## Finished when
 
 - [x] Step A is done and the existing suite still passes
-- [ ] Tests 1 to 6 are written, verified and committed (1 to 3 done)
+- [x] Tests 1 to 6 are written, verified and committed
 - [x] Step B is done
-- [ ] Tests 7 to 10 are written, verified and committed
-- [ ] Every test failed when its feature was broken on purpose, and every break was undone
+- [x] Tests 7 to 10 are written, verified and committed
+- [x] Every test failed when its feature was broken on purpose, and every break was undone
 - [ ] The full suite passes twice in a row locally, and once on GitHub
 - [ ] Hassan has a short report: what was added, any real bugs found, and anything skipped

@@ -96,9 +96,14 @@ test("a mark made signed out survives sign-up, reaches another browser and can b
     await dialog(other).getByRole("button", { name: "Close" }).click();
     await expect(tick(other)).toBeChecked();
 
+    // Reloading before the answer arrives brings the tick back (a known bug, see e2e_tests.md), so wait for it.
+    const saved = other.waitForResponse("**/api/applied");
     await clickTick(other);
     await expect(tick(other)).not.toBeChecked();
-    await expect.poll(() => savedMarks(email)).toEqual([]);
+    const answer = await saved;
+    expect(answer.ok()).toBeTruthy();
+    await answer.finished();
+    expect(await savedMarks(email)).toEqual([]);
     await other.reload();
     await boardReady(other);
     await expect(headerButton(other, "Account")).toBeVisible();
