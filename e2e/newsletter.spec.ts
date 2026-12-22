@@ -169,6 +169,9 @@ test.describe("signing up on the site", () => {
   test("the box on the board signs up, and the link confirms", async ({ page }) => {
     const email = uniqueEmail("board");
     await page.goto("/");
+    // The full list replaces the first few jobs when it arrives, and recreates this box empty. Older posts only show
+    // once it's here.
+    await expect(page.getByText("Show older posts")).toBeVisible();
 
     const box = page.getByRole("region", { name: "The best new jobs, once a week" });
     await box.getByLabel("Email").fill(email);
