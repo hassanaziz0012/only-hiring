@@ -22,7 +22,7 @@ Full suite last passed on a fresh build at test 1 (62 tests). Tests 2 and 3 were
 
 **Environment notes:**
 - Playwright's Chromium for this version (`chromium_headless_shell-1255`) had to be installed with `npx playwright install chromium`. It is installed now.
-- `e2e-orch/` (untracked, don't commit) holds the driver scripts. `e2e-orch/loop.sh N` runs the writer then a fresh verifier for test N and prints only both summaries. `e2e-orch/fix.sh N` resumes the writer with the verifier's problems and verifies again. Run either in the background; each takes 10 to 20 minutes. The `secN`, `fileN` and `breakN` files are the test sections cut from this file, and `rules.txt` is the worker rules. Outputs are written to `e2e-orch/wN.out` and `vN.out`.
+- `e2e-orch/` holds the driver scripts. `e2e-orch/loop.sh N` runs the writer then a fresh verifier for test N and prints only both summaries. `e2e-orch/fix.sh N` resumes the writer with the verifier's problems and verifies again. Run either in the background; each takes 10 to 20 minutes. The `secN`, `fileN` and `breakN` files are the test sections cut from this file, and `rules.txt` is the worker rules. Outputs are written to `e2e-orch/wN.out` and `vN.out`.
 - After a PASS: run the quick check (use the full suite if `sample-jobs.ts` changed), then commit the spec and any `sample-jobs.ts` change.
 
 **Next:** test 4 (`e2e-orch/loop.sh 4`), then 5 to 10, then step 6 of the plan (two full runs, typecheck, lint, push, PR, check GitHub, report).
