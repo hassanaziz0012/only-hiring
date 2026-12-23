@@ -9,7 +9,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { getJobs } from "@/lib/data";
 import { ARCHIVE_PATH } from "@/lib/archive";
 import { countLabel } from "@/lib/format";
-import { isExpired, isIndexable, isLikelyScam } from "@/lib/jobs";
+import { isExpired, isIndexable, isLikelyScam, isNsfw } from "@/lib/jobs";
 import { homeCollection, JsonLd } from "@/lib/jsonld";
 import { MARKDOWN_HOME_PATH } from "@/lib/markdown";
 import { BEST_SUBS_PATH } from "@/lib/subreddits";
@@ -34,11 +34,13 @@ export default async function Home() {
 
   let summary: React.ReactNode = null;
   let jsonLd: React.ReactNode = null;
+  // Adult posts stay off the homepage altogether. The full list the board fetches leaves them out too (api/board).
+  const jobs = result.ok ? result.jobs.filter((j) => !isNsfw(j)) : [];
   if (result.ok) {
     const at = Date.parse(result.fetchedAt);
-    const open = result.jobs.filter((j) => !isExpired(j, at) && !isLikelyScam(j));
+    const open = jobs.filter((j) => !isExpired(j, at) && !isLikelyScam(j));
     const subs = new Set(open.map((j) => j.subreddit)).size;
-    jsonLd = <JsonLd data={homeCollection(result.jobs.filter((j) => isIndexable(j, at)).slice(0, JSONLD_JOBS))} />;
+    jsonLd = <JsonLd data={homeCollection(jobs.filter((j) => isIndexable(j, at)).slice(0, JSONLD_JOBS))} />;
     summary = (
       <>
         {countLabel(open.length, "open job")} from {countLabel(subs, "subreddit")}.
@@ -88,7 +90,7 @@ export default async function Home() {
 
       <main id="main">
         {result.ok ? (
-          <JobBoard preview={boardPreview(result.jobs, Date.parse(result.fetchedAt))} fetchedAt={result.fetchedAt} />
+          <JobBoard preview={boardPreview(jobs, Date.parse(result.fetchedAt))} fetchedAt={result.fetchedAt} />
         ) : (
           <DataError />
         )}

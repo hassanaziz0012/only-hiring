@@ -31,6 +31,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isAdultText } from "../src/lib/adult.ts";
 import { withUtm } from "../src/lib/utm.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -172,15 +173,15 @@ function parse(row) {
     remoteScope: text(row.remote_scope),
     remoteRegions: Array.isArray(row.remote_regions) ? row.remote_regions.map(text).filter(Boolean) : [],
     scamScore: num(row.scam_score),
+    skills: Array.isArray(row.skills) ? row.skills.map(text).filter(Boolean) : [],
   };
 }
 
 const FILLED = /\b(filled|closed|hired|taken)\b/i;
 const FILLED_TITLE = /\[\s*(filled|closed|hired)\s*\]|\b(position|role|job) (is |has been )?(filled|closed)\b/i;
-const NSFW = /\b(nsfw|hentai|porn)/i;
 
 const isFilled = (j) => (j.flair != null && FILLED.test(j.flair)) || FILLED_TITLE.test(j.redditTitle);
-const isNsfw = (j) => NSFW.test(j.title) || NSFW.test(j.redditTitle) || NSFW.test(j.summary);
+const isNsfw = (j) => [j.title, j.redditTitle, j.summary, ...j.skills].some(isAdultText);
 const hasStatedPay = (j) => j.payMin != null || j.payMax != null || j.payRaw != null;
 const isThin = (j) => j.bodyWords === 0 || words(j.summary) + j.bodyWords < THIN_WORDS;
 const isSubstantive = (j) =>

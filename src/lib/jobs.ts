@@ -1,6 +1,7 @@
 // The job row type, defensive parsing, and the expiry and scam rules.
 // Safe to import from client components: it never reads the data files.
 
+import { isAdultText } from "./adult";
 import { scamBand } from "./scam-rules";
 import { EXPIRY_DAYS, INDEX_DAYS_SUBSTANTIVE } from "./site";
 
@@ -209,11 +210,9 @@ export function isLikelyScam(job: Job): boolean {
   return job.scamScore != null && scamBand(job.scamScore) === "likely";
 }
 
-const NSFW = /\b(nsfw|hentai|porn)/i;
-
-/** Adult content, judged from the titles and summary. The pipeline has no NSFW flag. */
+/** Adult content, judged from the titles, summary and skills. Kept off every list, the board included. */
 export function isNsfw(job: Job): boolean {
-  return NSFW.test(job.jobTitle) || NSFW.test(job.redditTitle) || NSFW.test(job.summary);
+  return [job.jobTitle, job.redditTitle, job.summary, ...job.skills].some(isAdultText);
 }
 
 const THIN_WORDS = 50;
