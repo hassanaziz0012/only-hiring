@@ -103,3 +103,14 @@ test("voting from a country's page", async ({ page, context }) => {
   await expect(page.getByRole("status")).toContainText("One more step");
   expect(sentEmails(email)).toHaveLength(1);
 });
+
+test("a country's page stays out of search results and the sitemap until its channel opens", async ({ page, request }) => {
+  await page.goto("/channels/kenya");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
+  await page.goto("/channels");
+  await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("/channels</loc>");
+  expect(sitemap).not.toContain("/channels/");
+});

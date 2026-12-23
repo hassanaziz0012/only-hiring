@@ -36,6 +36,9 @@ export async function generateMetadata({ params }: PageProps<"/channels/[country
     title: page.title,
     description: page.description,
     alternates: { canonical: path },
+    // Until its channel opens, a country's page is a vote box that differs from the others only by name, so it stays
+    // out of search results (and out of sitemap.ts). Its links still count.
+    ...(OPEN_CHANNELS[page.c.slug] ? {} : { robots: { index: false, follow: true } }),
     openGraph: { type: "website", siteName: SITE_NAME, title: page.title, description: page.description, url: path, locale: "en_GB" },
     twitter: { card: "summary_large_image", title: page.title, description: page.description },
   };
