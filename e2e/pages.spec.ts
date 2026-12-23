@@ -67,6 +67,18 @@ for (const { kind, path, heading } of PAGES) {
   });
 }
 
+test("the launch directories' badges are on the press page only, with their size set", async ({ page }) => {
+  await page.goto("/press");
+  const badges = page.getByRole("region", { name: "Listed on" }).getByRole("img");
+  await expect(badges).toHaveCount(9);
+  for (const badge of await badges.all()) {
+    await expect(badge).toHaveAttribute("width", /^\d+$/);
+    await expect(badge).toHaveAttribute("height", "32");
+  }
+  await page.goto("/about");
+  await expect(page.getByRole("contentinfo").getByRole("img")).toHaveCount(0);
+});
+
 test("every other page in the sitemap returns 200", async ({ request }) => {
   const headers = { "cf-connecting-ip": address };
   const sitemap = await request.get("/sitemap.xml", { headers });
