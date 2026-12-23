@@ -177,3 +177,32 @@ test("clear filters brings the hidden jobs back", async ({ page }) => {
   await expect(page).not.toHaveURL(/mode=/);
   await expect(page).not.toHaveURL(/q=/);
 });
+
+test("a role filter is a link to the role's page that filters the board when clicked", async ({ page, request }) => {
+  // What a crawler gets: the page's HTML, with no script run.
+  const html = await (await request.get("/", { headers: { "cf-connecting-ip": visitorIp(4, 0, 250) } })).text();
+  const links = new Set([...html.matchAll(/<a [^>]*href="(\/(?:roles|remote|r)(?:\/[^"]*)?)"/g)].map(([, href]) => href));
+  expect([...links]).toEqual(expect.arrayContaining(["/roles/web-development", "/remote", "/remote/pakistan", "/r/forhire"]));
+  expect(links.size).toBeGreaterThanOrEqual(30);
+  expect(html).toMatch(/<a [^>]*href="\/roles\/web-development"[^>]*role="button"/);
+
+  await openBoard(page);
+  await pick(page, "Role", remoteRole);
+  await filteredBoardReady(page);
+  await expect(facetButton(page, "Role", remoteRole)).toHaveAttribute("href", "/roles/web-development");
+  await expect(page).toHaveURL(/\/\?role=web_development$/);
+
+  // Space works as it does on a button, and takes the filter off again.
+  await facetButton(page, "Role", remoteRole).press("Space");
+  await expect(facetButton(page, "Role", remoteRole)).toHaveAttribute("aria-pressed", "false");
+  await expect(page).not.toHaveURL(/role=/);
+});
+
+test("the lists under the board open the hub pages", async ({ page }) => {
+  await openBoard(page);
+  const browse = page.getByRole("navigation", { name: "browse jobs by" });
+  await expect(browse.getByRole("link", { name: "r/forhire", exact: true })).toHaveAttribute("href", "/r/forhire");
+  await browse.getByRole("link", { name: "Web development jobs" }).click();
+  await expect(page).toHaveURL(/\/roles\/web-development$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("web development jobs");
+});
