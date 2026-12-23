@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LaunchBadges } from "@/components/LaunchBadges";
 import { ProseSection } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getSiteStats, getSubredditStats } from "@/lib/data";
@@ -252,6 +253,10 @@ export default async function PressPage() {
               ))}
             </ul>
           </section>
+
+          <ProseSection id="listed" title="Listed on">
+            <LaunchBadges />
+          </ProseSection>
 
           <ProseSection id="contact" title="Contact">
             <p>

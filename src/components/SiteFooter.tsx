@@ -13,50 +13,6 @@ import { BEST_SUBS_PATH } from "@/lib/subreddits";
 import { hasRemovalContact, RemovalContact } from "./RemovalContact";
 import { Wordmark } from "./Wordmark";
 
-/**
- * Launch-directory badges. Their free listings check this site's homepage for a followed link back to them, so
- * keep `href` exactly as given (no nofollow) or the listing loses its verification.
- */
-const FEATURED_BADGES = [
-  {
-    href: "https://dropyoururl.app/p/onlyhiring?ref=cVrDl6guuk3brkNT",
-    src: "https://dropyoururl.app/badge/cVrDl6guuk3brkNT.svg",
-    alt: "Dropped on dropyoururl",
-  },
-  { href: "https://smollaunch.com", src: "https://smollaunch.com/badges/featured.svg", alt: "Featured on Smol Launch" },
-  {
-    href: "https://www.shipnlaunch.com/",
-    src: "https://www.shipnlaunch.com/badges/featured-light.svg",
-    alt: "Featured on ShipNLaunch",
-  },
-  {
-    href: "https://www.listbulb.com/tools/only-hiring",
-    src: "https://www.listbulb.com/featured-on-listbulb-light.svg",
-    alt: "Featured on ListBulb",
-  },
-  {
-    href: "https://www.betterlaunch.co/",
-    src: "https://www.betterlaunch.co/badge-discover-dark.svg",
-    alt: "Featured on Better Launch",
-  },
-  { href: "https://twelve.tools", src: "https://twelve.tools/badge1-light.svg", alt: "Featured on Twelve Tools" },
-  {
-    href: "https://peerpush.com/p/only-hiring",
-    src: "https://peerpush.com/p/only-hiring/badge.png",
-    alt: "Only Hiring on PeerPush",
-  },
-  {
-    href: "https://startupslab.site/product/only-hiring",
-    src: "https://cdn.startupslab.site/site-images/logos/badges/badge-light.png",
-    alt: "Launched on Startups Lab",
-  },
-  {
-    href: "https://capylaunch.com/tools/onlyhiring",
-    src: "https://capylaunch.com/badge.svg?site=b4a8998f-5554-42be-823c-540a2c740eb9",
-    alt: "Only Hiring - Featured on CapyLaunch",
-  },
-] as const;
-
 export function SiteFooter() {
   return (
     <footer className="bg-pink text-pink-ink">
@@ -182,17 +138,6 @@ export function SiteFooter() {
           {SITE_NAME} is an independent project. It is not affiliated with, endorsed by or sponsored by Reddit, Inc.
           Reddit is a trademark of Reddit, Inc. Each listing links to its original post on Reddit.
         </p>
-
-        <ul className="mt-8 flex flex-wrap items-center gap-3 opacity-70" aria-label="Featured on">
-          {FEATURED_BADGES.map((badge) => (
-            <li key={badge.href}>
-              <a href={badge.href} target="_blank" rel="noopener">
-                {/* eslint-disable-next-line @next/next/no-img-element -- third-party badge, served as-is */}
-                <img src={badge.src} alt={badge.alt} height={32} loading="lazy" className="h-8 w-auto" />
-              </a>
-            </li>
-          ))}
-        </ul>
       </div>
     </footer>
   );
