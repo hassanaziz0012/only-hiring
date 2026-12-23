@@ -1,6 +1,6 @@
 import { getJobs } from "@/lib/data";
 import { countLabel, dayKey, exactDate, formatPay, locationText, workModeText } from "@/lib/format";
-import { isExpired, isIndexable, isLikelyScam, scamWarningLabel } from "@/lib/jobs";
+import { isExpired, isIndexable, isLikelyScam, isNsfw, scamWarningLabel } from "@/lib/jobs";
 import { EMPLOYMENT_LABELS, labelFor } from "@/lib/labels";
 import { MARKDOWN_HEADERS, MARKDOWN_HOME_JOBS, markdownText } from "@/lib/markdown";
 import { SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD, SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
@@ -24,7 +24,7 @@ export async function GET() {
   } else {
     const at = Date.parse(result.fetchedAt);
     // Same counts as the HTML homepage; the list is the feed's set: no likely scams, expired, adult or thin posts.
-    const open = result.jobs.filter((j) => !isExpired(j, at) && !isLikelyScam(j));
+    const open = result.jobs.filter((j) => !isExpired(j, at) && !isLikelyScam(j) && !isNsfw(j));
     const listed = result.jobs.filter((j) => isIndexable(j, at)).slice(0, MARKDOWN_HOME_JOBS);
     const subs = SUBREDDITS.map((s) => ({ name: s.name, open: subredditLive(result.jobs, s.name, at).open.length }))
       .filter((s) => s.open > 0)
