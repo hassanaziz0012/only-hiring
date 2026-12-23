@@ -2,7 +2,7 @@
 // story.json, and the voice (Gemini). A step refuses to run until the one before it is done and approved.
 //   new jobs|quiz              makes a folder with brief.json: the facts, and the jobs to choose from
 //   pick DIR ID ID ID          jobs only: keeps the chosen jobs (then save each post's full text as posts/ID.txt)
-//   check DIR                  checks story.json: format, length, wording, and that every number is in the facts
+//   check DIR                  checks story.json: format, length, wording, that every number is in the facts, and that it fits the screen
 //   script DIR...              prints the scripts the way they're spoken, for approval
 //   approve DIR script|video   records the owner's yes. Editing the file afterwards cancels it
 //   record DIR                 speaks the script and checks the recording word by word
@@ -13,7 +13,7 @@
 // Videos live in .videos/queue/ of the main checkout. ONLYHIRING_ROOT points somewhere else.
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +38,7 @@ const approved = (dir, what) => { const s = state(dir), f = join(dir, what === "
 const run = (cmd, args, env = {}) => { const r = spawnSync(cmd, args, { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...env } }); if (r.status) die(`${basename(cmd)} ${basename(args.at(-1) ?? "")} failed`); };
 
 const [cmd, ...args] = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), rest = args.filter((a) => !a.startsWith("--"));
-const commands = { new: make, pick, check: (d) => { check(at(d)); console.log("OK"); }, script: (...ds) => ds.forEach((d) => print(at(d))), approve, record, render, open, post, status };
+const commands = { new: make, pick, check: (d) => { check(at(d)); preview(at(d)); console.log("OK"); }, script: (...ds) => ds.forEach((d) => print(at(d))), approve, record, render, open, post, status };
 if (!commands[cmd]) die(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, ""));
 
 /* ---------- facts ---------- */
@@ -102,6 +102,7 @@ function pick(d, ...ids) {
 
 const SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const CALENDAR = [7, 12, 24, 52, 60, 100]; // days, months, hours, weeks, minutes, and cents or percent
 const numbers = (s) => (s.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(\.\d+)?/g) ?? []).map(Number);
 const caption = (b) => b.cap ?? b.say.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 const shown = (b) => (b.show ?? []).flatMap((x) => [...Object.keys(PIECES).map((k) => x[k]), x.pay]).filter(Boolean);
@@ -125,27 +126,42 @@ function check(dir) {
       if (k === "card" && !x.pay) bad.push(`${n}a card needs "pay"`);
     }
   });
-  // Numbers: each one must be in the facts, or be the answer of a sum in "math" made of numbers that are (or of days, months, hours, weeks and minutes).
+  // Numbers: each one must be in the facts, or be the answer of a sum in "math" made of numbers that are (or in CALENDAR). A quiz can also list numbers it made up for an example in "examples".
   if (s.kind === "jobs" && !brief.jobs && !s.adopted) bad.push("pick the jobs first");
   const posts = (brief.jobs ?? []).map((j) => { const p = join(dir, "posts", `${j.id}.txt`); if (!existsSync(p) || statSync(p).size < 100) bad.push(`posts/${j.id}.txt is missing: save the full post`); return existsSync(p) ? readFileSync(p, "utf8") : ""; });
   const known = new Set(numbers([...posts, JSON.stringify(brief.jobs ?? brief.quiz ?? "")].join(" ")));
+  if (s.kind === "quiz") for (const n of story.examples ?? []) known.add(n);
   for (const m of story.math ?? []) {
     const p = m.match(/^([\d.]+) ?([-+*/]) ?([\d.]+) ?= ?([\d.]+)$/);
     if (!p) { bad.push(`math "${m}" must look like "100 / 20 = 5"`); continue; }
     const [a, b, c] = [+p[1], +p[3], +p[4]], real = { "+": a + b, "-": a - b, "*": a * b, "/": a / b }[p[2]];
-    if (![a, b].every((x) => known.has(x) || [7, 12, 24, 52, 60].includes(x))) bad.push(`math "${m}" uses a number that isn't in the facts`);
+    if (![a, b].every((x) => known.has(x) || CALENDAR.includes(x))) bad.push(`math "${m}" uses a number that isn't in the facts`);
     if (Math.abs(real - c) > Math.max(0.5, real * 0.03)) bad.push(`math "${m}" is wrong: it's ${+real.toFixed(2)}`);
-    known.add(c);
+    for (const x of [a, b, c]) known.add(x);
   }
-  if (!s.adopted) beats.forEach((b, i) => { for (const n of numbers([caption(b), ...shown(b)].join(" "))) if (!known.has(n)) bad.push(`beat ${i + 1}: ${n} isn't in the facts or in "math"`); });
+  if (!s.adopted) beats.forEach((b, i) => { for (const n of numbers([caption(b), ...shown(b)].join(" "))) if (!known.has(n)) bad.push(`beat ${i + 1}: ${n} isn't in the facts or in "math": add the sum, or say it without the number`); });
+  if (beats.length < 12 || beats.length > 20) bad.push(`${beats.length} beats: aim for 14 to 18`);
   const text = beats.map(caption).join(" "), count = text.split(/\s+/).length;
-  if (count < 70 || count > 160) bad.push(`${count} words: aim for 90 to 150`);
+  if (count < 90 || count > 150) bad.push(`${count} words: aim for 90 to 150`);
   if (!/link'?s? (is )?in (the |my )?bio/i.test(beats.at(-1).say) || beats.at(-1).pose !== "wave") bad.push("the last beat must wave and say the link's in the bio");
   if (!story.caption || story.caption.length > 300 || /https?:|#/.test(story.caption)) bad.push('"caption" is needed: up to 300 characters, no links or hashtags (they\'re added)');
   const voice = join(homedir(), ".claude/skills/write-like-hassan/scripts/check.sh"), draft = join(dir, "draft.txt");
   writeFileSync(draft, `${text}\n\n${story.caption ?? ""}\n`);
   if (existsSync(voice)) { const r = spawnSync("bash", [voice, draft], { encoding: "utf8" }); if (r.status || /WARN/.test(r.stdout)) console.log(r.stdout.trim()); if (r.status) bad.push("the wording breaks a hard rule (above)"); }
   if (bad.length) die(`${basename(dir)}:\n- ${bad.join("\n- ")}`);
+}
+
+/** Draws every scene with stand-in timing, so a crowded screen shows up before anything is approved or recorded. */
+function preview(dir) {
+  const out = join(dir, "preview"), step = 0.3;
+  mkdirSync(out, { recursive: true });
+  const words = read(join(dir, "story.json")).beats.map(caption).join(" ").split(/\s+/).map((w, i) => ({ w, s: +(i * step).toFixed(2), e: +((i + 1) * step - 0.02).toFixed(2) }));
+  write(join(out, "words.json"), words);
+  run("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", String(words.length * step + 1), join(out, "silence.wav")]);
+  run("node", [join(here, "story.mjs"), join(out, "silence.wav"), join(out, "words.json"), out, "still", join(dir, "story.json"), "--stills"]);
+  run("ffmpeg", ["-y", "-loglevel", "error", "-i", join(out, "still-frames", "%02d.jpg"), "-vf", "scale=270:-1,tile=7x3", "-frames:v", "1", join(dir, "preview.jpg")]);
+  rmSync(out, { recursive: true });
+  console.log(join(dir, "preview.jpg"));
 }
 
 function print(dir) {

@@ -37,6 +37,7 @@ const full = await first.evaluate("window.tooFull");
 if (full.length) { await browser.close(); throw new Error(`too much on screen, cut or shorten: ${full.join(" / ")}`); }
 const shot = async (p, t, path, bare = false) => { await p.evaluate(([x, b]) => window.seek(x, b), [t, bare]); await p.screenshot({ path, type: "jpeg", quality: 92 }); };
 const frames = join(dir, `${name}-frames`);
+await rm(frames, { recursive: true, force: true });
 await mkdir(frames, { recursive: true });
 if (stills) {
   const ts = [...story.beats.map((b, i) => ((story.beats[i + 1]?.s ?? meta.duration) - 0.12)), meta.duration - 0.3];
@@ -57,7 +58,7 @@ await browser.close();
 function lips(path) {
   const pcm = execFileSync("ffmpeg", ["-loglevel", "error", "-i", path, "-ac", "1", "-ar", "15360", "-f", "s16le", "-"], { maxBuffer: 1e9 }), step = 15360 / FPS;
   const rms = Array.from({ length: Math.floor(pcm.length / 2 / step) }, (_, f) => { let s = 0; for (let i = 0; i < step; i++) s += pcm.readInt16LE((f * step + i) * 2) ** 2; return Math.sqrt(s / step); });
-  const top = [...rms].sort((a, b) => a - b)[Math.floor(rms.length * 0.95)], loud = rms.map((v) => Math.min(1, v / top)), mouth = [];
+  const top = [...rms].sort((a, b) => a - b)[Math.floor(rms.length * 0.95)] || 1, loud = rms.map((v) => Math.min(1, v / top)), mouth = [];
   // Drawn on twos, like TV anime: open on the louder part of each syllable.
   for (let f = 0; f < loud.length; f += 2) {
     const near = loud.slice(Math.max(0, f - 5), f + 7), mean = near.reduce((a, b) => a + b, 0) / near.length, v = Math.max(loud[f], loud[f + 1] ?? 0);
