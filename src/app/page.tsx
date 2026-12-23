@@ -4,6 +4,7 @@ import { BackToTop } from "@/components/BackToTop";
 import { boardPreview } from "@/components/board/filters";
 import { JobBoard } from "@/components/board/JobBoard";
 import { DataError } from "@/components/DataError";
+import { LaunchBadges } from "@/components/LaunchBadges";
 import { ExactTime } from "@/components/RelativeTime";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getJobs } from "@/lib/data";
@@ -122,6 +123,10 @@ export default async function Home() {
           Browse every open job
         </Link>
       </p>
+      {/* Here as well as on /press: some directories only count a badge on the homepage. */}
+      <section className="shell pb-16 md:pb-24" aria-label="Listed on">
+        <LaunchBadges className="justify-center" />
+      </section>
       <BackToTop />
       {jsonLd}
     </>

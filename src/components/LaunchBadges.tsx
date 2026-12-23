@@ -1,9 +1,10 @@
 const HEIGHT = 32;
 
 /**
- * Badges of the launch directories that list the site, shown on /press. `width` is each image's at 32px tall, so the
- * page doesn't move as they load. Several directories look for a followed link back before they show the listing as
- * verified or follow their own link to us, so keep `href` exactly as given and don't add nofollow.
+ * Badges of the launch directories that list the site, shown at the foot of the homepage and on /press. Keep them on
+ * the homepage: Twelve Tools may remove a listing without one there, and Better Launch and ShipNLaunch follow their
+ * link to us only while they find theirs. They look for a followed link, so keep `href` exactly as given and don't
+ * add nofollow. `width` is each image's at 32px tall, so the page doesn't move as they load.
  */
 const FEATURED_BADGES = [
   {
@@ -62,9 +63,9 @@ const FEATURED_BADGES = [
   },
 ] as const;
 
-export function LaunchBadges() {
+export function LaunchBadges({ className = "" }: { className?: string }) {
   return (
-    <ul className="flex flex-wrap items-center gap-3">
+    <ul className={`flex flex-wrap items-center gap-3 ${className}`}>
       {FEATURED_BADGES.map((badge) => (
         <li key={badge.href}>
           <a href={badge.href} target="_blank" rel="noopener">
