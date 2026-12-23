@@ -232,6 +232,7 @@ src/
     newsletter.ts         the weekly email's paths and shared rules; newsletter-prompt.ts, what the browser remembers
     visit-prompt.ts       one unasked prompt per visit (account nudge, newsletter popup, feedback question)
     google-sign-in.ts     whether Google sign-in is set up, read at build time
+    hubs.ts               the homepage's links to the role, remote and subreddit pages
     site.ts               site name, thresholds, removal contact
 worker/
   index.ts                the Cloudflare Worker: routes the few requests that aren't static files

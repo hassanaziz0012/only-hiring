@@ -9,6 +9,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { getJobs } from "@/lib/data";
 import { ARCHIVE_PATH } from "@/lib/archive";
 import { countLabel } from "@/lib/format";
+import { filterHubs, HUB_GROUPS } from "@/lib/hubs";
 import { isExpired, isIndexable, isLikelyScam, isNsfw } from "@/lib/jobs";
 import { homeCollection, JsonLd } from "@/lib/jsonld";
 import { MARKDOWN_HOME_PATH } from "@/lib/markdown";
@@ -90,11 +91,32 @@ export default async function Home() {
 
       <main id="main">
         {result.ok ? (
-          <JobBoard preview={boardPreview(jobs, Date.parse(result.fetchedAt))} fetchedAt={result.fetchedAt} />
+          <JobBoard preview={boardPreview(jobs, Date.parse(result.fetchedAt))} fetchedAt={result.fetchedAt} hubs={filterHubs()} />
         ) : (
           <DataError />
         )}
       </main>
+      <nav className="shell pt-20 pb-16 md:pt-28 md:pb-24" aria-labelledby="browse-title">
+        <h2 id="browse-title" className="head lowercase">
+          browse jobs by
+        </h2>
+        <div className="mt-8 grid gap-x-10 gap-y-12 md:mt-10 md:grid-cols-3">
+          {HUB_GROUPS.map((group) => (
+            <section key={group.title}>
+              <h3 className="text-lead font-bold">{group.title}</h3>
+              <ul className="mt-4 space-y-3">
+                {group.links.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} prefetch={false} className="link tap">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </nav>
       <p className="shell pb-16 text-center md:pb-24">
         <Link href={ARCHIVE_PATH} className="link font-bold">
           Browse every open job

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { FilterHubs } from "@/lib/hubs";
 import type { AppliedFilter, Facet, FacetOption, Filters } from "./filters";
 
 const COLLAPSED_ROLES = 8;
@@ -14,6 +15,7 @@ function FacetGroup({
   collapsible = false,
   noun = "roles",
   pending = false,
+  hubs = {},
 }: {
   title: string;
   facet: Facet;
@@ -24,6 +26,8 @@ function FacetGroup({
   noun?: string;
   /** The counts are from the unfiltered board, until the full list arrives: hide them and disable nothing. */
   pending?: boolean;
+  /** The hub page for an option, where it has one, by its value in lower case. */
+  hubs?: Record<string, string>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const selected = filters[facet];
@@ -42,15 +46,10 @@ function FacetGroup({
       <div className="mt-3 flex flex-wrap gap-1.5">
         {shown.map((option) => {
           const isOn = selected.includes(option.value);
-          return (
-            <button
-              key={option.value}
-              type="button"
-              className="toggle"
-              aria-pressed={isOn}
-              disabled={!pending && !isOn && option.count === 0}
-              onClick={() => toggle(option.value)}
-            >
+          const disabled = !pending && !isOn && option.count === 0;
+          const hub = hubs[option.value.toLowerCase()];
+          const label = (
+            <>
               <span>{option.label}</span>
               {!pending && (
                 <span className="count">
@@ -59,6 +58,43 @@ function FacetGroup({
                   <span className="sr-only"> jobs</span>
                 </span>
               )}
+            </>
+          );
+          // A link to the option's own page, for search engines and for opening it in a new tab. A plain click (or
+          // Enter, or Space, as on a button) filters the board instead.
+          if (hub && !disabled) {
+            return (
+              <a
+                key={option.value}
+                href={hub}
+                role="button"
+                className="toggle"
+                aria-pressed={isOn}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  e.preventDefault();
+                  toggle(option.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== " ") return;
+                  e.preventDefault();
+                  toggle(option.value);
+                }}
+              >
+                {label}
+              </a>
+            );
+          }
+          return (
+            <button
+              key={option.value}
+              type="button"
+              className="toggle"
+              aria-pressed={isOn}
+              disabled={disabled}
+              onClick={() => toggle(option.value)}
+            >
+              {label}
             </button>
           );
         })}
@@ -131,6 +167,7 @@ export function FilterPanel({
   scamCount,
   appliedCount,
   pending = false,
+  hubs,
 }: {
   filters: Filters;
   onChange: (patch: Partial<Filters>) => void;
@@ -138,13 +175,14 @@ export function FilterPanel({
   scamCount: number;
   appliedCount: number;
   pending?: boolean;
+  hubs: FilterHubs;
 }) {
   return (
     <div className="space-y-9">
       {(appliedCount > 0 || filters.applied !== "all") && (
         <AppliedGroup value={filters.applied} count={appliedCount} onChange={onChange} />
       )}
-      <FacetGroup title="Role" facet="roles" options={options.roles} filters={filters} onChange={onChange} pending={pending} collapsible />
+      <FacetGroup title="Role" facet="roles" options={options.roles} filters={filters} onChange={onChange} pending={pending} hubs={hubs.roles} collapsible />
       <FacetGroup title="Experience" facet="levels" options={options.levels} filters={filters} onChange={onChange} pending={pending} />
       <FacetGroup title="Work mode" facet="modes" options={options.modes} filters={filters} onChange={onChange} pending={pending} />
       <FacetGroup
@@ -154,6 +192,7 @@ export function FilterPanel({
         filters={filters}
         onChange={onChange}
         pending={pending}
+        hubs={hubs.regions}
         collapsible
         noun="regions"
       />

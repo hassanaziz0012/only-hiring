@@ -4,6 +4,7 @@ import { Fragment, startTransition, useDeferredValue, useEffect, useMemo, useRef
 import { useAppliedIds } from "@/lib/applied";
 import { countLabel } from "@/lib/format";
 import { isExpired, isLikelyScam, type Job } from "@/lib/jobs";
+import type { FilterHubs } from "@/lib/hubs";
 import { recordBoardLook, type NewSince } from "@/lib/new-since";
 import { EXPIRY_DAYS } from "@/lib/site";
 import { track } from "@/lib/track";
@@ -47,7 +48,7 @@ const LOAD_FAILED = "The rest of the list didn't load. Reload the page to try ag
  * after hydration. Until it arrives, the unfiltered board shows the preview with the full list's figures, and a
  * filtered or re-sorted one says it's loading.
  */
-export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetchedAt: string }) {
+export function JobBoard({ preview, fetchedAt, hubs }: { preview: BoardPreview; fetchedAt: string; hubs: FilterHubs }) {
   const [full, setFull] = useState<Job[] | null>(loadedBoard);
   const [failed, setFailed] = useState(false);
   const [urlFilters, setFilters] = useUrlFilters();
@@ -235,6 +236,7 @@ export function JobBoard({ preview, fetchedAt }: { preview: BoardPreview; fetche
       scamCount={loading ? preview.scams : view.totalScams}
       appliedCount={view.appliedCount}
       pending={waiting}
+      hubs={hubs}
     />
   );
 
