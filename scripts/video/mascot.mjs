@@ -257,8 +257,10 @@ async function post(d) {
   const channels = [];
   for (const o of orgs) for (const c of (await buffer("query($i:ChannelsInput!){channels(input:$i){id name service isDisconnected}}", { i: { organizationId: o.id } })).channels) channels.push({ ...c, org: o.id });
   // The account also has channels from other projects, so only the ones named here are ever posted to.
-  const mine = read(join(videos, "channels.json")) ?? die(`write the channels to post to in ${join(videos, "channels.json")}, as {"tiktok": "id", "instagram": "id"}. Found: ${channels.map((c) => `${c.service} ${c.name} ${c.id}`).join(", ")}`);
-  const targets = Object.entries(mine).map(([service, id]) => channels.find((c) => c.id === id && c.service === service && !c.isDisconnected) ?? die(`the ${service} channel isn't connected in Buffer`));
+  // "paused": ["tiktok"] in that file holds a platform back. Run post again after removing it, to catch that platform up.
+  const { paused = [], ...mine } = read(join(videos, "channels.json")) ?? die(`write the channels to post to in ${join(videos, "channels.json")}, as {"tiktok": "id", "instagram": "id"}. Found: ${channels.map((c) => `${c.service} ${c.name} ${c.id}`).join(", ")}`);
+  const targets = Object.entries(mine).filter(([service]) => !paused.includes(service)).map(([service, id]) => channels.find((c) => c.id === id && c.service === service && !c.isDisconnected) ?? die(`the ${service} channel isn't connected in Buffer`));
+  if (paused.length) console.log(`paused, so not posting there: ${paused.join(", ")}`);
   const posted = { ...s.posted }, todo = targets.filter((c) => !posted[c.service]);
   if (!todo.length) die("already posted");
   const when = due, text = readFileSync(join(dir, "caption.txt"), "utf8").trim();
