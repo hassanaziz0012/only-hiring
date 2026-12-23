@@ -23,6 +23,8 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:P;font-weight:700;le
 .b-line{background:#0a0a0a;color:#fff;border-radius:30px;padding:20px 38px 26px;font-size:70px;line-height:1.08;max-width:920px}
 .b-hot{background:#d5202f;color:#fff;border-radius:30px;padding:20px 40px 28px;font-size:78px;line-height:1.05;max-width:920px}
 .b-stamp{color:#fff;background:#d5202f;border:12px solid #fff;border-radius:36px;padding:14px 44px 26px;font-size:112px;line-height:1;letter-spacing:-.045em}
+.night .b-line{background:#1f6b3a}
+.red .b-hot{background:#fff;color:#d5202f}
 .b-button{background:#c3edce;color:#0a0a0a;font-size:84px;padding:26px 52px 34px;border-radius:36px}
 #cap{position:absolute;left:0;right:0;top:896px;text-align:center;z-index:99}
 #cap span{display:inline-block;white-space:nowrap;font-size:112px;line-height:1;color:#fff;-webkit-text-stroke:20px #0a0a0a;paint-order:stroke fill;letter-spacing:-.02em}
@@ -50,7 +52,7 @@ const girl=(t,sh)=>{let i=P.length-1;while(i&&t<P[i][1])i--;const[p,s]=P[i],l=t-
 {let col,items;
  for(const b of D.beats){const s=S.length||P.length?Math.max(0,b.s-.06):0;
   if(b.scene){const id='b'+S.length,el=document.createElement('div'),list=items=[];el.className='s';el.id=id;el.style.background=b.scene;const n=parseInt(b.scene.slice(1),16),dark=(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11<130;
-   el.innerHTML=`<div class="in"><div class="col${dark?' lit':''}"></div></div>`;$('cam').append(el);col=el.querySelector('.col');S.push([id,s]);
+   el.innerHTML=`<div class="in"><div class="col${dark?' lit':''}${b.scene==='#0d1410'?' night':b.scene==='#d5202f'?' red':''}"></div></div>`;$('cam').append(el);col=el.querySelector('.col');S.push([id,s]);
    F[id]=t=>{for(const[e,at,k]of list)(k==='stamp'||k==='hot')?slam(e,t,at,k==='stamp'?-5:-2):k==='card'||k==='line'?rise(e,t,at):pop(e,t,at,.32,.6)}}
   for(const x of b.show||[]){const k=['head','huge','card','line','hot','stamp','button'].find(k=>x[k]),e=document.createElement('div');e.className='b-'+k;
    if(k==='card'){const ti=document.createElement('div'),pay=document.createElement('div');ti.className='ti';ti.style.marginTop=0;ti.textContent=x.card;pay.className='pay';pay.textContent=x.pay;e.append(ti,pay)}else e.textContent=x[k];
