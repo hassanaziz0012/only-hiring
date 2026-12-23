@@ -8,6 +8,10 @@ pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-ar", "16000", "-ac", "
 model = WhisperModel("base.en", device="cpu", compute_type="int8", cpu_threads=4)
 segs, _ = model.transcribe(np.frombuffer(pcm, np.float32), word_timestamps=True, language="en", condition_on_previous_text=False)
 w = [{"w": x.word.strip(), "s": round(float(x.start), 2), "e": round(float(x.end), 2)} for s in segs for x in s.words]
+# Whisper can split "$1,800" into "$1" and ",800": put it back together.
+for i in range(len(w) - 1, 0, -1):
+    if re.match(r",\d{3}", w[i]["w"]) and re.search(r"\d$", w[i - 1]["w"]):
+        w[i - 1]["w"] += w[i]["w"]; w[i - 1]["e"] = w[i]["e"]; del w[i]
 # Whisper can hand a pause to the word after it, which would change the scene too early: start that word when the pause ends.
 log = subprocess.run(["ffmpeg", "-hide_banner", "-i", f, "-af", "silencedetect=n=-38dB:d=0.18", "-f", "null", "-"], capture_output=True, text=True).stderr
 starts, ends = ([float(x) for x in re.findall(rf"silence_{k}: ([\d.]+)", log)] for k in ("start", "end"))

@@ -28,6 +28,7 @@ Use lower case, with dashes instead of spaces. The site cleans values anyway: `L
 | Product Hunt | `producthunt` | `launch` | `scam-checker-launch` |
 | Indie Hackers | `indiehackers` | `post` | `<what>` |
 | Bluesky, X, LinkedIn (posts you write) | `bluesky` / `x` / `linkedin` | `social` | `<what>` |
+| TikTok and Instagram profile links | `tiktok` / `instagram` | `social` | `bio` |
 | Telegram and Bluesky job alerts (automatic, `worker/social.ts`) | `telegram` / `bluesky` | `social` | `job-alert`, `daily-summary`, `monthly-report-YYYY-MM` |
 | Country channel posts on Telegram or WhatsApp | `telegram` / `whatsapp` | `channel` | `channel-<country>`, e.g. `channel-nigeria` |
 | Weekly email (automatic, `scripts/newsletter.mjs`) | `newsletter` | `email` | `weekly-YYYY-MM-DD` |
@@ -46,6 +47,12 @@ Leave these links clean:
 ## Ready to paste
 
 Swap the campaign or subreddit when you reuse one of these.
+
+**TikTok profile link:**
+https://onlyhiring.hassandev.me/?utm_source=tiktok&utm_medium=social&utm_campaign=bio
+
+**Instagram profile link:**
+https://onlyhiring.hassandev.me/?utm_source=instagram&utm_medium=social&utm_campaign=bio
 
 **Reddit comment, someone asks whether a job is a scam (F5bot reply):**
 https://onlyhiring.hassandev.me/scam-checker?utm_source=reddit&utm_medium=comment&utm_campaign=f5bot

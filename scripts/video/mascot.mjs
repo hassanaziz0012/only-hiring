@@ -185,16 +185,21 @@ function record(d) {
   const dir = at(d), log = join(videos, "tts-log.json"), day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
   if (!approved(dir, "script")) die("the script isn't approved, or it changed since");
   const story = read(join(dir, "story.json")), wav = join(dir, "take.wav");
-  writeFileSync(join(dir, "script.txt"), `${story.beats.map((b) => b.say).join(" ")}\n`);
-  for (let go = 1; go <= 2; go++) {
+  const txt = join(dir, "script.txt"), say = `${story.beats.map((b) => b.say).join(" ")}\n`;
+  // A take of these same words that failed the check gets checked again first (--new skips this): recordings are scarce.
+  const again = !flags.includes("--new") && existsSync(wav) && existsSync(txt) && readFileSync(txt, "utf8") === say && statSync(wav).mtimeMs > statSync(txt).mtimeMs;
+  if (!again) writeFileSync(txt, say);
+  for (let go = again ? 0 : 1; go <= 2; go++) {
     const n = read(log, {})[day] ?? 0;
-    if (n >= TTS_A_DAY) die(`all ${TTS_A_DAY} free recordings are used today: they come back at midnight in California`);
-    write(log, { [day]: n + 1 });
-    // GEMINI_API_KEY_1 is the only key this voice works with.
-    run("secrets", ["run", "-e", "GEMINI_API_KEY=GEMINI_API_KEY_1", "--", "python3", join(here, "gemini_tts.py"), join(dir, "script.txt"), wav]);
+    if (go) {
+      if (n >= TTS_A_DAY) die(`all ${TTS_A_DAY} free recordings are used today: they come back at midnight in California`);
+      write(log, { [day]: n + 1 });
+      // GEMINI_API_KEY_1 is the only key this voice works with.
+      run("secrets", ["run", "-e", "GEMINI_API_KEY=GEMINI_API_KEY_1", "--", "python3", join(here, "gemini_tts.py"), txt, wav]);
+    }
     run(join(cache, "venv/bin/python"), [join(here, "align.py"), wav], { HF_HOME: join(cache, "hf") });
     const wrong = misheard(story.beats.map(caption).join(" "), read(join(dir, "take.words.json")).map((w) => w.w).join(" "));
-    if (!wrong) { state(dir, { recorded: hash(join(dir, "story.json")) }); return console.log(`${basename(dir)}: recorded, ${TTS_A_DAY - n - 1} recordings left today`); }
+    if (!wrong) { state(dir, { recorded: hash(join(dir, "story.json")) }); return console.log(`${basename(dir)}: recorded, ${TTS_A_DAY - n - (go ? 1 : 0)} recordings left today`); }
     console.error(`take ${go}: ${wrong}`);
   }
   die("two takes went wrong: listen to take.wav, and reword the part it trips on");
@@ -202,7 +207,9 @@ function record(d) {
 
 /** Compares what the recording says with the script. Similar-sounding words are fine, but a wrong number or missing words aren't. */
 function misheard(want, got) {
-  const norm = (s) => s.toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/-/g, " ").replace(/[^a-z0-9. ]/g, "").split(/\s+/).map((w) => w.replace(/\.+$/, "").replace(/\.00$/, "")).filter(Boolean).map((w) => (SMALL.includes(w) ? String(SMALL.indexOf(w)) : w in TENS ? String(TENS[w]) : w));
+  const norm = (s) => s.toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/-/g, " ").replace(/[^a-z0-9. ]/g, "").split(/\s+/).map((w) => w.replace(/\.+$/, "").replace(/\.00$/, "")).filter(Boolean).map((w) => (SMALL.includes(w) ? String(SMALL.indexOf(w)) : w in TENS ? String(TENS[w]) : w))
+    // "3 thousand" is the same number as "3000".
+    .reduce((out, w) => { const by = { hundred: 100, thousand: 1000 }[w]; if (by && /^\d+$/.test(out.at(-1))) out.push(String(out.pop() * by)); else out.push(w); return out; }, []);
   const a = norm(want), b = norm(got), L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
   // "one" is as often a word as a number, so it doesn't count.
