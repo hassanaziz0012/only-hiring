@@ -58,7 +58,7 @@ export default async function Home() {
         <SiteHeader />
         <section className="shell pt-8 pb-12 md:pt-12 md:pb-16" aria-labelledby="page-title">
           <h1 id="page-title" className="display masthead-tag bracketed -ml-[0.04em] [--arm:0.3em] [--bw:0.085em]">
-            <span className="block">reddit&apos;s job posts,</span>
+            <span className="block">reddit&apos;s job posts,</span>{" "}
             <span className="block">minus the noise.</span>
           </h1>
           <div className="rise mt-8 grid gap-x-10 gap-y-4 md:mt-10 md:grid-cols-12" style={{ "--delay": "260ms" } as React.CSSProperties}>

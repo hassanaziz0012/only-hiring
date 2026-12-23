@@ -60,7 +60,7 @@ export default async function ChannelCountryPage({ params }: PageProps<"/channel
           <span className="display block lowercase">
             <span aria-hidden="true">{c.flag} </span>
             {page.short} jobs channel
-          </span>
+          </span>{" "}
           <span className="mt-4 block text-lead font-bold">{page.title}</span>
         </h1>
         <p className="mt-6 max-w-[60ch]">{page.description}</p>
