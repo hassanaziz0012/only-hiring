@@ -83,7 +83,7 @@ export default async function SafestEntryPage({ params }: Props) {
           </span>
         </p>
         <h1 className="display break-words">
-          <span className="block">r/{s.name}</span>
+          <span className="block">r/{s.name}</span>{" "}
           <span className="mt-4 block text-lead font-bold">made {safestTitle().replace(/^The/, "the")}</span>
         </h1>
         <dl className="mt-10 grid max-w-[48rem] gap-6 tabular-nums sm:grid-cols-3">

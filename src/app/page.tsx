@@ -9,7 +9,8 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { getJobs } from "@/lib/data";
 import { ARCHIVE_PATH } from "@/lib/archive";
 import { countLabel } from "@/lib/format";
-import { isExpired, isIndexable, isLikelyScam } from "@/lib/jobs";
+import { filterHubs, HUB_GROUPS } from "@/lib/hubs";
+import { isExpired, isIndexable, isLikelyScam, isNsfw } from "@/lib/jobs";
 import { homeCollection, JsonLd } from "@/lib/jsonld";
 import { MARKDOWN_HOME_PATH } from "@/lib/markdown";
 import { BEST_SUBS_PATH } from "@/lib/subreddits";
@@ -34,11 +35,13 @@ export default async function Home() {
 
   let summary: React.ReactNode = null;
   let jsonLd: React.ReactNode = null;
+  // Adult posts stay off the homepage altogether. The full list the board fetches leaves them out too (api/board).
+  const jobs = result.ok ? result.jobs.filter((j) => !isNsfw(j)) : [];
   if (result.ok) {
     const at = Date.parse(result.fetchedAt);
-    const open = result.jobs.filter((j) => !isExpired(j, at) && !isLikelyScam(j));
+    const open = jobs.filter((j) => !isExpired(j, at) && !isLikelyScam(j));
     const subs = new Set(open.map((j) => j.subreddit)).size;
-    jsonLd = <JsonLd data={homeCollection(result.jobs.filter((j) => isIndexable(j, at)).slice(0, JSONLD_JOBS))} />;
+    jsonLd = <JsonLd data={homeCollection(jobs.filter((j) => isIndexable(j, at)).slice(0, JSONLD_JOBS))} />;
     summary = (
       <>
         {countLabel(open.length, "open job")} from {countLabel(subs, "subreddit")}.
@@ -58,7 +61,7 @@ export default async function Home() {
         <SiteHeader />
         <section className="shell pt-8 pb-12 md:pt-12 md:pb-16" aria-labelledby="page-title">
           <h1 id="page-title" className="display masthead-tag bracketed -ml-[0.04em] [--arm:0.3em] [--bw:0.085em]">
-            <span className="block">reddit&apos;s job posts,</span>
+            <span className="block">reddit&apos;s job posts,</span>{" "}
             <span className="block">minus the noise.</span>
           </h1>
           <div className="rise mt-8 grid gap-x-10 gap-y-4 md:mt-10 md:grid-cols-12" style={{ "--delay": "260ms" } as React.CSSProperties}>
@@ -88,11 +91,32 @@ export default async function Home() {
 
       <main id="main">
         {result.ok ? (
-          <JobBoard preview={boardPreview(result.jobs, Date.parse(result.fetchedAt))} fetchedAt={result.fetchedAt} />
+          <JobBoard preview={boardPreview(jobs, Date.parse(result.fetchedAt))} fetchedAt={result.fetchedAt} hubs={filterHubs()} />
         ) : (
           <DataError />
         )}
       </main>
+      <nav className="shell pt-20 pb-16 md:pt-28 md:pb-24" aria-labelledby="browse-title">
+        <h2 id="browse-title" className="head lowercase">
+          browse jobs by
+        </h2>
+        <div className="mt-8 grid gap-x-10 gap-y-12 md:mt-10 md:grid-cols-3">
+          {HUB_GROUPS.map((group) => (
+            <section key={group.title}>
+              <h3 className="text-lead font-bold">{group.title}</h3>
+              <ul className="mt-4 space-y-3">
+                {group.links.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} prefetch={false} className="link tap">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </nav>
       <p className="shell pb-16 text-center md:pb-24">
         <Link href={ARCHIVE_PATH} className="link font-bold">
           Browse every open job

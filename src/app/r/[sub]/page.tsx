@@ -111,7 +111,7 @@ export default async function SubredditPage({ params }: PageProps<"/r/[sub]">) {
             style={{ fontSize: `min(var(--text-display), calc((100vw - 2.5rem) / ${(name.length * 0.46).toFixed(2)}))` }}
           >
             {name}
-          </span>
+          </span>{" "}
           <span className="mt-4 block text-lead font-bold">hiring posts only</span>
         </h1>
         <p className="mt-6 max-w-[48ch] text-lead md:mt-8">{profile.blurb}</p>

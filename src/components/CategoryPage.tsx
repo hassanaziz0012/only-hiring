@@ -221,7 +221,7 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
         </Link>
 
         <h1 className="mt-10 md:mt-14">
-          <span className="display block lowercase">{cat.noun}</span>
+          <span className="display block lowercase">{cat.noun}</span>{" "}
           <span className="mt-4 block text-lead font-bold">from Reddit, hiring posts only</span>
         </h1>
         {live ? (

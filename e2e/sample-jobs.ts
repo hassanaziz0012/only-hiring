@@ -20,6 +20,8 @@ export const SAMPLE_JOBS = {
   filled: { id: "samplefilled", title: "Freelance Illustrator for a Children's Book" },
   /** Posted 20 days ago; in older posts on the board. */
   old: { id: "sampleold", title: "Part-time Data Entry Clerk for a Local Clinic" },
+  /** Detailed and safe, but adult content, which only its summary and skills say: on no list at all. */
+  adult: { id: "sampleadult", title: "Social Media Scheduling Assistant" },
 } as const;
 
 const MINUTE = 60_000;
@@ -41,6 +43,7 @@ export function sampleJobs(now: Date = new Date()): (JobRow & { first_synced_at:
   const possibleScam = SAMPLE_JOBS.possibleScam;
   const filled = SAMPLE_JOBS.filled;
   const old = SAMPLE_JOBS.old;
+  const adult = SAMPLE_JOBS.adult;
 
   return [
     {
@@ -279,6 +282,39 @@ export function sampleJobs(now: Date = new Date()): (JobRow & { first_synced_at:
       skills: ["Data entry", "Administration"],
       apply_method: "reddit_dm",
       scam_score: 0.1,
+      red_flags: [],
+      first_synced_at: synced,
+    },
+    {
+      id: adult.id,
+      subreddit: "forhire",
+      reddit_url: `https://www.reddit.com/r/forhire/comments/${adult.id}/social_media_scheduling_assistant/`,
+      reddit_title: "[Hiring] Social media scheduling assistant, a few hours a week",
+      author: "creatorstudio",
+      flair: "Hiring",
+      body_excerpt:
+        "I'm looking for a reliable and discreet assistant to schedule posts and write captions for my accounts, about six hours a week. You'll sort photos into folders, plan the week's posts each Sunday and keep a simple spreadsheet up to date. The work is remote with flexible hours and there's a paid trial week first. Please send two captions you've written and tell me which hours suit you best.",
+      posted_at: ago(3 * HOUR),
+      job_title: adult.title,
+      summary: "Schedule posts and write captions across adult social media platforms, about six hours a week.",
+      role_category: "virtual_assistant_admin",
+      seniority: null,
+      employment_type: "contract",
+      pay_type: "hourly",
+      pay_min: 22,
+      pay_max: 22,
+      pay_currency: "USD",
+      pay_raw: "$22/hr",
+      work_mode: "remote",
+      location: null,
+      remote_scope: "worldwide",
+      remote_regions: [],
+      language_requirements: [],
+      test_task: null,
+      test_task_details: null,
+      skills: ["OnlyFans", "Scheduling"],
+      apply_method: "reddit_dm",
+      scam_score: 0.05,
       red_flags: [],
       first_synced_at: synced,
     },

@@ -46,6 +46,7 @@ The tools (`search_jobs`, `get_job`, `list_subreddits`) are in `src/lib/mcp-tool
 | A "filled", "closed" or "hired" flair, or `[Filled]` or "position filled" in the title, counts as expired at once | rule | `isFilled()` in `src/lib/jobs.ts` |
 | Jobs at or above this scam score are hidden by default | 0.6 | `src/lib/site.ts` |
 | Jobs at or above this scam score show a warning | 0.4 | `src/lib/site.ts` |
+| Adult posts, judged from the titles, summary and skills, are left out of every list: the board, `/all-jobs`, the role, remote and subreddit pages, the feed, the sitemap, the weekly email and the channel posts. Their own pages stay reachable but `noindex` | rule | `isAdultText()` in `src/lib/adult.ts` |
 | Jobs, counts, stats and what counts as expired change | with every deploy | `scripts/deploy.mjs` |
 | The newsletter popup shows once a visitor is 8 seconds into their second page of a visit, or has scrolled through 75% of the home board. Never to a browser that signed up, never within 14 days of a dismissal, never in a visit that already had the account nudge or the feedback question, never over another dialog, never while an inline signup box is on screen | rule | `src/components/newsletter/NewsletterPrompt.tsx`, `src/lib/visit-prompt.ts` |
 
@@ -97,6 +98,7 @@ The subscribers are kept in Resend, not in our database: each is a [contact](htt
 
 "Which country gets its own daily remote jobs channel next?" (growth plan, section 9). On `/channels` and on each country's page, `/channels/<slug>`, people vote for their country with their email; `/remote/<country>` hubs have the same vote box. The board ranks the countries live, and a country's channel opens at 200 votes (`CHANNEL_THRESHOLD` in `src/lib/channels.ts`, which also lists the countries and the open channels). The country pages are what people share ("Help Kenya get its own remote jobs channel"), with WhatsApp, Telegram and copy buttons and their own link preview image.
 
+- **Search engines.** A country's page is `noindex, follow` and left out of the sitemap until its channel opens (it's in `OPEN_CHANNELS`): before that the pages differ only by the country's name. `/channels` itself is indexable.
 - **Votes are double opt-in** (`worker/channels.ts`). `POST /api/channels/join` stores nothing: it emails a confirm link signed with `NEWSLETTER_SECRET` under its own purpose (`worker/token.ts`, shared with the newsletter). The click writes the vote to `channel_signup` in the accounts database and lands on `/channels/<slug>?status=confirmed`. So every vote is a real inbox, and nobody can stuff the board with made-up addresses. One vote per address: voting for another country moves it.
 - **Limits**: 5 signups a minute per IP (`CHANNEL_SIGNUP_LIMIT`, `namespace_id` `1002`), and one confirmation email per address and country every 15 minutes (Cache API), like the newsletter.
 - **The board**: `GET /api/channels/leaderboard` counts the votes per country, cached a minute in each Cloudflare location (a confirm or leave clears it there).
@@ -230,6 +232,7 @@ src/
     newsletter.ts         the weekly email's paths and shared rules; newsletter-prompt.ts, what the browser remembers
     visit-prompt.ts       one unasked prompt per visit (account nudge, newsletter popup, feedback question)
     google-sign-in.ts     whether Google sign-in is set up, read at build time
+    hubs.ts               the homepage's links to the role, remote and subreddit pages
     site.ts               site name, thresholds, removal contact
 worker/
   index.ts                the Cloudflare Worker: routes the few requests that aren't static files
