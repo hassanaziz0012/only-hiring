@@ -91,3 +91,6 @@ next-env.d.ts
 
 # Daily videos (scripts/video/make.mjs)
 /.videos/
+
+# The mascot video skill: how posts get written, approved and queued. Kept in the secrets vault, like the notes above.
+/.claude/skills/mascot-video/
