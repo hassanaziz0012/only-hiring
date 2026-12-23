@@ -75,7 +75,7 @@ test("every other page in the sitemap returns 200", async ({ request }) => {
     .map(([, loc]) => new URL(loc).pathname)
     .filter((path) => !path.startsWith("/jobs/"));
   // So that a sitemap that lost its pages (or a pattern that stopped matching) can't pass with nothing to check.
-  expect(paths).toEqual(expect.arrayContaining(["/", "/about", "/all-jobs", "/channels/pakistan", "/stats"]));
+  expect(paths).toEqual(expect.arrayContaining(["/", "/about", "/all-jobs", "/channels", "/stats"]));
 
   const bad: string[] = [];
   const queue = [...paths];
