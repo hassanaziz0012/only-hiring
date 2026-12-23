@@ -129,7 +129,7 @@ function check(dir) {
   // Numbers: each one must be in the facts, or be the answer of a sum in "math" made of numbers that are (or in CALENDAR). A quiz can also list numbers it made up for an example in "examples".
   if (s.kind === "jobs" && !brief.jobs && !s.adopted) bad.push("pick the jobs first");
   const posts = (brief.jobs ?? []).map((j) => { const p = join(dir, "posts", `${j.id}.txt`); if (!existsSync(p) || statSync(p).size < 100) bad.push(`posts/${j.id}.txt is missing: save the full post`); return existsSync(p) ? readFileSync(p, "utf8") : ""; });
-  const known = new Set(numbers([...posts, JSON.stringify(brief.jobs ?? brief.quiz ?? "")].join(" ")));
+  const known = new Set(numbers([...posts, ...(brief.jobs ?? []).flatMap((j) => [j.title, j.pay]), ...(brief.quiz ? [brief.quiz.title, brief.quiz.pay, ...brief.quiz.lines, ...brief.quiz.flags] : [])].join(" ")));
   if (s.kind === "quiz") for (const n of story.examples ?? []) known.add(n);
   for (const m of story.math ?? []) {
     const p = m.match(/^([\d.]+) ?([-+*/]) ?([\d.]+) ?= ?([\d.]+)$/);
@@ -137,7 +137,7 @@ function check(dir) {
     const [a, b, c] = [+p[1], +p[3], +p[4]], real = { "+": a + b, "-": a - b, "*": a * b, "/": a / b }[p[2]];
     if (![a, b].every((x) => known.has(x) || CALENDAR.includes(x))) bad.push(`math "${m}" uses a number that isn't in the facts`);
     if (Math.abs(real - c) > Math.max(0.5, real * 0.03)) bad.push(`math "${m}" is wrong: it's ${+real.toFixed(2)}`);
-    for (const x of [a, b, c]) known.add(x);
+    for (const x of [a, b, c, Math.round(c), ...(c < 1 ? [Math.round(c * 100)] : [])]) known.add(x); // "about 17", and cents
   }
   if (!s.adopted) beats.forEach((b, i) => { for (const n of numbers([caption(b), ...shown(b)].join(" "))) if (!known.has(n)) bad.push(`beat ${i + 1}: ${n} isn't in the facts or in "math": add the sum, or say it without the number`); });
   if (beats.length < 12 || beats.length > 20) bad.push(`${beats.length} beats: aim for 14 to 18`);
