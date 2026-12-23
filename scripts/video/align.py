@@ -1,8 +1,21 @@
-import sys,json,subprocess
+"""Finds when each word of a take is spoken (local Whisper), as take.words.json next to it. Usage: align.py take.wav"""
+import json, re, subprocess, sys
 import numpy as np
 from faster_whisper import WhisperModel
-m=WhisperModel("base.en",device="cpu",compute_type="int8",cpu_threads=4)
-for f in sys.argv[1:]:
-    segs,_=m.transcribe(np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',f,'-ar','16000','-ac','1','-f','f32le','-'],capture_output=True,check=True).stdout,np.float32),word_timestamps=True,language="en",condition_on_previous_text=False)
-    w=[{"w":x.word.strip(),"s":round(float(x.start),2),"e":round(float(x.end),2)} for s in segs for x in s.words]
-    json.dump(w,open(f.replace('.wav','.words.json'),'w')); print(f.split('/')[-1]); print(' '.join(f"{x['w']}@{x['s']}" for x in w))
+
+f = sys.argv[1]
+pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-ar", "16000", "-ac", "1", "-f", "f32le", "-"], capture_output=True, check=True).stdout
+model = WhisperModel("base.en", device="cpu", compute_type="int8", cpu_threads=4)
+segs, _ = model.transcribe(np.frombuffer(pcm, np.float32), word_timestamps=True, language="en", condition_on_previous_text=False)
+w = [{"w": x.word.strip(), "s": round(float(x.start), 2), "e": round(float(x.end), 2)} for s in segs for x in s.words]
+# Whisper can hand a pause to the word after it, which would change the scene too early: start that word when the pause ends.
+log = subprocess.run(["ffmpeg", "-hide_banner", "-i", f, "-af", "silencedetect=n=-38dB:d=0.18", "-f", "null", "-"], capture_output=True, text=True).stderr
+starts, ends = ([float(x) for x in re.findall(rf"silence_{k}: ([\d.]+)", log)] for k in ("start", "end"))
+for a, b in zip(starts, ends):
+    for i, x in enumerate(w):
+        if x["s"] < a + 0.05 and x["e"] > b - 0.05 and i and b - x["s"] > 0.15:
+            w[i - 1]["e"], x["s"] = round(max(w[i - 1]["e"], a), 2), round(b - 0.03, 2)
+            x["e"] = max(x["e"], round(x["s"] + 0.08, 2))
+            if i + 1 < len(w):
+                w[i + 1]["s"] = max(w[i + 1]["s"], x["e"])
+json.dump(w, open(re.sub(r"\.wav$", ".words.json", f), "w"))

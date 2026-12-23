@@ -1,29 +1,18 @@
-// The scam-quiz video told as a story: one continuous voice take, with pictures that react to its words.
-//   node scripts/video/story.mjs take.wav take.words.json out-dir name [--stills]
-// words.json comes from align.py. Without --story, it makes the data-entry scam video, whose scenes are in story.html.
-//   ... --story story.json    any other video. One beat per phrase: say (spoken), cap (caption, if written differently),
-//                             pose, scene (background colour, starts a new scene), show (pieces to add), hit (shake)
-//   node scripts/video/story.mjs --script story.json    prints the text for gemini_tts.py
+// Draws one mascot video from a story file and a voice take. Usually run through mascot.mjs, which does the whole job.
+//   node scripts/video/story.mjs take.wav take.words.json out-dir name story.json [--stills]
+// words.json comes from align.py. The story file has one beat per phrase: say (spoken), cap (caption, if written differently),
+// pose, scene (background colour, starts a new scene), show (pieces to add), hit (shake). "cover" is the beat the cover shows.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 const FPS = 30, here = dirname(fileURLToPath(import.meta.url)), root = join(here, "../..");
-const [wav, wordsPath, dir, name] = process.argv.slice(2), stills = process.argv.includes("--stills");
-const TEXT = "So this job pays $45 an hour, and it's a TOTAL scam. | Okay okay, look. | Data entry, work from home, no experience, start today. | I mean, that sounds amazing, right? | But then you have to buy a $30 training kit first. | Wait, WHAT? | You're paying THEM? | Oh, and it gets better! | Message me on Telegram to begin. | Yeah, no. | Nope. | Bye. | Seriously though, | if a job wants your money before you've made any? | Close the tab.";
-if (process.argv[2] === "--script") {
-  console.log(JSON.parse(await readFile(process.argv[3], "utf8")).beats.map((b) => b.say).join(" "));
-  process.exit();
-}
-const story = process.argv.includes("--story") ? JSON.parse(await readFile(process.argv[process.argv.indexOf("--story") + 1], "utf8")) : null;
+const [wav, wordsPath, dir, name, storyPath] = process.argv.slice(2), stills = process.argv.includes("--stills");
+const story = JSON.parse(await readFile(storyPath, "utf8"));
 const heard = JSON.parse(await readFile(wordsPath, "utf8"));
-const sentences = story ? story.beats.map((b) => (b.cap ?? b.say.replace(/<[^>]*>|\.\.\./g, " ")).trim().split(/\s+/)) : TEXT.split("|").map((s) => s.trim().split(/\s+/));
-const flat = sentences.flat();
-if (!story && flat.length !== heard.length) throw new Error(`the take has ${heard.length} words, the script ${flat.length}: check the words file`);
-const words = story ? timed(flat, heard) : flat.map((w, i) => ({ ...heard[i], w }));
-const at = (w, n = 0) => words.filter((x) => x.w.toLowerCase().replace(/[^a-z0-9$']/g, "") === w)[n].s;
-const cues = story ? {} : { pays45: at("$45"), hour: at("hour"), scam: at("scam"), okay: at("okay") - 0.1, data: at("data"), work: at("work"), noexp: at("no"), start: at("start"), amazing: at("amazing"), but: at("but"), thirty: at("$30"), wait: at("wait") + 0.0, what: at("what"), you: at("you're") - 0.05, oh: at("oh") - 0.1, message: at("message"), no: at("no", 1), nope: at("nope"), bye: at("bye"), seriously: at("seriously"), if: at("if"), close: at("close") };
+const sentences = story.beats.map((b) => (b.cap ?? b.say.replace(/<[^>]*>|\.\.\./g, " ")).trim().split(/\s+/));
+const words = timed(sentences.flat(), heard);
 let k = 0;
 const caps = [];
 for (const s of sentences) {
@@ -34,31 +23,30 @@ for (const s of sentences) {
     cur.words.push(w); cur.e = w.e;
   }
 }
-if (story) {
-  let n = 0;
-  for (const [i, b] of story.beats.entries()) { b.s = words[n].s; n += sentences[i].length; }
-}
-const m = words.findIndex((w) => w.w === "Message");
+let n = 0;
+for (const [i, b] of story.beats.entries()) { b.s = words[n].s; n += sentences[i].length; }
 const pics = {};
 for (const f of await readdir(join(here, "mascot"))) if (f.endsWith(".webp")) pics[f.slice(0, -5)] = `data:image/webp;base64,${(await readFile(join(here, "mascot", f))).toString("base64")}`;
-const data = { pics, ...lips(wav), cues, caps, beats: story?.beats, msg: words.slice(m, m + 6), voiceEnd: words.at(-1).e };
+const data = { pics, ...lips(wav), caps, beats: story.beats, voiceEnd: words.at(-1).e };
 const font = await Promise.all(["400", "700"].map(async (w) => `@font-face{font-family:P;font-weight:${w};src:url(data:font/ttf;base64,${(await readFile(join(root, `src/app/fonts/PilcrowRounded-${w}.ttf`))).toString("base64")})}`));
 const html = (await readFile(join(here, "story.html"), "utf8")).replace("/*FONT*/", () => font.join("")).replace("/*DATA*/0", () => JSON.stringify(data));
 const browser = await chromium.launch({ channel: "chrome" });
 const open = async () => { const p = await browser.newPage({ viewport: { width: 1080, height: 1920 } }); p.setDefaultTimeout(180000); await p.setContent(html); await p.waitForFunction("window.ready"); return p; };
 const first = await open(), meta = await first.evaluate("window.meta");
+const full = await first.evaluate("window.tooFull");
+if (full.length) { await browser.close(); throw new Error(`too much on screen, cut or shorten: ${full.join(" / ")}`); }
 const shot = async (p, t, path, bare = false) => { await p.evaluate(([x, b]) => window.seek(x, b), [t, bare]); await p.screenshot({ path, type: "jpeg", quality: 92 }); };
 const frames = join(dir, `${name}-frames`);
 await mkdir(frames, { recursive: true });
 if (stills) {
-  const c = cues, ts = story ? [...story.beats.map((b, i) => ((story.beats[i + 1]?.s ?? meta.duration) - 0.12)), meta.duration - 0.3] : [1.4, c.scam + 0.3, c.amazing + 0.2, c.thirty + 0.7, c.what + 0.3, c.you + 0.6, c.message + 1, c.bye + 0.3, c.if + 1.5, c.close + 0.5, meta.duration - 0.8];
+  const ts = [...story.beats.map((b, i) => ((story.beats[i + 1]?.s ?? meta.duration) - 0.12)), meta.duration - 0.3];
   for (const [i, t] of ts.entries()) await shot(first, t, join(frames, `${String(i).padStart(2, "0")}.jpg`));
 } else {
   const total = Math.round(meta.duration * FPS);
   let f = 0;
   const pages = [first, await open(), await open()];
   await Promise.all(pages.map(async (p) => { for (let i = f++; i < total; i = f++) await shot(p, i / FPS, join(frames, `${String(i).padStart(5, "0")}.jpg`)); }));
-  await shot(first, story ? story.beats[(story.cover ?? 0) + 1].s - 0.15 : cues.scam + 0.4, join(dir, `${name}-cover.jpg`), true);
+  await shot(first, story.beats[(story.cover ?? 0) + 1].s - 0.15, join(dir, `${name}-cover.jpg`), true);
   const beat = join(frames, "beat.wav");
   await writeFile(beat, soundtrack(meta));
   await run("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(frames, "%05d.jpg"), "-i", wav, "-i", beat, "-filter_complex", `[1]aresample=44100,loudnorm=I=-15,apad,asplit[v][sc];[2]volume=0.22[b];[b][sc]sidechaincompress=threshold=0.02:ratio=6:attack=10:release=250[d];[v][d]amix=inputs=2:normalize=0,alimiter=limit=0.9,atrim=0:${meta.duration}[a]`, "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-movflags", "+faststart", join(dir, `${name}.mp4`)]);

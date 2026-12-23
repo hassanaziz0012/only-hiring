@@ -122,21 +122,22 @@ The social post goes out in the 15:00 UTC run, once per channel, and only while 
 
 ### Daily videos
 
-`npm run video -- jobs` and `npm run video -- quiz` each make one vertical video (1080×1920, about 30 to 40 seconds) for TikTok, Reels and Shorts, with a spoken voiceover, burned-in captions, a cover and a caption, in `.videos/<date>-<kind>/` (not committed). Each takes about a minute and uses no AI at run time: `scripts/video/speech.mjs` writes the script from the same data as the pictures, `tts.py` speaks it with [Kokoro](https://github.com/hexgrad/kokoro) (voice `af_heart`, local, free, CPU), `make.mjs` times each scene to its speech, draws `template.html` in Chrome (captions a few words at a time, current word highlighted, from Kokoro's word timestamps) and ffmpeg mixes the voice over a quiet beat. Needs Google Chrome, ffmpeg and the fonts (`npm run fonts`), and the voice, set up once:
+`npm run video` makes the vertical videos (1080×1920, about 40 seconds) for TikTok and Instagram: a mascot talks through three remote jobs, or a made-up scam post and its red flags, with captions, and cards showing the pay and the math. Run it without arguments for the list of steps. In short: `new` collects the facts, someone writes `story.json`, `check` looks for mistakes, `record` speaks it, `render` draws it and `post` queues it on both platforms through [Buffer](https://buffer.com). The owner approves the script before it's recorded and the video before it's posted (`approve`), and editing either one cancels the approval.
+
+Only two parts use AI: writing the script, and the voice (Gemini TTS, `gemini_tts.py`). The rest is plain code in `scripts/video/`:
+
+- **`mascot.mjs`**: the steps. `check` fails if a number on screen isn't in the job post, in the quiz scenario, or in a sum listed under `math` that adds up. `record` compares the recording with the script, and does one retake if they differ.
+- **`align.py`**: when each word is spoken (local Whisper), so the captions and scenes land on the right words.
+- **`story.mjs`** and **`story.html`**: draw the frames in Chrome. Her mouth follows the audio. The format of a story file is described at the top of `story.mjs`.
+- **`mascot_cut.py`**: turns new pictures of her into `mascot/*.webp`.
+- **`quiz.json`**: the scam scenarios. Each is used once.
+
+Everything it makes goes in `.videos/queue/` (not committed). Posts are labelled as AI-generated on both platforms. It needs Google Chrome, ffmpeg, the fonts (`npm run fonts`), a Gemini key that owns the voice, and, set up once, Whisper:
 
 ```bash
 mkdir -p ~/.cache/onlyhiring-video && cd ~/.cache/onlyhiring-video
-uv venv --python 3.12 venv        # Kokoro needs Python 3.12 or older; no sudo, nothing outside this folder
-uv pip install --python venv/bin/python kokoro soundfile numpy pip "torch==2.8.0" --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
-venv/bin/python -m spacy download en_core_web_sm
+python3 -m venv venv && venv/bin/pip install faster-whisper numpy
 ```
-
-The first run downloads the 330 MB model into `~/.cache/onlyhiring-video/hf` (`ONLYHIRING_VIDEO_CACHE` moves the whole folder). `--replay` remakes the last jobs or quiz scenario without touching `used.json`, and `--out NAME` picks the folder. In a git worktree, set `ONLYHIRING_ROOT` to the checkout that has `data/` and `.videos/`.
-
-- **jobs**: five remote jobs from the last 7 days, worldwide ones first, with the pay and who can apply. It leaves out jobs with a scam score of 0.3 or more, adult posts, jobs readers reported, pay that's tiny or too good to be true, and jobs used in an earlier video. With fewer than five, it makes nothing.
-- **quiz**: "Would you apply?", one made-up post from `quiz.json` and its red flags. Add scenarios there; when they run out it starts again from the oldest.
-
-The videos say "Link in bio", since the address is too long to type from a screen. `caption.txt` ends with the tagged bio link. `--stills` draws one frame per scene, for checking a layout change.
 
 ### Quiet feedback
 

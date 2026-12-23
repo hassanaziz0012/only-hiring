@@ -1,0 +1,284 @@
+// Makes and posts the mascot videos, one step per command. Everything is plain code except two things: whoever writes
+// story.json, and the voice (Gemini). A step refuses to run until the one before it is done and approved.
+//   new jobs|quiz              makes a folder with brief.json: the facts, and the jobs to choose from
+//   pick DIR ID ID ID          jobs only: keeps the chosen jobs (then save each post's full text as posts/ID.txt)
+//   check DIR                  checks story.json: format, length, wording, and that every number is in the facts
+//   script DIR...              prints the scripts the way they're spoken, for approval
+//   approve DIR script|video   records the owner's yes. Editing the file afterwards cancels it
+//   record DIR                 speaks the script and checks the recording word by word
+//   render DIR                 draws the video, checks it, and writes the cover and the caption
+//   open DIR                   jobs only: records that every post was just seen to be still open (needed within 24 h of posting)
+//   post DIR [--dry-run]       queues it on TikTok and Instagram through Buffer, in the next free slot
+//   status                     lists every video and what it's waiting for
+// Videos live in .videos/queue/ of the main checkout. ONLYHIRING_ROOT points somewhere else.
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url)), repo = join(here, "../..");
+const root = process.env.ONLYHIRING_ROOT ?? dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repo, encoding: "utf8" }).trim());
+const videos = join(root, ".videos"), queue = join(videos, "queue"), cache = process.env.ONLYHIRING_VIDEO_CACHE ?? join(homedir(), ".cache/onlyhiring-video");
+const SLOTS = { jobs: 17, quiz: 23 }; // UTC hour each kind goes out: noon and 6pm in New York (winter), 10pm and 4am in Pakistan
+const TTS_A_DAY = 10; // Gemini's free tier. The day starts at midnight in California
+const POSES = ["neutral", "smug", "excited", "shocked", "unimpressed", "sincere", "wave"];
+const PIECES = { head: 45, huge: 22, card: 45, line: 40, hot: 26, stamp: 28, button: 16 }; // the longest text that still looks right
+const COLOURS = ["#0d1410", "#c3edce", "#ffd84a", "#1f6b3a", "#8a1823", "#d5202f"];
+
+const read = (p, or) => (existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : or);
+const write = (p, x) => writeFileSync(p, `${JSON.stringify(x, null, 2)}\n`);
+const die = (m) => { console.error(m); process.exit(1); };
+const hash = (p) => (existsSync(p) ? createHash("sha256").update(readFileSync(p)).digest("hex").slice(0, 16) : null);
+const folders = () => (existsSync(queue) ? readdirSync(queue).filter((d) => existsSync(join(queue, d, "state.json"))).sort() : []);
+const at = (d) => (existsSync(join(queue, basename(d), "state.json")) ? join(queue, basename(d)) : existsSync(join(resolve(d), "state.json")) ? resolve(d) : die(`no such video: ${d}`));
+const state = (dir, change) => { const p = join(dir, "state.json"), s = { ...read(p, {}), ...change }; if (change) write(p, s); return s; };
+const approved = (dir, what) => { const s = state(dir), f = join(dir, what === "script" ? "story.json" : "video.mp4"); return !!s[what] && s[what] === hash(f); };
+const run = (cmd, args, env = {}) => { const r = spawnSync(cmd, args, { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...env } }); if (r.status) die(`${basename(cmd)} ${basename(args.at(-1) ?? "")} failed`); };
+
+const [cmd, ...args] = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), rest = args.filter((a) => !a.startsWith("--"));
+const commands = { new: make, pick, check: (d) => { check(at(d)); console.log("OK"); }, script: (...ds) => ds.forEach((d) => print(at(d))), approve, record, render, open, post, status };
+if (!commands[cmd]) die(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, ""));
+
+/* ---------- facts ---------- */
+
+function usedIds() {
+  const old = read(join(videos, "used.json"), { jobs: [], quiz: [] });
+  return new Set([...old.jobs, ...old.quiz, ...folders().flatMap((d) => state(join(queue, d)).ids ?? [])]);
+}
+
+async function make(kind) {
+  const day = new Date().toISOString().slice(0, 10), used = usedIds();
+  let brief, name, ids = [];
+  if (kind === "jobs") {
+    const jobs = await candidates(used);
+    if (jobs.length < 3) die(`only ${jobs.length} suitable jobs: make a quiz instead`);
+    brief = { kind, candidates: jobs };
+    name = `${day}-jobs`;
+  } else if (kind === "quiz") {
+    const quiz = read(join(here, "quiz.json")).find((q) => !used.has(q.id));
+    if (!quiz) die("every scenario in quiz.json has been used: add new ones, based on real scam posts in data/jobs.json (scam_score, red_flags)");
+    brief = { kind, quiz };
+    ids = [quiz.id];
+    name = `quiz-${quiz.id}`;
+  } else die("new jobs|quiz");
+  let dir = join(queue, name);
+  for (let n = 2; existsSync(dir); n++) dir = join(queue, `${name}-${n}`);
+  mkdirSync(join(dir, "posts"), { recursive: true });
+  write(join(dir, "brief.json"), brief);
+  state(dir, { kind, ids, made: new Date().toISOString() });
+  console.log(basename(dir));
+  if (kind === "quiz") console.log(JSON.stringify(brief.quiz, null, 1));
+  else for (const j of brief.candidates) console.log(`${j.id} | ${j.posted} | r/${j.sub} | ${j.pay} | ${j.who} | ${j.title} | ${j.summary}`);
+}
+
+/** Remote jobs from the last 4 days that are paid, not suspicious, not reported by readers and not in a video already. Worldwide first. */
+async function candidates(used) {
+  const file = read(join(root, "data/jobs.json")) ?? die("no data/jobs.json"), rows = file.jobs ?? file;
+  const newest = Math.max(...rows.map((j) => Date.parse(j.posted_at)));
+  if (Date.now() - newest > 3 * 864e5) die("data/jobs.json is over 3 days old: sync it first");
+  const reported = await new Promise((ok) => execFile("npm", ["run", "-s", "reports", "--", "--json"], { cwd: root, timeout: 20000 }, (err, out) => { if (err) console.error("reader reports unavailable: reported jobs not filtered out"); ok(err ? "" : out); }));
+  const adult = /nsfw|adult|onlyfans|findom|erotic|fetish|18\+/i, gone = /filled|closed|\bhired\b/i, rank = { worldwide: 0, restricted: 2 };
+  return rows
+    .filter((j) => j.work_mode === "remote" && newest - Date.parse(j.posted_at) < 4 * 864e5 && (j.scam_score ?? 1) < 0.3 && !j.red_flags?.length)
+    .filter((j) => /\d/.test(j.pay_raw ?? "") && !/commission/i.test(j.pay_raw) && !used.has(j.id) && !reported.includes(j.id))
+    .filter((j) => { const t = `${j.flair} ${j.reddit_title} ${j.summary}`; return !adult.test(t) && !gone.test(`${j.flair} ${j.reddit_title}`); })
+    .sort((a, b) => (rank[a.remote_scope] ?? 1) - (rank[b.remote_scope] ?? 1) || b.posted_at.localeCompare(a.posted_at))
+    .slice(0, 30)
+    .map((j) => ({ id: j.id, posted: j.posted_at.slice(0, 10), sub: j.subreddit, title: j.reddit_title, pay: j.pay_raw, who: j.remote_scope === "worldwide" ? "worldwide" : j.remote_scope === "restricted" ? `only ${(j.remote_regions ?? []).join(", ")}` : "countries not stated", summary: j.summary, url: j.reddit_url }));
+}
+
+function pick(d, ...ids) {
+  const dir = at(d), brief = read(join(dir, "brief.json"));
+  const jobs = ids.map((id) => brief.candidates?.find((j) => j.id === id) ?? die(`${id} isn't in brief.json`));
+  if (jobs.length < 2 || jobs.length > 3) die("pick 2 or 3 jobs");
+  write(join(dir, "brief.json"), { ...brief, jobs });
+  state(dir, { ids });
+  console.log(jobs.map((j) => `save the full text of ${j.url.replace("www.", "old.")} as ${join(dir, "posts", `${j.id}.txt`)}`).join("\n"));
+}
+
+/* ---------- script ---------- */
+
+const SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const numbers = (s) => (s.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(\.\d+)?/g) ?? []).map(Number);
+const caption = (b) => b.cap ?? b.say.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+const shown = (b) => (b.show ?? []).flatMap((x) => [...Object.keys(PIECES).map((k) => x[k]), x.pay]).filter(Boolean);
+
+function check(dir) {
+  const s = state(dir), brief = read(join(dir, "brief.json"), {}), story = read(join(dir, "story.json")) ?? die(`${basename(dir)} has no story.json yet`), bad = [];
+  const beats = story.beats ?? [];
+  if (!beats.length) die("story.json has no beats");
+  beats.forEach((b, i) => {
+    const n = `beat ${i + 1}: `;
+    if (!b.say) return bad.push(`${n}nothing to say`);
+    if (!POSES.includes(b.pose)) bad.push(`${n}pose must be one of ${POSES.join(", ")}`);
+    if (b.scene && !COLOURS.includes(b.scene)) bad.push(`${n}scene must be one of ${COLOURS.join(", ")}`);
+    if (!i && !b.scene) bad.push(`${n}the first beat needs a scene`);
+    if (/[\d$%]/.test(b.say)) bad.push(`${n}spell numbers out in "say", and put the digits in "cap"`);
+    if (!b.cap && b.say.toLowerCase().split(/[^a-z]+/).some((w) => SMALL.indexOf(w) > 1 || w in TENS || /^(hundred|thousand)$/.test(w))) bad.push(`${n}has a number, so it needs a "cap" with digits`);
+    for (const x of b.show ?? []) {
+      const k = Object.keys(PIECES).find((p) => x[p]);
+      if (!k) bad.push(`${n}unknown piece ${JSON.stringify(x)}`);
+      else if (x[k].length > PIECES[k]) bad.push(`${n}"${x[k]}" is over ${PIECES[k]} characters`);
+      if (k === "card" && !x.pay) bad.push(`${n}a card needs "pay"`);
+    }
+  });
+  // Numbers: each one must be in the facts, or be the answer of a sum in "math" made of numbers that are (or of days, months, hours, weeks and minutes).
+  if (s.kind === "jobs" && !brief.jobs && !s.adopted) bad.push("pick the jobs first");
+  const posts = (brief.jobs ?? []).map((j) => { const p = join(dir, "posts", `${j.id}.txt`); if (!existsSync(p) || statSync(p).size < 100) bad.push(`posts/${j.id}.txt is missing: save the full post`); return existsSync(p) ? readFileSync(p, "utf8") : ""; });
+  const known = new Set(numbers([...posts, JSON.stringify(brief.jobs ?? brief.quiz ?? "")].join(" ")));
+  for (const m of story.math ?? []) {
+    const p = m.match(/^([\d.]+) ?([-+*/]) ?([\d.]+) ?= ?([\d.]+)$/);
+    if (!p) { bad.push(`math "${m}" must look like "100 / 20 = 5"`); continue; }
+    const [a, b, c] = [+p[1], +p[3], +p[4]], real = { "+": a + b, "-": a - b, "*": a * b, "/": a / b }[p[2]];
+    if (![a, b].every((x) => known.has(x) || [7, 12, 24, 52, 60].includes(x))) bad.push(`math "${m}" uses a number that isn't in the facts`);
+    if (Math.abs(real - c) > Math.max(0.5, real * 0.03)) bad.push(`math "${m}" is wrong: it's ${+real.toFixed(2)}`);
+    known.add(c);
+  }
+  if (!s.adopted) beats.forEach((b, i) => { for (const n of numbers([caption(b), ...shown(b)].join(" "))) if (!known.has(n)) bad.push(`beat ${i + 1}: ${n} isn't in the facts or in "math"`); });
+  const text = beats.map(caption).join(" "), count = text.split(/\s+/).length;
+  if (count < 70 || count > 160) bad.push(`${count} words: aim for 90 to 150`);
+  if (!/link'?s? (is )?in (the |my )?bio/i.test(beats.at(-1).say) || beats.at(-1).pose !== "wave") bad.push("the last beat must wave and say the link's in the bio");
+  if (!story.caption || story.caption.length > 300 || /https?:|#/.test(story.caption)) bad.push('"caption" is needed: up to 300 characters, no links or hashtags (they\'re added)');
+  const voice = join(homedir(), ".claude/skills/write-like-hassan/scripts/check.sh"), draft = join(dir, "draft.txt");
+  writeFileSync(draft, `${text}\n\n${story.caption ?? ""}\n`);
+  if (existsSync(voice)) { const r = spawnSync("bash", [voice, draft], { encoding: "utf8" }); if (r.status || /WARN/.test(r.stdout)) console.log(r.stdout.trim()); if (r.status) bad.push("the wording breaks a hard rule (above)"); }
+  if (bad.length) die(`${basename(dir)}:\n- ${bad.join("\n- ")}`);
+}
+
+function print(dir) {
+  const story = read(join(dir, "story.json")) ?? die("no story.json yet"), out = [];
+  for (const b of story.beats) { if (b.scene) out.push([]); out.at(-1).push(caption(b)); }
+  console.log(`## ${basename(dir)}\n\n${out.map((p) => p.join(" ")).join("\n\n")}\n\nPost text: ${story.caption}\n`);
+}
+
+function approve(d, what) {
+  const dir = at(d);
+  if (what === "script") check(dir);
+  else if (what !== "video") die("approve DIR script|video");
+  const h = hash(join(dir, what === "script" ? "story.json" : "video.mp4")) ?? die("nothing to approve yet");
+  state(dir, { [what]: h });
+  console.log(`${basename(dir)}: ${what} approved`);
+}
+
+/* ---------- video ---------- */
+
+function record(d) {
+  const dir = at(d), log = join(videos, "tts-log.json"), day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+  if (!approved(dir, "script")) die("the script isn't approved, or it changed since");
+  const story = read(join(dir, "story.json")), wav = join(dir, "take.wav");
+  writeFileSync(join(dir, "script.txt"), `${story.beats.map((b) => b.say).join(" ")}\n`);
+  for (let go = 1; go <= 2; go++) {
+    const n = read(log, {})[day] ?? 0;
+    if (n >= TTS_A_DAY) die(`all ${TTS_A_DAY} free recordings are used today: they come back at midnight in California`);
+    write(log, { [day]: n + 1 });
+    // GEMINI_API_KEY_1 is the only key this voice works with.
+    run("secrets", ["run", "-e", "GEMINI_API_KEY=GEMINI_API_KEY_1", "--", "python3", join(here, "gemini_tts.py"), join(dir, "script.txt"), wav]);
+    run(join(cache, "venv/bin/python"), [join(here, "align.py"), wav], { HF_HOME: join(cache, "hf") });
+    const wrong = misheard(story.beats.map(caption).join(" "), read(join(dir, "take.words.json")).map((w) => w.w).join(" "));
+    if (!wrong) { state(dir, { recorded: hash(join(dir, "story.json")) }); return console.log(`${basename(dir)}: recorded, ${TTS_A_DAY - n - 1} recordings left today`); }
+    console.error(`take ${go}: ${wrong}`);
+  }
+  die("two takes went wrong: listen to take.wav, and reword the part it trips on");
+}
+
+/** Compares what the recording says with the script. Similar-sounding words are fine, but a wrong number or missing words aren't. */
+function misheard(want, got) {
+  const norm = (s) => s.toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/-/g, " ").replace(/[^a-z0-9. ]/g, "").split(/\s+/).map((w) => w.replace(/\.+$/, "").replace(/\.00$/, "")).filter(Boolean).map((w) => (SMALL.includes(w) ? String(SMALL.indexOf(w)) : w in TENS ? String(TENS[w]) : w));
+  const a = norm(want), b = norm(got), L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  // "one" is as often a word as a number, so it doesn't count.
+  const nums = (x) => x.filter((w) => /\d/.test(w) && w !== "1").join(" ");
+  if (nums(a) !== nums(b)) return `numbers differ. Script: ${nums(a)}. Heard: ${nums(b)}`;
+  return L[0][0] < a.length * 0.9 || b.length > a.length * 1.1 ? `only ${L[0][0]} of ${a.length} words match. Heard: ${got}` : null;
+}
+
+function render(d) {
+  const dir = at(d), s = state(dir), story = join(dir, "story.json");
+  if (!approved(dir, "script") || s.recorded !== hash(story)) die("record the approved script first");
+  run("node", [join(here, "story.mjs"), join(dir, "take.wav"), join(dir, "take.words.json"), dir, "video", story]);
+  const mp4 = join(dir, "video.mp4"), info = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_name,width,height,duration", "-of", "json", mp4], { encoding: "utf8" })).streams;
+  const loud = +[...spawnSync("ffmpeg", ["-hide_banner", "-nostats", "-i", mp4, "-af", "ebur128", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1e8 }).stderr.matchAll(/I:\s+(-[\d.]+) LUFS/g)].at(-1)?.[1];
+  const v = info.find((x) => x.width), a = info.find((x) => x.codec_name === "aac"), length = +v?.duration;
+  if (v?.width !== 1080 || v.height !== 1920 || !a) die("the video has the wrong size, or no sound");
+  if (length < 20 || length > 62) die(`${length.toFixed(0)} seconds: it should be 20 to 60`);
+  if (!(loud > -19 && loud < -12)) die(`loudness is ${loud} LUFS: it should be around -15`);
+  const beats = read(story), heard = read(join(dir, "take.words.json"));
+  const spoken = beats.beats.slice(0, (beats.cover ?? 0) + 1).map(caption).join(" ").split(/\s+/).length;
+  state(dir, { coverAt: Math.max(1, (heard[spoken]?.s ?? 3.5) - 0.2) });
+  // One picture of the whole video, for a quick look before it's sent for approval.
+  run("ffmpeg", ["-y", "-loglevel", "error", "-i", mp4, "-vf", `fps=${24 / length},scale=216:-1,tile=8x3`, "-frames:v", "1", join(dir, "sheet.jpg")]);
+  const tags = s.kind === "quiz" ? "#jobscam #remotejobs #onlinejobs #scamalert #workfromhome" : "#remotejobs #remotework #workfromhome #onlinejobs #freelance";
+  writeFileSync(join(dir, "caption.txt"), `${read(story).caption}\n\n${tags}\n`);
+  console.log(`${basename(dir)}: ${length.toFixed(0)} seconds, ${loud} LUFS\n${mp4}\n${join(dir, "sheet.jpg")}`);
+}
+
+/* ---------- posting ---------- */
+
+function open(d) {
+  const dir = at(d);
+  state(dir, { open: new Date().toISOString() });
+  console.log(`${basename(dir)}: jobs seen open just now`);
+}
+
+async function post(d) {
+  const dir = at(d), s = state(dir), dry = flags.includes("--dry-run");
+  if (!approved(dir, "video")) die("the video isn't approved, or it changed since");
+  const due = slot(s.kind);
+  if (s.kind === "jobs" && !(Date.parse(due) - Date.parse(s.open ?? 0) < 24 * 36e5)) die(`it would go out ${due}. Check that every job is still open within 24 hours of that, then run: open ${basename(dir)}`);
+  if (!process.env.BUFFER_API_KEY) die("run it as: secrets run -e BUFFER_API_KEY=ONLYHIRING_BUFFER_KEY -- npm run video -- post DIR");
+  const orgs = (await buffer("{account{organizations{id}}}")).account.organizations;
+  const channels = [];
+  for (const o of orgs) for (const c of (await buffer("query($i:ChannelsInput!){channels(input:$i){id name service isDisconnected}}", { i: { organizationId: o.id } })).channels) channels.push({ ...c, org: o.id });
+  // The account also has channels from other projects, so only the ones named here are ever posted to.
+  const mine = read(join(videos, "channels.json")) ?? die(`write the channels to post to in ${join(videos, "channels.json")}, as {"tiktok": "id", "instagram": "id"}. Found: ${channels.map((c) => `${c.service} ${c.name} ${c.id}`).join(", ")}`);
+  const targets = Object.entries(mine).map(([service, id]) => channels.find((c) => c.id === id && c.service === service && !c.isDisconnected) ?? die(`the ${service} channel isn't connected in Buffer`));
+  const posted = { ...s.posted }, todo = targets.filter((c) => !posted[c.service]);
+  if (!todo.length) die("already posted");
+  const when = s.due ?? due, text = readFileSync(join(dir, "caption.txt"), "utf8").trim();
+  if (dry) return console.log(`would queue ${basename(dir)} for ${when} on ${todo.map((c) => `${c.service} (${c.name})`).join(" and ")}\n\n${text}`);
+  const file = readFileSync(join(dir, "video.mp4")), b64 = (x) => Buffer.from(x).toString("base64");
+  const up = await fetch("https://uploads.buffer.com/uploads", { method: "POST", headers: { Authorization: `Bearer ${process.env.BUFFER_API_KEY}`, "Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream", "Upload-Length": String(file.length), "Upload-Metadata": `filename ${b64(`${basename(dir)}.mp4`)},organizationId ${b64(todo[0].org)}` }, body: file });
+  const asset = up.status === 201 ? await up.json() : die(`upload failed: ${up.status} ${(await up.text()).slice(0, 300)}`);
+  if (asset.status !== "ready") die(`the upload isn't ready: ${asset.status}`);
+  const cover = Math.round((s.coverAt ?? 3.5) * 1000);
+  // Her voice and the art are AI-made, and the videos promote our own site: both platforms want to be told.
+  const metadata = { tiktok: { tiktok: { isAiGenerated: true, isBrandOrganic: true } }, instagram: { instagram: { type: "reel", shouldShareToFeed: true, isAiGenerated: true } } };
+  for (const c of todo) {
+    const input = { text, channelId: c.id, schedulingType: "automatic", mode: "customScheduled", dueAt: when, aiAssisted: true, metadata: metadata[c.service], assets: [{ video: { id: asset.id, metadata: { thumbnailOffset: cover } } }] };
+    const r = (await buffer("mutation($i:CreatePostInput!){createPost(input:$i){... on PostActionSuccess{post{id}} ... on MutationError{message}}}", { i: input })).createPost;
+    if (!r.post) die(`${c.service}: ${r.message}`);
+    // Saved after each one, so running it again never posts twice.
+    posted[c.service] = r.post.id;
+    state(dir, { posted, due: when });
+    console.log(`${c.service}: queued for ${when}`);
+  }
+}
+
+/** The next free day for this kind of video, at its hour, at least 30 minutes from now. */
+function slot(kind) {
+  const taken = new Set(folders().map((d) => state(join(queue, d)).due)), t = new Date();
+  t.setUTCHours(SLOTS[kind], 0, 0, 0);
+  while (t - Date.now() < 30 * 6e4 || taken.has(t.toISOString())) t.setUTCDate(t.getUTCDate() + 1);
+  return t.toISOString();
+}
+
+async function buffer(query, variables = {}) {
+  const r = await fetch("https://api.buffer.com", { method: "POST", headers: { Authorization: `Bearer ${process.env.BUFFER_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables }) });
+  const j = await r.json().catch(() => ({}));
+  return j.data && !j.errors ? j.data : die(`Buffer ${r.status}: ${JSON.stringify(j.errors ?? j).slice(0, 400)}`);
+}
+
+function status() {
+  for (const d of folders()) {
+    const dir = join(queue, d), s = state(dir), has = (f) => existsSync(join(dir, f));
+    const next = s.posted ? `queued for ${s.due} (${Object.keys(s.posted).join(", ")})` : approved(dir, "video") ? "ready to post" : has("video.mp4") && (s.adopted || s.recorded === hash(join(dir, "story.json"))) ? "waiting for a yes on the video" : approved(dir, "script") ? (s.recorded === hash(join(dir, "story.json")) ? "to render" : "to record") : has("story.json") ? "waiting for a yes on the script" : "to write";
+    console.log(`${d.padEnd(28)} ${next}`);
+  }
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+  console.log(`\n${TTS_A_DAY - (read(join(videos, "tts-log.json"), {})[day] ?? 0)} recordings left today, ${read(join(here, "quiz.json")).filter((q) => !usedIds().has(q.id)).length} unused quiz scenarios`);
+}
+
+await commands[cmd](...rest);
