@@ -249,7 +249,8 @@ function open(d) {
 async function post(d) {
   const dir = at(d), s = state(dir), dry = flags.includes("--dry-run");
   if (!approved(dir, "video")) die("the video isn't approved, or it changed since");
-  const due = slot(s.kind);
+  // Already queued on one platform: the other one gets the same time, unless that has passed.
+  const due = Date.parse(s.due) - Date.now() > 5 * 6e4 ? s.due : slot(s.kind);
   if (s.kind === "jobs" && !(Date.parse(due) - Date.parse(s.open ?? 0) < 24 * 36e5)) die(`it would go out ${due}. Check that every job is still open within 24 hours of that, then run: open ${basename(dir)}`);
   if (!process.env.BUFFER_API_KEY) die("run it as: secrets run -e BUFFER_API_KEY=ONLYHIRING_BUFFER_KEY -- npm run video -- post DIR");
   const orgs = (await buffer("{account{organizations{id}}}")).account.organizations;
@@ -260,7 +261,7 @@ async function post(d) {
   const targets = Object.entries(mine).map(([service, id]) => channels.find((c) => c.id === id && c.service === service && !c.isDisconnected) ?? die(`the ${service} channel isn't connected in Buffer`));
   const posted = { ...s.posted }, todo = targets.filter((c) => !posted[c.service]);
   if (!todo.length) die("already posted");
-  const when = s.due ?? due, text = readFileSync(join(dir, "caption.txt"), "utf8").trim();
+  const when = due, text = readFileSync(join(dir, "caption.txt"), "utf8").trim();
   if (dry) return console.log(`would queue ${basename(dir)} for ${when} on ${todo.map((c) => `${c.service} (${c.name})`).join(" and ")}\n\n${text}`);
   const file = readFileSync(join(dir, "video.mp4")), b64 = (x) => Buffer.from(x).toString("base64");
   const up = await fetch("https://uploads.buffer.com/uploads", { method: "POST", headers: { Authorization: `Bearer ${process.env.BUFFER_API_KEY}`, "Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream", "Upload-Length": String(file.length), "Upload-Metadata": `filename ${b64(`${basename(dir)}.mp4`)},organizationId ${b64(todo[0].org)}` }, body: file });
