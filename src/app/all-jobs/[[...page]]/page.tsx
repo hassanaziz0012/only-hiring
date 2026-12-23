@@ -92,7 +92,7 @@ export default async function AllJobsPage({ params }: PageProps<"/all-jobs/[[...
           Back to the job board
         </Link>
         <h1 className="mt-10 md:mt-14">
-          <span className="display block lowercase">all jobs</span>
+          <span className="display block lowercase">all jobs</span>{" "}
           <span className="mt-4 block text-lead font-bold">{n > 1 ? `Page ${n}` : "Every open hiring post from Reddit"}</span>
         </h1>
         {jobs ? (

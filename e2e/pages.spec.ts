@@ -67,6 +67,21 @@ for (const { kind, path, heading } of PAGES) {
   });
 }
 
+// The two lines of these headings are blocks, so without a space between them the text crawlers read runs together
+// ("web development jobsfrom Reddit").
+for (const { path, text } of [
+  { path: "/", text: "reddit's job posts, minus the noise." },
+  { path: "/roles/web-development", text: "web development jobs from Reddit, hiring posts only" },
+  { path: "/r/forhire", text: "r/forhire hiring posts only" },
+  { path: "/all-jobs", text: "all jobs Every open hiring post from Reddit" },
+  { path: "/wrapped/2026", text: "reddit hiring wrapped 2026" },
+]) {
+  test(`the main heading on ${path} has a space between its lines`, async ({ page }) => {
+    await page.goto(path);
+    expect(await page.getByRole("heading", { level: 1 }).evaluate((h1) => h1.textContent)).toBe(text);
+  });
+}
+
 test("every other page in the sitemap returns 200", async ({ request }) => {
   const headers = { "cf-connecting-ip": address };
   const sitemap = await request.get("/sitemap.xml", { headers });
@@ -75,7 +90,7 @@ test("every other page in the sitemap returns 200", async ({ request }) => {
     .map(([, loc]) => new URL(loc).pathname)
     .filter((path) => !path.startsWith("/jobs/"));
   // So that a sitemap that lost its pages (or a pattern that stopped matching) can't pass with nothing to check.
-  expect(paths).toEqual(expect.arrayContaining(["/", "/about", "/all-jobs", "/channels/pakistan", "/stats"]));
+  expect(paths).toEqual(expect.arrayContaining(["/", "/about", "/all-jobs", "/channels", "/stats"]));
 
   const bad: string[] = [];
   const queue = [...paths];

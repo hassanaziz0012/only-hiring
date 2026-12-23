@@ -73,7 +73,7 @@ export default async function WrappedPage({ params }: Props) {
       <SiteHeader />
       <main id="main" className="shell pt-10 pb-28 md:pt-16 md:pb-40">
         <h1 className="display">
-          <span className="block text-[0.4em] tracking-[-0.03em]">reddit hiring</span>
+          <span className="block text-[0.4em] tracking-[-0.03em]">reddit hiring</span>{" "}
           wrapped {w.year}
         </h1>
         <p className="mt-8 max-w-[52ch] text-lead font-bold md:mt-10">
