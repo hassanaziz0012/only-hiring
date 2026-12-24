@@ -3,10 +3,10 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, sql, uniqueEmail, visitorIp } from "./env";
+import { dialog, headerButton, submitCredentials } from "./helpers";
 import { SAMPLE_JOBS } from "./sample-jobs";
 
 let counter = 0;
-const PASSWORD = "correct horse battery";
 const job = SAMPLE_JOBS.safeRemote;
 
 test.beforeEach(async ({ context }, testInfo) => {
@@ -14,9 +14,6 @@ test.beforeEach(async ({ context }, testInfo) => {
   await quietNewsletterPrompt(context);
 });
 
-const dialog = (page: Page) => page.getByRole("dialog");
-const headerButton = (page: Page, name: "Sign in" | "Account") =>
-  page.getByRole("banner").getByRole("button", { name, exact: true }).filter({ visible: true });
 const card = (page: Page) => page.getByRole("article", { name: job.title, exact: true });
 const tick = (page: Page) => card(page).getByRole("checkbox", { name: `Applied to ${job.title}` });
 /** The checkbox itself is visually hidden; a person clicks its label. */
@@ -32,10 +29,9 @@ async function openBoard(page: Page) {
   await boardReady(page);
 }
 
-async function submitCredentials(page: Page, email: string, button: "Create account" | "Sign in") {
-  await dialog(page).getByLabel("Email").fill(email);
-  await dialog(page).getByLabel("Password").fill(PASSWORD);
-  await dialog(page).getByRole("button", { name: button, exact: true }).click();
+/** submitCredentials, then waits until the dialog shows the account. */
+async function submitAndWait(page: Page, email: string, button: "Create account" | "Sign in") {
+  await submitCredentials(page, email, button);
   await expect(dialog(page)).toContainText(`Signed in as ${email}`);
 }
 
@@ -47,7 +43,7 @@ async function accountConnected(page: Page) {
 async function signUp(page: Page, email: string) {
   await headerButton(page, "Sign in").click();
   await dialog(page).getByRole("button", { name: "Create an account" }).click();
-  await submitCredentials(page, email, "Create account");
+  await submitAndWait(page, email, "Create account");
   await accountConnected(page);
   await dialog(page).getByRole("button", { name: "Close" }).click();
   await expect(dialog(page)).toBeHidden();
@@ -92,7 +88,7 @@ test("a mark made signed out survives sign-up, reaches another browser and can b
     await openBoard(other);
     await expect(tick(other)).not.toBeChecked();
     await headerButton(other, "Sign in").click();
-    await submitCredentials(other, email, "Sign in");
+    await submitAndWait(other, email, "Sign in");
     await dialog(other).getByRole("button", { name: "Close" }).click();
     await expect(tick(other)).toBeChecked();
 

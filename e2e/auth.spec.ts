@@ -3,9 +3,9 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { BASE_URL, GOOGLE_CLIENT_ID, googleCode, quietNewsletterPrompt, sql, uniqueEmail, visitorIp, type GoogleUser } from "./env";
+import { PASSWORD, dialog, headerButton, submitCredentials } from "./helpers";
 
 let counter = 0;
-const PASSWORD = "correct horse battery";
 
 // Sign-up and sign-in are rate-limited per IP address (3 tries in 10 seconds), read from Cloudflare's header. Each test
 // is a different visitor, so tests running side by side don't use up each other's tries.
@@ -14,10 +14,6 @@ test.beforeEach(async ({ context }, testInfo) => {
   await context.setExtraHTTPHeaders({ "cf-connecting-ip": visitorIp(1, testInfo.workerIndex, n) });
   await quietNewsletterPrompt(context);
 });
-
-const dialog = (page: Page) => page.getByRole("dialog");
-const headerButton = (page: Page, name: "Sign in" | "Account") =>
-  page.getByRole("banner").getByRole("button", { name, exact: true }).filter({ visible: true });
 
 async function openDialog(page: Page, from: "Sign in" | "Account") {
   await headerButton(page, from).click();
@@ -35,18 +31,12 @@ async function signOut(page: Page) {
   await expect(headerButton(page, "Sign in")).toBeVisible();
 }
 
-async function submitCredentials(page: Page, email: string, password: string, button: "Create account" | "Sign in") {
-  await dialog(page).getByLabel("Email").fill(email);
-  await dialog(page).getByLabel("Password").fill(password);
-  await dialog(page).getByRole("button", { name: button, exact: true }).click();
-}
-
 async function signUpWithEmail(page: Page, email: string, password = PASSWORD) {
   await page.goto("/");
   await openDialog(page, "Sign in");
   await dialog(page).getByRole("button", { name: "Create an account" }).click();
   await expect(dialog(page).getByRole("heading", { name: "Create an account" })).toBeVisible();
-  await submitCredentials(page, email, password, "Create account");
+  await submitCredentials(page, email, "Create account", password);
 }
 
 /**
@@ -125,7 +115,7 @@ test.describe("email and password", () => {
     await expect(headerButton(page, "Sign in")).toBeVisible();
 
     await openDialog(page, "Sign in");
-    await submitCredentials(page, email, PASSWORD, "Sign in");
+    await submitCredentials(page, email, "Sign in");
     await expectSignedInAs(page, email);
     // The page reloaded after signing out, so only this sign-in's event is in the list.
     expect(await gtagCalls()).toEqual([["event", "login", { method: "email" }]]);
@@ -140,10 +130,10 @@ test.describe("email and password", () => {
     await signOut(page);
 
     await openDialog(page, "Sign in");
-    await submitCredentials(page, email, "not the password", "Sign in");
+    await submitCredentials(page, email, "Sign in", "not the password");
     await expect(dialog(page).getByRole("alert")).toHaveText("That email and password don't match an account.");
 
-    await submitCredentials(page, uniqueEmail("nobody"), PASSWORD, "Sign in");
+    await submitCredentials(page, uniqueEmail("nobody"), "Sign in");
     await expect(dialog(page).getByRole("alert")).toHaveText("That email and password don't match an account.");
 
     await page.reload();
@@ -285,7 +275,7 @@ test.describe("when the server can't be reached", () => {
     await page.route("**/api/auth/sign-in/**", (route) => route.abort("connectionfailed"));
     await page.goto("/");
     await openDialog(page, "Sign in");
-    await submitCredentials(page, uniqueEmail("offline"), PASSWORD, "Sign in");
+    await submitCredentials(page, uniqueEmail("offline"), "Sign in");
     await expect(dialog(page).getByRole("alert")).toHaveText(OFFLINE);
     await expect(dialog(page).getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 
@@ -305,7 +295,7 @@ test.describe("when the server can't be reached", () => {
       await route.continue();
     });
     await openDialog(page, "Sign in");
-    await submitCredentials(page, email, PASSWORD, "Sign in");
+    await submitCredentials(page, email, "Sign in");
     await dialog(page).getByRole("button", { name: "Close" }).click();
     await expect(dialog(page)).toBeHidden();
     release();

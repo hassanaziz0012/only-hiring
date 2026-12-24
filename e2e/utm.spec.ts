@@ -3,8 +3,9 @@
 // tags on the share buttons, and the canonical URL that stays clean.
 
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { quietNewsletterPrompt, sql, uniqueEmail, visitorIp } from "./env";
+import { headerButton } from "./helpers";
 
 let counter = 0;
 
@@ -26,8 +27,6 @@ async function counts(source: string): Promise<Row | undefined> {
 }
 
 const uniqueSource = () => `e2e-${randomUUID().slice(0, 8)}`;
-
-const headerButton = (page: Page, name: string) => page.getByRole("banner").getByRole("button", { name, exact: true }).filter({ visible: true });
 
 test("a tagged visit is counted once per session, and the signups after it are credited to it", async ({ page, context }) => {
   const source = uniqueSource();

@@ -3,7 +3,8 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { BASE_URL, quietNewsletterPrompt, visitorIp } from "./env";
-import { SAMPLE_JOBS, sampleJobs } from "./sample-jobs";
+import { sampleLookup } from "./helpers";
+import { SAMPLE_JOBS } from "./sample-jobs";
 import { ROLE_LABELS, WORK_MODE_LABELS } from "../src/lib/labels";
 
 let counter = 0;
@@ -15,12 +16,7 @@ test.beforeEach(async ({ context }, testInfo) => {
 });
 
 type SampleJob = { id: string; job_title: string; reddit_url: string; role_category: string; work_mode: string };
-const sample = sampleJobs(new Date()) as unknown as SampleJob[];
-const job = (id: string): SampleJob => {
-  const found = sample.find((j) => j.id === id);
-  if (!found) throw new Error(`No sample job ${id}`);
-  return found;
-};
+const { job } = sampleLookup<SampleJob>();
 
 const safeRemote = job(SAMPLE_JOBS.safeRemote.id);
 const safeHybrid = job(SAMPLE_JOBS.safeHybrid.id);

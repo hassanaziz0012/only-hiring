@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, REMOVAL_EMAIL, sentEmails, sql, uniqueEmail, visitorIp } from "./env";
+import { dialog } from "./helpers";
 
 let counter = 0;
 
@@ -20,7 +21,6 @@ test.beforeEach(async ({ context }, testInfo) => {
 type FeedbackRow = { message: string; reply_email: string | null; emailed: boolean };
 type FeedbackEmail = { text?: string; reply_to?: string };
 
-const dialog = (page: Page) => page.getByRole("dialog");
 const messageBox = (page: Page) => dialog(page).getByRole("textbox", { name: "Your feedback" });
 const emailBox = (page: Page) => dialog(page).getByRole("textbox", { name: /^Email/ });
 const sendButton = (page: Page) => dialog(page).getByRole("button", { name: "Send feedback" });

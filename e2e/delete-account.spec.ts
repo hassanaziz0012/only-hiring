@@ -3,10 +3,10 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, sql, uniqueEmail, visitorIp } from "./env";
+import { PASSWORD, dialog, headerButton, submitCredentials } from "./helpers";
 import { SAMPLE_JOBS } from "./sample-jobs";
 
 let counter = 0;
-const PASSWORD = "correct horse battery";
 const job = SAMPLE_JOBS.safeRemote;
 
 test.beforeEach(async ({ context }, testInfo) => {
@@ -14,16 +14,7 @@ test.beforeEach(async ({ context }, testInfo) => {
   await quietNewsletterPrompt(context);
 });
 
-const dialog = (page: Page) => page.getByRole("dialog");
-const headerButton = (page: Page, name: "Sign in" | "Account") =>
-  page.getByRole("banner").getByRole("button", { name, exact: true }).filter({ visible: true });
 const card = (page: Page) => page.getByRole("article", { name: job.title, exact: true });
-
-async function submitCredentials(page: Page, email: string, button: "Create account" | "Sign in") {
-  await dialog(page).getByLabel("Email").fill(email);
-  await dialog(page).getByLabel("Password").fill(PASSWORD);
-  await dialog(page).getByRole("button", { name: button, exact: true }).click();
-}
 
 /** How many rows each table holds for this user. */
 async function rowsFor(userId: string) {
