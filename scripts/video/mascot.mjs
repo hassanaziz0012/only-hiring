@@ -9,11 +9,13 @@
 //   render DIR                 draws the video, checks it, and writes the cover and the caption
 //   open DIR                   jobs only: records that every post was just seen to be still open (needed within 24 h of posting)
 //   post DIR [--dry-run]       queues it on TikTok and Instagram through Buffer, in the next free slot
+//   fill [--dry-run]           does that for every approved video, oldest approval first, as far as Buffer has room (runs daily in maestro)
 //   status                     lists every video and what it's waiting for
 // Videos live in .videos/queue/ of the main checkout. ONLYHIRING_ROOT points somewhere else.
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,15 +23,17 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url)), repo = join(here, "../..");
 const root = process.env.ONLYHIRING_ROOT ?? dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repo, encoding: "utf8" }).trim());
 const videos = join(root, ".videos"), queue = join(videos, "queue"), cache = process.env.ONLYHIRING_VIDEO_CACHE ?? join(homedir(), ".cache/onlyhiring-video");
-const SLOTS = { jobs: 17, quiz: 23 }; // UTC hour each kind goes out: noon and 6pm in New York (winter), 10pm and 4am in Pakistan
+const SLOTS = { jobs: [17], quiz: [17, 23] }; // UTC hours each kind can go out: noon and 6pm in New York (winter), 10pm and 4am in Pakistan
+const API = process.env.BUFFER_API_URL ?? "https://api.buffer.com", UPLOADS = process.env.BUFFER_UPLOAD_URL ?? "https://uploads.buffer.com/uploads"; // the tests point these at a fake
 const TTS_A_DAY = 10; // Gemini's free tier. The day starts at midnight in California
 const POSES = ["neutral", "smug", "excited", "shocked", "unimpressed", "sincere", "wave"];
 const PIECES = { head: 45, huge: 22, card: 45, line: 40, hot: 26, stamp: 28, button: 16 }; // the longest text that still looks right
 const COLOURS = ["#0d1410", "#c3edce", "#ffd84a", "#1f6b3a", "#8a1823", "#d5202f"];
 
 const read = (p, or) => (existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : or);
-const write = (p, x) => writeFileSync(p, `${JSON.stringify(x, null, 2)}\n`);
-const die = (m) => { console.error(m); process.exit(1); };
+const write = (p, x) => { writeFileSync(`${p}.${process.pid}`, `${JSON.stringify(x, null, 2)}\n`); renameSync(`${p}.${process.pid}`, p); }; // never leaves half a file
+class Stop extends Error {}
+const die = (m) => { throw new Stop(m); };
 const hash = (p) => (existsSync(p) ? createHash("sha256").update(readFileSync(p)).digest("hex").slice(0, 16) : null);
 const folders = () => (existsSync(queue) ? readdirSync(queue).filter((d) => existsSync(join(queue, d, "state.json"))).sort() : []);
 const at = (d) => (existsSync(join(queue, basename(d), "state.json")) ? join(queue, basename(d)) : existsSync(join(resolve(d), "state.json")) ? resolve(d) : die(`no such video: ${d}`));
@@ -38,8 +42,7 @@ const approved = (dir, what) => { const s = state(dir), f = join(dir, what === "
 const run = (cmd, args, env = {}) => { const r = spawnSync(cmd, args, { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...env } }); if (r.status) die(`${basename(cmd)} ${basename(args.at(-1) ?? "")} failed`); };
 
 const [cmd, ...args] = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), rest = args.filter((a) => !a.startsWith("--"));
-const commands = { new: make, pick, check: (d) => { check(at(d)); preview(at(d)); console.log("OK"); }, script: (...ds) => ds.forEach((d) => print(at(d))), approve, record, render, open, post, status };
-if (!commands[cmd]) die(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, ""));
+const commands = { new: make, pick, check: (d) => { check(at(d)); preview(at(d)); console.log("OK"); }, script: (...ds) => ds.forEach((d) => print(at(d))), approve, record, render, open, post, fill, status };
 
 /* ---------- facts ---------- */
 
@@ -175,7 +178,7 @@ function approve(d, what) {
   if (what === "script") check(dir);
   else if (what !== "video") die("approve DIR script|video");
   const h = hash(join(dir, what === "script" ? "story.json" : "video.mp4")) ?? die("nothing to approve yet");
-  state(dir, { [what]: h });
+  state(dir, { [what]: h, ...(what === "video" && { videoAt: new Date().toISOString() }) });
   console.log(`${basename(dir)}: ${what} approved`);
 }
 
@@ -247,64 +250,191 @@ function open(d) {
 }
 
 async function post(d) {
-  const dir = at(d), s = state(dir), dry = flags.includes("--dry-run");
-  if (!approved(dir, "video")) die("the video isn't approved, or it changed since");
-  // Already queued on one platform: the other one gets the same time, unless that has passed.
-  const due = Date.parse(s.due) - Date.now() > 5 * 6e4 ? s.due : slot(s.kind);
-  if (s.kind === "jobs" && !(Date.parse(due) - Date.parse(s.open ?? 0) < 24 * 36e5)) die(`it would go out ${due}. Check that every job is still open within 24 hours of that, then run: open ${basename(dir)}`);
-  if (!process.env.BUFFER_API_KEY) die("run it as: secrets run -e BUFFER_API_KEY=ONLYHIRING_BUFFER_KEY -- npm run video -- post DIR");
-  const orgs = (await buffer("{account{organizations{id}}}")).account.organizations;
-  const channels = [];
-  for (const o of orgs) for (const c of (await buffer("query($i:ChannelsInput!){channels(input:$i){id name service isDisconnected}}", { i: { organizationId: o.id } })).channels) channels.push({ ...c, org: o.id });
-  // The account also has channels from other projects, so only the ones named here are ever posted to.
-  // "paused": ["tiktok"] in that file holds a platform back. Run post again after removing it, to catch that platform up.
-  const { paused = [], ...mine } = read(join(videos, "channels.json")) ?? die(`write the channels to post to in ${join(videos, "channels.json")}, as {"tiktok": "id", "instagram": "id"}. Found: ${channels.map((c) => `${c.service} ${c.name} ${c.id}`).join(", ")}`);
-  const targets = Object.entries(mine).filter(([service]) => !paused.includes(service)).map(([service, id]) => channels.find((c) => c.id === id && c.service === service && !c.isDisconnected) ?? die(`the ${service} channel isn't connected in Buffer`));
+  const dir = at(d), dry = flags.includes("--dry-run");
+  needsYes(dir);
+  if (!dry && !(await lock())) die("another run is queueing videos right now: try again in a minute");
+  const { channels, paused, lost } = await account();
+  if (lost.length) die(`not connected in Buffer: ${lost.join(", ")}`);
   if (paused.length) console.log(`paused, so not posting there: ${paused.join(", ")}`);
-  const posted = { ...s.posted }, todo = targets.filter((c) => !posted[c.service]);
+  const todo = await missing(dir, channels, dry);
   if (!todo.length) die("already posted");
-  const when = due, text = readFileSync(join(dir, "caption.txt"), "utf8").trim();
-  if (dry) return console.log(`would queue ${basename(dir)} for ${when} on ${todo.map((c) => `${c.service} (${c.name})`).join(" and ")}\n\n${text}`);
-  const file = readFileSync(join(dir, "video.mp4")), b64 = (x) => Buffer.from(x).toString("base64");
-  const up = await fetch("https://uploads.buffer.com/uploads", { method: "POST", headers: { Authorization: `Bearer ${process.env.BUFFER_API_KEY}`, "Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream", "Upload-Length": String(file.length), "Upload-Metadata": `filename ${b64(`${basename(dir)}.mp4`)},organizationId ${b64(todo[0].org)}` }, body: file });
+  const { full } = await send(dir, todo, dry);
+  if (dry) console.log(`\n${words(dir)}`);
+  if (full.length) die(`Buffer has no room on ${full.join(" and ")}. "fill" queues it there once it does`);
+}
+
+/** Queues every approved video that's still missing somewhere, as far as there's room. Full, paused and unchecked jobs are normal. Only real failures exit with 1. */
+async function fill() {
+  const dry = flags.includes("--dry-run"), waiting = [], failed = [];
+  if (!dry && !(await lock())) return console.log("another run is queueing videos right now, so this one has nothing to do");
+  const { channels, paused, lost } = await account(), before = channels.map((c) => `${c.service} ${c.waiting}`);
+  if (lost.length) failed.push(`not connected in Buffer: ${lost.join(", ")}`);
+  let queued = 0;
+  for (const dir of folders().map((d) => join(queue, d)).filter((dir) => approved(dir, "video")).sort((a, b) => approvedAt(a) - approvedAt(b))) {
+    try {
+      const todo = await missing(dir, channels, dry), room = todo.filter((c) => c.room > 0), full = todo.filter((c) => c.room <= 0).map((c) => c.service);
+      if (room.length) {
+        const r = await send(dir, room, dry);
+        full.push(...r.full);
+        if (r.full.length < room.length) queued++;
+      }
+      if (full.length) waiting.push(`${basename(dir)}: no room on ${full.join(" and ")}`);
+    } catch (e) {
+      (e.unchecked ? waiting : failed).push(`${basename(dir)}: ${why(e)}`);
+    }
+  }
+  if (!queued) console.log("nothing queued");
+  if (waiting.length) console.log(`\nstill waiting:\n- ${waiting.join("\n- ")}`);
+  console.log(`\nwaiting in Buffer before this run: ${before.join(", ") || "no channels"}`);
+  console.log(`room left${dry ? " after it" : ""}: ${[...channels.map((c) => `${c.service} ${Math.max(0, c.room)} of ${c.limit}`), ...paused.map((p) => `${p} paused`)].join(", ")}`);
+  if (failed.length) die(`\nfailed:\n- ${failed.join("\n- ")}`);
+}
+
+/** Queues one video on these channels, at the same time on all of them. Returns the ones Buffer said are full. */
+async function send(dir, todo, dry) {
+  needsYes(dir);
+  const s = state(dir), due = slot(s, todo);
+  if (s.kind === "jobs" && !(Date.parse(due) - Date.parse(s.open ?? 0) < 24 * 36e5)) throw Object.assign(new Stop(`it would go out ${due}. Check that every job is still open within 24 hours of that, then run: open ${basename(dir)}`), { unchecked: true });
+  const text = words(dir), file = readFileSync(join(dir, "video.mp4")), b64 = (x) => Buffer.from(x).toString("base64"), full = [], failed = [];
+  if (dry) {
+    for (const c of todo) { c.taken.add(due); c.room--; }
+    planned.add(dir);
+    console.log(`would queue ${basename(dir)} for ${due} on ${todo.map((c) => `${c.service} (${c.name})`).join(" and ")}`);
+    return { full };
+  }
+  const up = await fetch(UPLOADS, { method: "POST", signal: AbortSignal.timeout(5 * 6e4), headers: { Authorization: `Bearer ${process.env.BUFFER_API_KEY}`, "Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream", "Upload-Length": String(file.length), "Upload-Metadata": `filename ${b64(`${basename(dir)}.mp4`)},organizationId ${b64(todo[0].org)}` }, body: file });
   const asset = up.status === 201 ? await up.json() : die(`upload failed: ${up.status} ${(await up.text()).slice(0, 300)}`);
   if (asset.status !== "ready") die(`the upload isn't ready: ${asset.status}`);
   const cover = Math.round((s.coverAt ?? 3.5) * 1000);
   // Her voice and the art are AI-made, and the videos promote our own site: both platforms want to be told.
   const metadata = { tiktok: { tiktok: { isAiGenerated: true, isBrandOrganic: true } }, instagram: { instagram: { type: "reel", shouldShareToFeed: true, isAiGenerated: true } } };
   for (const c of todo) {
-    const input = { text, channelId: c.id, schedulingType: "automatic", mode: "customScheduled", dueAt: when, aiAssisted: true, metadata: metadata[c.service], assets: [{ video: { id: asset.id, metadata: { thumbnailOffset: cover } } }] };
-    const r = (await buffer("mutation($i:CreatePostInput!){createPost(input:$i){... on PostActionSuccess{post{id}} ... on MutationError{message}}}", { i: input })).createPost;
-    if (!r.post) die(`${c.service}: ${r.message}`);
+    const input = { text, channelId: c.id, schedulingType: "automatic", mode: "customScheduled", dueAt: due, aiAssisted: true, metadata: metadata[c.service], assets: [{ video: { id: asset.id, metadata: { thumbnailOffset: cover } } }] };
+    // Written down before asking: if there's no answer, the post may still have been made, so missing() looks for it next time.
+    state(dir, { trying: { ...state(dir).trying, [c.service]: { at: new Date().toISOString(), text } } });
+    c.taken.add(due);
+    c.room--;
+    let r;
+    try {
+      r = (await buffer("mutation($i:CreatePostInput!){createPost(input:$i){__typename ... on PostActionSuccess{post{id}} ... on MutationError{message}}}", { i: input })).createPost;
+    } catch (e) { failed.push(`${c.service}: ${why(e)}`); continue; }
     // Saved after each one, so running it again never posts twice.
-    posted[c.service] = r.post.id;
-    state(dir, { posted, due: when });
-    console.log(`${c.service}: queued for ${when}`);
+    if (r.post) { settle(dir, c.service, r.post.id, due); console.log(`${basename(dir)}: queued for ${due} on ${c.service}`); continue; }
+    // After an "unexpected" error the post may exist, so the note above stays.
+    if (r.__typename !== "UnexpectedError") { settle(dir, c.service); c.taken.delete(due); c.room++; }
+    if (r.__typename === "LimitReachedError") { c.room = 0; full.push(c.service); } else failed.push(`${c.service}: ${r.message}`);
+  }
+  if (failed.length) die([...failed, ...full.map((f) => `${f}: no room`)].join("; "));
+  return { full };
+}
+
+const planned = new Set(); // what a dry run would have queued by now
+const needsYes = (dir) => approved(dir, "video") || die("the video isn't approved, or it changed since");
+const words = (dir) => readFileSync(join(dir, "caption.txt"), "utf8").trim();
+const why = (e) => (e.cause ? `${e.message} (${e.cause.code ?? e.cause.message})` : e.message);
+/** Videos approved before the time was recorded count from when they were rendered. */
+const approvedAt = (dir) => Date.parse(state(dir).videoAt ?? "") || statSync(join(dir, "video.mp4")).mtimeMs;
+/** When a video goes out on each platform. Older ones have a single "due" for all of them. */
+const dues = (s) => Object.fromEntries(Object.keys(s.posted ?? {}).map((p) => [p, s.dues?.[p] ?? s.due]));
+
+/** Saves the answer for one platform: the post, or that there is none. */
+function settle(dir, service, id, due) {
+  const s = state(dir), trying = { ...s.trying };
+  delete trying[service];
+  state(dir, { trying: Object.keys(trying).length ? trying : undefined, ...(id && { posted: { ...s.posted, [service]: id }, dues: { ...dues(s), [service]: due } }) });
+}
+
+/** The channels a video still has to go to. When an earlier run never got Buffer's answer, this looks whether the post was made. */
+async function missing(dir, channels, dry) {
+  const { posted = {}, trying = {} } = state(dir), todo = [], flat = (x) => x.replace(/\s+/g, " ").trim();
+  for (const c of channels.filter((c) => !posted[c.service])) {
+    const t = trying[c.service], since = t && new Date(Date.parse(t.at) - 10 * 6e4).toISOString();
+    const found = t && (await posts(c, { createdAt: { start: since } })).find((p) => p.status !== "draft" && flat(p.text) === flat(t.text));
+    if (!found) todo.push(c);
+    else console.log(`${basename(dir)}: already in Buffer for ${found.dueAt} on ${c.service}, from a run that was cut off`);
+    if (t && !dry) settle(dir, c.service, found?.id, found && new Date(found.dueAt ?? t.at).toISOString());
+  }
+  return todo;
+}
+
+/** The channels to post to, with the times taken and the room left on each. */
+async function account() {
+  if (!process.env.BUFFER_API_KEY) die(`run it as: secrets run -e BUFFER_API_KEY=ONLYHIRING_BUFFER_KEY -- npm run video -- ${cmd}`);
+  const all = [];
+  for (const o of (await buffer("{account{organizations{id limits{scheduledPosts}}}}")).account.organizations) for (const c of (await buffer("query($i:ChannelsInput!){channels(input:$i){id name service isDisconnected}}", { i: { organizationId: o.id } })).channels) all.push({ ...c, org: o.id, limit: o.limits.scheduledPosts });
+  // The account also has channels from other projects, so only the ones named here are ever posted to.
+  // "paused": ["tiktok"] in that file holds a platform back. Once it's removed, fill catches that platform up.
+  const { paused = [], ...mine } = read(join(videos, "channels.json")) ?? die(`write the channels to post to in ${join(videos, "channels.json")}, as {"tiktok": "id", "instagram": "id"}. Found: ${all.map((c) => `${c.service} ${c.name} ${c.id}`).join(", ")}`);
+  const channels = [], lost = [];
+  for (const [service, id] of Object.entries(mine).filter(([service]) => !paused.includes(service))) {
+    const c = all.find((c) => c.id === id && c.service === service && !c.isDisconnected);
+    if (!c) { lost.push(service); continue; }
+    // The plan's limit (10 when free) is per channel. Drafts and sent posts don't count. Don't add "needs_approval": those are drafts, and with it in the list Buffer returns nothing at all.
+    const now = await posts(c, { status: ["scheduled", "sending"] });
+    const taken = new Set([...now.filter((p) => p.dueAt).map((p) => new Date(p.dueAt).toISOString()), ...folders().map((d) => dues(state(join(queue, d)))[service])]);
+    channels.push({ ...c, waiting: now.length, room: c.limit - now.length, taken });
+  }
+  return { channels, paused, lost };
+}
+
+async function posts(c, filter) {
+  const out = [];
+  for (let after = null; ; ) {
+    const { edges, pageInfo } = (await buffer("query($i:PostsInput!,$a:String){posts(input:$i,first:50,after:$a){edges{node{id status dueAt text}} pageInfo{hasNextPage endCursor}}}", { i: { organizationId: c.org, filter: { channelIds: [c.id], ...filter } }, a: after })).posts;
+    out.push(...(edges ?? []).map((e) => e.node));
+    if (!pageInfo.hasNextPage) return out;
+    after = pageInfo.endCursor;
   }
 }
 
-/** The next free day for this kind of video, at its hour, at least 30 minutes from now. */
-function slot(kind) {
-  const taken = new Set(folders().map((d) => state(join(queue, d)).due)), t = new Date();
-  t.setUTCHours(SLOTS[kind], 0, 0, 0);
-  while (t - Date.now() < 30 * 6e4 || taken.has(t.toISOString())) t.setUTCDate(t.getUTCDate() + 1);
-  return t.toISOString();
+/** When a video goes out: the same time as on a platform where it's already queued, or else the next slot that's free on all these channels, at least 30 minutes from now. */
+function slot(s, channels) {
+  const free = (t) => !channels.some((c) => c.taken.has(t)), held = new Set();
+  function* next(hours) {
+    for (const t = new Date(); ; t.setUTCDate(t.getUTCDate() + 1)) for (const h of hours) {
+      const x = new Date(t).setUTCHours(h, 0, 0, 0), iso = new Date(x).toISOString();
+      if (x - Date.now() >= 30 * 6e4 && free(iso) && !held.has(iso)) yield iso;
+    }
+  }
+  // Every jobs video in the works keeps the nearest jobs slot free for itself, one each. After 3 days it counts as abandoned.
+  if (s.kind !== "jobs") {
+    const jobs = folders().map((d) => join(queue, d)).filter((d) => { const j = state(d); return j.kind === "jobs" && !j.posted && !planned.has(d) && Date.now() - Date.parse(j.made) < 3 * 864e5; });
+    const slots = next(SLOTS.jobs);
+    for (let i = 0; i < jobs.length; i++) held.add(slots.next().value);
+  }
+  return Object.values(dues(s)).find((t) => Date.parse(t) - Date.now() > 5 * 6e4 && free(t) && !held.has(t)) ?? next(SLOTS[s.kind]).next().value;
 }
 
+/** One run at a time. The lock is a socket without a file, so Linux drops it the moment the run ends, even in a crash. */
+const lock = () => new Promise((ok, no) => {
+  const s = createServer().once("error", (e) => (e.code === "EADDRINUSE" ? ok(false) : no(e)));
+  s.listen(`\0onlyhiring-video-${createHash("sha256").update(resolve(root)).digest("hex").slice(0, 16)}`, () => { s.unref(); ok(true); });
+});
+
 async function buffer(query, variables = {}) {
-  const r = await fetch("https://api.buffer.com", { method: "POST", headers: { Authorization: `Bearer ${process.env.BUFFER_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables }) });
+  const r = await fetch(API, { method: "POST", signal: AbortSignal.timeout(6e4), headers: { Authorization: `Bearer ${process.env.BUFFER_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables }) });
   const j = await r.json().catch(() => ({}));
   return j.data && !j.errors ? j.data : die(`Buffer ${r.status}: ${JSON.stringify(j.errors ?? j).slice(0, 400)}`);
 }
 
 function status() {
+  const { paused = [], ...mine } = read(join(videos, "channels.json"), {}), on = Object.keys(mine).filter((p) => !paused.includes(p));
   for (const d of folders()) {
     const dir = join(queue, d), s = state(dir), has = (f) => existsSync(join(dir, f));
-    const next = s.posted ? `queued for ${s.due} (${Object.keys(s.posted).join(", ")})` : approved(dir, "video") ? "ready to post" : has("video.mp4") && (s.adopted || s.recorded === hash(join(dir, "story.json"))) ? "waiting for a yes on the video" : approved(dir, "script") ? (s.recorded === hash(join(dir, "story.json")) ? "to render" : "to record") : has("story.json") ? "waiting for a yes on the script" : "to write";
+    const times = Object.entries(dues(s)), left = approved(dir, "video") ? on.filter((p) => !s.posted?.[p]) : [];
+    const parts = [...new Set(times.map(([, t]) => t))].map((t) => `queued for ${t} (${times.filter((x) => x[1] === t).map((x) => x[0]).join(", ")})`);
+    if (left.length) parts.push(`${s.kind === "jobs" && !(Date.now() - Date.parse(s.open ?? 0) < 24 * 36e5) ? "approved, waiting for its jobs to be checked again" : "approved, waiting for room in Buffer"} (${left.join(", ")})`);
+    const next = parts.length ? parts.join("; ") : approved(dir, "video") ? "approved, but no platform is on" : has("video.mp4") && (s.adopted || s.recorded === hash(join(dir, "story.json"))) ? "waiting for a yes on the video" : approved(dir, "script") ? (s.recorded === hash(join(dir, "story.json")) ? "to render" : "to record") : has("story.json") ? "waiting for a yes on the script" : "to write";
     console.log(`${d.padEnd(28)} ${next}`);
   }
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
   console.log(`\n${TTS_A_DAY - (read(join(videos, "tts-log.json"), {})[day] ?? 0)} recordings left today, ${read(join(here, "quiz.json")).filter((q) => !usedIds().has(q.id)).length} unused quiz scenarios`);
 }
 
-await commands[cmd](...rest);
+try {
+  if (!commands[cmd]) die(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\nimport")[0].replace(/^\/\/ ?/gm, ""));
+  await commands[cmd](...rest);
+} catch (e) {
+  console.error(e instanceof Stop ? e.message : e);
+  process.exitCode = 1;
+}
