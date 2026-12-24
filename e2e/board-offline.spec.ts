@@ -59,3 +59,11 @@ test("a filtered link says the list didn't load, and works after reloading", asy
   await expect(jobLink(page, SAMPLE_JOBS.safeRemote.title)).toBeVisible();
   await expect(jobLink(page, SAMPLE_JOBS.safeWebHybrid.title)).toBeHidden();
 });
+
+test("a filtered link's headline doesn't go on saying it's loading", async ({ page }) => {
+  await blockBoard(page);
+  await page.goto("/?role=web_development");
+
+  await expect(page.getByText("Couldn't load jobs", { exact: true })).toBeVisible();
+  await expect(page.getByText("Loading jobs…")).toBeHidden();
+});

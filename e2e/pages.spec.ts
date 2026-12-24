@@ -121,3 +121,8 @@ test("every other page in the sitemap returns 200", async ({ request }) => {
   await Promise.all(Array.from({ length: 4 }, check));
   expect(bad).toEqual([]);
 });
+
+test("the all jobs pages have a picture for shared links", async ({ request }) => {
+  const html = await (await request.get("/all-jobs", { headers: { "cf-connecting-ip": address } })).text();
+  expect(html).toMatch(/<meta property="og:image" content="[^"]*\/opengraph-image[^"]*"/);
+});

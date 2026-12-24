@@ -6,6 +6,7 @@ import { NEWSLETTER_PATH, NEWSLETTER_PITCH } from "@/lib/newsletter";
 import { countVisitPage, dismissNewsletterPrompt, newsletterPromptAllowed } from "@/lib/newsletter-prompt";
 import { track } from "@/lib/track";
 import { claimVisitPrompt, visitPromptShown } from "@/lib/visit-prompt";
+import { useBackdropClose } from "../backdrop";
 import { NewsletterForm } from "./NewsletterForm";
 
 // The newsletter popup. Mounted once in the root layout. It asks once, and only someone who's looking around:
@@ -94,6 +95,7 @@ export function NewsletterPrompt() {
     }
     setOpen(false);
   }
+  const backdrop = useBackdropClose(close);
 
   return (
     <dialog
@@ -101,9 +103,7 @@ export function NewsletterPrompt() {
       className="modal"
       aria-labelledby="newsletter-title"
       onClose={() => open && close()}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
+      {...backdrop}
     >
       {open && (
         <div className="p-6 md:p-8">

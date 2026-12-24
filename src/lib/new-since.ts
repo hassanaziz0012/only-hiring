@@ -10,7 +10,7 @@ const BASELINE_KEY = "oh-board-baseline";
 const VISIT_GAP_MS = 30 * 60 * 1000;
 
 type Look = { at: number; ids: string[] };
-export type NewSince = { since: number; ids: ReadonlySet<string> };
+export type NewSince = { ids: ReadonlySet<string> };
 
 function readLook(key: string): Look | null {
   try {
@@ -42,5 +42,5 @@ export function recordBoardLook(ids: string[], now = Date.now()): NewSince | nul
   write(KEY, { at: now, ids });
   if (!baseline) return null;
   const before = new Set(baseline.ids);
-  return { since: baseline.at, ids: new Set(ids.filter((id) => !before.has(id))) };
+  return { ids: new Set(ids.filter((id) => !before.has(id))) };
 }

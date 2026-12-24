@@ -50,7 +50,7 @@ export async function generateMetadata({ params }: PageProps<"/all-jobs/[[...pag
     title,
     description,
     alternates: { canonical: path },
-    openGraph: { type: "website", siteName: SITE_NAME, title, description, url: path, locale: "en_GB" },
+    openGraph: { type: "website", siteName: SITE_NAME, title, description, url: path, locale: "en_GB", images: ["/opengraph-image"] },
     twitter: { card: "summary", title, description },
   };
 }

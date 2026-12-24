@@ -80,7 +80,14 @@ export const utmCookieValue = (utm: Utm) => [utm.source, utm.medium, utm.campaig
 
 export function parseUtmCookie(value: string | null | undefined): Utm | null {
   if (!value) return null;
-  const [source, medium, campaign] = decodeURIComponent(value).split("|");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch {
+    // A malformed % escape: not a cookie we wrote.
+    return null;
+  }
+  const [source, medium, campaign] = decoded.split("|");
   return cleanUtm({ source, medium, campaign });
 }
 

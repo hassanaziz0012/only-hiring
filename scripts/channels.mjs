@@ -9,12 +9,14 @@
 //                                                       # sends it (Resend batch API), once per country
 //
 // Before --notify, add the channel to OPEN_CHANNELS in src/lib/channels.ts and deploy, so the link in the email shows
-// the channel. --send records notified_at in channel_milestone and refuses to send twice (--force to send anyway).
+// the channel. --send marks each batch of voters (channel_signup.notified_at) as Resend accepts it, so after a failure
+// the same command sends only to the rest. Once all are sent it records notified_at in channel_milestone and refuses
+// to send again (--force to send to everyone anyway).
 //
 // Reads DATABASE_URL, RESEND_API_KEY, NEWSLETTER_SECRET (it signs the leave links, as the Worker does) and
 // NEWSLETTER_FROM from the environment or .env.local.
 
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
@@ -87,12 +89,40 @@ if (!secret) fail("Set NEWSLETTER_SECRET (it signs the leave links), or put it i
 const [milestone] = await sql.query("SELECT notified_at FROM channel_milestone WHERE country = $1", [slug]);
 if (milestone?.notified_at && !flag("--force")) fail(`${slug}'s voters were emailed on ${milestone.notified_at.toISOString?.() ?? milestone.notified_at}. --force to send again.`);
 
-const voters = (await sql.query("SELECT email FROM channel_signup WHERE country = $1 ORDER BY created_at", [slug])).map((r) => r.email);
-if (voters.length === 0) fail(`No confirmed votes for "${slug}". Check the slug against src/lib/channels.ts.`);
+// Kept in step with the comment on channel_signup in db/schema.sql.
+const MIGRATION = "ALTER TABLE channel_signup ADD COLUMN IF NOT EXISTS notified_at timestamptz, ADD COLUMN IF NOT EXISTS notified_country text;";
+const force = flag("--force");
+let rows;
+try {
+  // By updated_at, so that votes arriving after a failed send join the end and leave the earlier batches as they were.
+  rows = await sql.query(
+    `SELECT email, updated_at, (notified_at IS NOT NULL AND notified_country = country) AS told
+       FROM channel_signup WHERE country = $1 ORDER BY updated_at, email`,
+    [slug],
+  );
+} catch (error) {
+  if (error.code !== "42703") throw error; // undefined_column
+  fail(`channel_signup is missing a column. Run this on the accounts database, then run this again:\n  ${MIGRATION}`);
+}
+if (rows.length === 0) fail(`No confirmed votes for "${slug}". Check the slug against src/lib/channels.ts.`);
+const voters = force ? rows : rows.filter((r) => !r.told);
+const recordMilestone = () =>
+  sql.query(
+    `INSERT INTO channel_milestone (country, notified_at) VALUES ($1, now())
+     ON CONFLICT (country) DO UPDATE SET notified_at = now()`,
+    [slug],
+  );
+if (voters.length === 0) {
+  // A send that stopped after its last batch, before the country was recorded.
+  if (send) await recordMilestone();
+  console.log(`All ${rows.length} voters for ${slug} have been emailed already, so nothing was sent.`);
+  process.exit(0);
+}
 
 const b64 = (value) => Buffer.from(value).toString("base64url");
-function leaveLink(email) {
-  const body = b64(JSON.stringify({ e: email, x: Math.floor(Date.now() / 1000) + LEAVE_LINK_DAYS * 86_400 }));
+// The expiry counts from the vote, not from now, so a rerun writes the same email, as its Idempotency-Key requires.
+function leaveLink(email, votedAt) {
+  const body = b64(JSON.stringify({ e: email, x: Math.floor(new Date(votedAt).getTime() / 1000) + LEAVE_LINK_DAYS * 86_400 }));
   const signature = createHmac("sha256", secret).update(`${LEAVE_PURPOSE}.${body}`).digest("base64url");
   return `${SITE}/api/channels/leave?token=${body}.${signature}`;
 }
@@ -101,8 +131,8 @@ function leaveLink(email) {
 const page = withUtm(`${SITE}/channels/${slug}`, { source: "channel-email", medium: "email", campaign: `channel-open-${slug}` });
 const links = [telegram && `Telegram: ${telegram}`, whatsapp && `WhatsApp: ${whatsapp}`].filter(Boolean);
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-function email(to) {
-  const leave = leaveLink(to);
+function email({ email: to, updated_at: votedAt }) {
+  const leave = leaveLink(to, votedAt);
   const text = [
     "You voted for it, and it's open: a free daily channel of the remote jobs open to people in your country, scam-checked.",
     "",
@@ -129,7 +159,7 @@ function email(to) {
     subject: "Your country's jobs channel is open",
     text,
     html,
-    headers: { "List-Unsubscribe": `<${leave}>` },
+    headers: { "List-Unsubscribe": `<${leave}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   };
 }
 
@@ -142,21 +172,39 @@ if (!send) {
 const key = env("RESEND_API_KEY");
 if (!key) fail("Set RESEND_API_KEY, or put it in .env.local.");
 const API = (env("RESEND_API_URL") || "https://api.resend.com").replace(/\/$/, "");
+// Resend sends a request with a key it has seen (in the last 24 hours) only once, which covers a crash between sending
+// and marking. --force gets other keys, which change once a send has completed, so rerunning a failed one is safe too.
+const resendOf = force ? `force:${milestone?.notified_at ? new Date(milestone.notified_at).toISOString() : ""}` : "";
+const idempotencyKey = (chunk) =>
+  `channel-open-${slug}-${createHash("sha256").update(JSON.stringify([slug, resendOf, chunk.map((v) => v.email)])).digest("hex")}`;
+
+/** POSTs one batch. Waits and tries again when rate-limited (429), as newsletter.mjs does. */
+async function sendBatch(chunk) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`${API}/emails/batch`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        "User-Agent": "onlyhiring-scripts/1.0",
+        "Idempotency-Key": idempotencyKey(chunk),
+      },
+      body: JSON.stringify(chunk.map(email)),
+    });
+    if (res.status !== 429 || attempt >= 4) return res;
+    const wait = Math.min(Number(res.headers.get("retry-after")) || attempt, 30);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+  }
+}
+
 let sent = 0;
 for (let i = 0; i < voters.length; i += BATCH) {
   const chunk = voters.slice(i, i + BATCH);
-  const res = await fetch(`${API}/emails/batch`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": "onlyhiring-scripts/1.0" },
-    body: JSON.stringify(chunk.map(email)),
-  });
-  if (!res.ok) fail(`Resend refused the batch from #${i + 1}: ${res.status} ${await res.text()}. ${sent} sent before it.`);
+  const res = await sendBatch(chunk);
+  if (!res.ok) fail(`Resend refused the batch from #${i + 1}: ${res.status} ${await res.text()}. ${sent} sent before it. Run this again to send the rest.`);
+  await sql.query("UPDATE channel_signup SET notified_at = now(), notified_country = $2 WHERE email = ANY($1::text[])", [chunk.map((v) => v.email), slug]);
   sent += chunk.length;
   await new Promise((r) => setTimeout(r, 500));
 }
-await sql.query(
-  `INSERT INTO channel_milestone (country, notified_at) VALUES ($1, now())
-   ON CONFLICT (country) DO UPDATE SET notified_at = now()`,
-  [slug],
-);
+await recordMilestone();
 console.log(`Sent to ${sent} voters for ${slug}.`);

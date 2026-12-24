@@ -1,1 +1,0 @@
-in `src/components/board/filters.ts`, make `matches` ignore the selected filters.

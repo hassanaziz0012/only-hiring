@@ -20,9 +20,11 @@ import { reportError } from "./sentry";
 // Once a month it also posts the hiring report (lib/monthly.ts), in the run at REPORT_HOUR_UTC, if that report has
 // `announce` set and its month ended less than REPORT_DAYS days ago.
 //
-// A channel runs only when its secrets are set, and nothing runs without DATABASE_URL. A failure stops that channel
-// for this run (the job is tried again next run) and is logged and reported to Sentry; it never stops the other
-// channel and never throws out of the handler. SOCIAL_DRY_RUN="1" logs what each channel would post, with or
+// A channel runs only when its secrets are set, and nothing runs without DATABASE_URL. Failures are logged and
+// reported to Sentry, and one failed post doesn't hold up the rest: a job the service refuses (a 4xx) is recorded
+// and never tried again, and one that failed any other way (a 5xx, the network) is tried again next run. A rate
+// limit or refused credentials stop that channel for this run, since every other post would fail too. Nothing stops
+// the other channel or throws out of the handler. SOCIAL_DRY_RUN="1" logs what each channel would post, with or
 // without its secrets, and posts and records nothing.
 
 export type Channel = "telegram" | "bluesky";
@@ -280,6 +282,15 @@ export function blueskyReportPost(env: Env, r: MonthlyReport): BlueskyPost {
 
 /** The service asked us to slow down: stop this channel until the next run. */
 class RateLimited extends Error {}
+/** Our credentials or the channel itself were refused, so nothing would post: stop this channel until the next run. */
+class ChannelDown extends Error {}
+/** The service refused this post, and would again. */
+class Rejected extends Error {}
+
+/** A 4xx that the same post would get again. A timeout or "too early" (408, 425) is worth another try. */
+const refused = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 425;
+/** Telegram's 400s that are about the channel or the bot's rights in it, not about the message. */
+const TELEGRAM_CHANNEL_ERRORS = /chat not found|not enough rights|administrator|CHAT_WRITE_FORBIDDEN|CHAT_ADMIN_REQUIRED/i;
 
 type Poster = {
   channel: Channel;
@@ -303,7 +314,14 @@ function telegram(env: Env): Poster {
     if (res.status === 429 || body?.error_code === 429) {
       throw new RateLimited(`Telegram asked to wait ${body?.parameters?.retry_after ?? "?"} s`);
     }
-    if (!res.ok || !body?.ok) throw new Error(`Telegram sendMessage answered ${res.status}: ${body?.description ?? "no description"}`);
+    // A 2xx with an unreadable body: the message is out, only its ID is lost.
+    if (res.ok && !body) return "";
+    if (!res.ok || !body?.ok) {
+      const message = `Telegram sendMessage answered ${res.status}: ${body?.description ?? "no description"}`;
+      // 404 is what a wrong bot token gets.
+      if ([401, 403, 404].includes(res.status) || TELEGRAM_CHANNEL_ERRORS.test(body?.description ?? "")) throw new ChannelDown(message);
+      throw refused(res.status) ? new Rejected(message) : new Error(message);
+    }
     return String(body.result?.message_id ?? "");
   }
   return {
@@ -319,7 +337,8 @@ function bluesky(env: Env): Poster {
   // One session per run, made at the first post.
   let session: { accessJwt: string; did: string } | null = null;
 
-  async function xrpc<T>(method: string, body: unknown, token?: string): Promise<T> {
+  /** The answer, or null for a 2xx whose body can't be read. */
+  async function xrpc<T>(method: string, body: unknown, token?: string): Promise<T | null> {
     const res = await fetch(`${service}/xrpc/${method}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
@@ -327,22 +346,37 @@ function bluesky(env: Env): Poster {
     });
     const answer = (await res.json().catch(() => null)) as (T & { error?: string; message?: string }) | null;
     if (res.status === 429) throw new RateLimited(`Bluesky ${method} was rate limited`);
-    if (!res.ok || !answer) throw new Error(`Bluesky ${method} answered ${res.status}: ${answer?.error ?? ""} ${answer?.message ?? ""}`.trim());
-    return answer;
+    if (res.ok) return answer;
+    const message = `Bluesky ${method} answered ${res.status}: ${answer?.error ?? ""} ${answer?.message ?? ""}`.trim();
+    // An expired or bad session token comes as a 400.
+    if (res.status === 401 || res.status === 403 || answer?.error === "ExpiredToken" || answer?.error === "InvalidToken") {
+      throw new ChannelDown(message);
+    }
+    throw refused(res.status) ? new Rejected(message) : new Error(message);
+  }
+
+  /** The run's session. Without one nothing can post, so any failure here stops the channel. */
+  async function login(): Promise<{ accessJwt: string; did: string }> {
+    if (session) return session;
+    try {
+      session = await xrpc<{ accessJwt: string; did: string }>("com.atproto.server.createSession", {
+        identifier: env.BLUESKY_HANDLE,
+        password: env.BLUESKY_APP_PASSWORD,
+      });
+    } catch (error) {
+      if (error instanceof RateLimited) throw error;
+      throw new ChannelDown(error instanceof Error ? error.message : String(error));
+    }
+    if (!session) throw new ChannelDown("Bluesky createSession's answer couldn't be read");
+    return session;
   }
 
   async function post(content: BlueskyPost): Promise<string> {
-    session ??= await xrpc<{ accessJwt: string; did: string }>("com.atproto.server.createSession", {
-      identifier: env.BLUESKY_HANDLE,
-      password: env.BLUESKY_APP_PASSWORD,
-    });
+    const { did, accessJwt } = await login();
     const record = { $type: "app.bsky.feed.post", ...content, langs: ["en"], createdAt: new Date().toISOString() };
-    const created = await xrpc<{ uri: string }>(
-      "com.atproto.repo.createRecord",
-      { repo: session.did, collection: "app.bsky.feed.post", record },
-      session.accessJwt,
-    );
-    return created.uri;
+    const created = await xrpc<{ uri: string }>("com.atproto.repo.createRecord", { repo: did, collection: "app.bsky.feed.post", record }, accessJwt);
+    // Null means the record was made, only its address is lost.
+    return created?.uri ?? "";
   }
 
   return {
@@ -354,16 +388,14 @@ function bluesky(env: Env): Poster {
       // The chart as the link card's picture. Without it the card still posts.
       const chart = await env.ASSETS.fetch(new URL(monthlyChartPath(r.month), env.SITE_URL).toString());
       if (chart.ok && content.embed) {
-        session ??= await xrpc<{ accessJwt: string; did: string }>("com.atproto.server.createSession", {
-          identifier: env.BLUESKY_HANDLE,
-          password: env.BLUESKY_APP_PASSWORD,
-        });
+        const { accessJwt } = await login();
         const uploaded = await fetch(`${service}/xrpc/com.atproto.repo.uploadBlob`, {
           method: "POST",
-          headers: { "Content-Type": "image/png", Authorization: `Bearer ${session.accessJwt}` },
+          headers: { "Content-Type": "image/png", Authorization: `Bearer ${accessJwt}` },
           body: await chart.arrayBuffer(),
         });
-        if (uploaded.ok) content.embed.external.thumb = ((await uploaded.json()) as { blob: unknown }).blob;
+        const blob = uploaded.ok ? ((await uploaded.json().catch(() => null)) as { blob?: unknown } | null)?.blob : undefined;
+        if (blob) content.embed.external.thumb = blob;
       }
       return post(content);
     },
@@ -406,13 +438,18 @@ async function claim(run: Run, channel: Channel, id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Posts one thing whose row claim() wrote. If the post fails, the row goes, so the next run tries again. */
-async function publish(run: Run, channel: Channel, id: string, send: () => Promise<string>): Promise<void> {
+/**
+ * Posts one thing whose row claim() wrote. If the post fails, the row goes, so the next run tries again; but a
+ * rejected post's row stays when `keepRejected`, so it's never tried again (it reads as skipped: no remote ID).
+ */
+async function publish(run: Run, channel: Channel, id: string, send: () => Promise<string>, keepRejected = false): Promise<void> {
   let remoteId: string;
   try {
     remoteId = await send();
   } catch (error) {
-    if (!run.dry) await run.db.query("DELETE FROM social_post WHERE job_id = $1 AND channel = $2", [id, channel]);
+    if (!run.dry && !(keepRejected && error instanceof Rejected)) {
+      await run.db.query("DELETE FROM social_post WHERE job_id = $1 AND channel = $2", [id, channel]);
+    }
     throw error;
   }
   if (!run.dry) {
@@ -443,26 +480,40 @@ async function runChannel(run: Run, poster: Poster): Promise<void> {
     console.log(`[social] ${channel}: first run, skipping ${skipped.length} older jobs`);
   }
 
+  /** One post's failure is reported and passed over; one that would hit every post stops the channel. */
+  async function attempt(what: string, post: () => Promise<void>): Promise<boolean> {
+    try {
+      await post();
+      return true;
+    } catch (error) {
+      if (error instanceof RateLimited || error instanceof ChannelDown) throw error;
+      report(run.env, run.ctx, channel, new Error(`${what}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }));
+      return false;
+    }
+  }
+
   let count = 0;
   for (const job of queue.slice(0, PER_RUN)) {
     if (!(await claim(run, channel, job.id))) continue;
-    await publish(run, channel, job.id, () => poster.postJob(job));
-    count++;
+    if (await attempt(`job ${job.id}`, () => publish(run, channel, job.id, () => poster.postJob(job), true))) count++;
   }
   if (count) console.log(`[social] ${channel}: ${run.dry ? "would have posted" : "posted"} ${plural(count, "job")}`);
 
   const monthly = new Date(run.now).getUTCHours() === REPORT_HOUR_UTC ? dueReport(run.now) : undefined;
   if (monthly && (await claim(run, channel, `report-${monthly.month}`))) {
-    await publish(run, channel, `report-${monthly.month}`, () => poster.postReport(monthly));
-    console.log(`[social] ${channel}: ${run.dry ? "would have posted" : "posted"} the report for ${monthly.month}`);
+    const id = `report-${monthly.month}`;
+    if (await attempt(id, () => publish(run, channel, id, () => poster.postReport(monthly)))) {
+      console.log(`[social] ${channel}: ${run.dry ? "would have posted" : "posted"} the report for ${monthly.month}`);
+    }
   }
 
   if (new Date(run.now).getUTCHours() === SUMMARY_HOUR_UTC) {
     const summary = summarize(run.jobs, run.now);
     const id = `summary-${summary.date}`;
     if (await claim(run, channel, id)) {
-      await publish(run, channel, id, () => poster.postSummary(summary));
-      console.log(`[social] ${channel}: ${run.dry ? "would have posted" : "posted"} the summary for ${summary.date}`);
+      if (await attempt(id, () => publish(run, channel, id, () => poster.postSummary(summary)))) {
+        console.log(`[social] ${channel}: ${run.dry ? "would have posted" : "posted"} the summary for ${summary.date}`);
+      }
     }
   }
 }

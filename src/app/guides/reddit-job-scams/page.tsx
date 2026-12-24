@@ -6,6 +6,7 @@ import { DataError } from "@/components/DataError";
 import { Faq, type FaqItem } from "@/components/Faq";
 import { KeyFacts, type Fact } from "@/components/KeyFacts";
 import { getJobs, getSubredditStats } from "@/lib/data";
+import { percent } from "@/lib/format";
 import { hasScamWarning, isExpired, isLikelyScam } from "@/lib/jobs";
 import { guideGraph, JsonLd } from "@/lib/jsonld";
 import { SCAM_GUIDE_PATH, SCAM_GUIDE_PUBLISHED, scamReport } from "@/lib/scam-report";
@@ -45,8 +46,6 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: { card: "summary_large_image", title: headline, description, images: ["/opengraph-image"] },
   };
 }
-
-const pct = (part: number, whole: number) => `${whole > 0 ? Math.round((part / whole) * 100) : 0}%`;
 
 const dateLabel = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -97,7 +96,7 @@ function faqFor(report: ReturnType<typeof scamReport>, subs: SubredditStats[]): 
   const items: FaqItem[] = [
     {
       q: "Are Reddit job posts mostly scams?",
-      a: `No. Of ${s.hiring} hiring posts we graded from ${report.subredditCount} job subreddits, ${s.likely} (${pct(s.likely, s.hiring)}) scored as likely scams and ${s.warned} (${pct(s.warned, s.hiring)}) carried a warning of any kind. The bigger risks are unpaid tests, pay far below the work, and posts too vague to judge.`,
+      a: `No. Of ${s.hiring} hiring posts we graded from ${report.subredditCount} job subreddits, ${s.likely} (${percent(s.likely, s.hiring)}) scored as likely scams and ${s.warned} (${percent(s.warned, s.hiring)}) carried a warning of any kind. The bigger risks are unpaid tests, pay far below the work, and posts too vague to judge.`,
     },
     {
       q: "How do you know if a remote job is legit?",
@@ -172,14 +171,14 @@ export default async function ScamGuidePage() {
   const faq = faqFor(report, stats.subs);
   const topFlag = report.flagKinds[0];
   const facts: Fact[] = [
-    { value: pct(s.likely, s.hiring), text: `of ${s.hiring} hiring posts on Reddit's job subreddits scored as likely scams (${s.likely} posts).` },
-    { value: pct(s.warned, s.hiring), text: `of those hiring posts carried a scam warning of any kind (${s.warned} posts).` },
+    { value: percent(s.likely, s.hiring), text: `of ${s.hiring} hiring posts on Reddit's job subreddits scored as likely scams (${s.likely} posts).` },
+    { value: percent(s.warned, s.hiring), text: `of those hiring posts carried a scam warning of any kind (${s.warned} posts).` },
     ...(topFlag && topFlag.posts > 0
       ? [{ value: topFlag.posts, text: `hiring posts showed the most common warning sign: ${topFlag.label.toLowerCase()}.` }]
       : []),
     {
-      value: pct(s.removedWarned, s.warned),
-      text: `of the posts we warned about were later removed by Reddit, against ${pct(s.removedUnwarned, s.hiring - s.warned)} of the posts without a warning.`,
+      value: percent(s.removedWarned, s.warned),
+      text: `of the posts we warned about were later removed by Reddit, against ${percent(s.removedUnwarned, s.hiring - s.warned)} of the posts without a warning.`,
     },
     { value: s.graded, text: `posts from ${report.subredditCount} job subreddits were graded for this, all collected since ${COLLECTED_SINCE}.` },
   ];
@@ -192,8 +191,8 @@ export default async function ScamGuidePage() {
           <h1 className="display">reddit job scams</h1>
           <p className="mt-8 max-w-[52ch] text-lead font-bold md:mt-10">
             {s.likely * 2 < s.hiring ? "Most job posts on Reddit aren't scams" : "Many job posts on Reddit are scams"}: of{" "}
-            {s.hiring} hiring posts we graded, {s.likely} ({pct(s.likely, s.hiring)}) scored as likely scams and {s.warned}{" "}
-            ({pct(s.warned, s.hiring)}) carried a warning.
+            {s.hiring} hiring posts we graded, {s.likely} ({percent(s.likely, s.hiring)}) scored as likely scams and {s.warned}{" "}
+            ({percent(s.warned, s.hiring)}) carried a warning.
           </p>
           <p className="mt-4 max-w-[60ch]">
             Unpaid tests, very low pay and posts too vague to judge are far more common than outright fraud. Below are
@@ -226,8 +225,8 @@ export default async function ScamGuidePage() {
           <div className="mt-20 space-y-14 md:mt-28">
             <Section id="short" title="The short version">
               <p>
-                Outright scams were rare. Of {s.hiring} hiring posts, {s.likely} ({pct(s.likely, s.hiring)}) scored as
-                likely scams, and {s.warned} ({pct(s.warned, s.hiring)}) carried a warning of any kind.{" "}
+                Outright scams were rare. Of {s.hiring} hiring posts, {s.likely} ({percent(s.likely, s.hiring)}) scored as
+                likely scams, and {s.warned} ({percent(s.warned, s.hiring)}) carried a warning of any kind.{" "}
                 {s.clean * 2 > s.hiring ? "Most" : "Many"}, {s.clean} of {s.hiring}, showed no warning signs at all.
               </p>
               <p>
@@ -404,8 +403,8 @@ export default async function ScamGuidePage() {
               <p>
                 The scores are one model&apos;s judgement, and it gets some wrong in both directions. Treat a warning as
                 a reason to look closer, not a verdict. One outside check: Reddit itself later removed{" "}
-                {s.removedWarned} of the {s.warned} posts with a warning ({pct(s.removedWarned, s.warned)}), against{" "}
-                {s.removedUnwarned} of the {s.hiring - s.warned} without one ({pct(s.removedUnwarned, s.hiring - s.warned)}).
+                {s.removedWarned} of the {s.warned} posts with a warning ({percent(s.removedWarned, s.warned)}), against{" "}
+                {s.removedUnwarned} of the {s.hiring - s.warned} without one ({percent(s.removedUnwarned, s.hiring - s.warned)}).
               </p>
               <p>
                 <Link href="/about" className="link font-bold">

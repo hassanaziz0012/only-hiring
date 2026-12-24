@@ -24,7 +24,7 @@ export type Db = {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
 };
 
-// The auth tests (e2e/) run the accounts database in Docker, behind Neon's HTTP API on port 4444, at the host
+// The e2e tests (e2e/) run the accounts database in Docker, behind Neon's HTTP API on port 4444, at the host
 // db.localtest.me (which resolves to 127.0.0.1). Every other host keeps the driver's own endpoint.
 const LOCAL_HOST = "db.localtest.me";
 const neonEndpoint = neonConfig.fetchEndpoint;

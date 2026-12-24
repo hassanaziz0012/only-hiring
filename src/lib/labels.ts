@@ -83,10 +83,3 @@ export function labelFor(map: Record<string, string>, value: string | null): str
   if (value == null || value === "") return null;
   return Object.hasOwn(map, value) ? map[value] : value;
 }
-
-/** Display order for filter options: known values in map order, unknown values after, A–Z. */
-export function orderedKeys(map: Record<string, string>, present: Iterable<string>): string[] {
-  const known = Object.keys(map);
-  const extra = [...new Set(present)].filter((v) => !Object.hasOwn(map, v)).sort();
-  return [...known, ...extra];
-}

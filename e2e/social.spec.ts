@@ -26,6 +26,9 @@ type Call = { path: string; body: Record<string, unknown>; auth: string | null; 
 const calls: Call[] = [];
 /** sendMessage answers 429 once this many messages have been accepted. Null: never. */
 let telegramLimitAfter: number | null = null;
+/** How the fakes answer a post about the job with this ID, instead of accepting it. `raw` is a body that isn't JSON. */
+type Fault = { status: number; json?: unknown; raw?: string };
+const faults = new Map<string, Fault>();
 let messageId = 0;
 let postId = 0;
 let server: Server;
@@ -44,7 +47,10 @@ function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
-function answer(path: string, body: Record<string, unknown>, auth: string | null): { status: number; json: unknown } {
+function answer(path: string, body: Record<string, unknown>, auth: string | null): Fault {
+  const text = String((body.record as { text?: string } | undefined)?.text ?? body.text ?? "");
+  const fault = faults.get(text.match(/\/jobs\/([a-z0-9]+)/)?.[1] ?? "");
+  if (fault) return fault;
   if (path === `/telegram/bot${SOCIAL.TELEGRAM_BOT_TOKEN}/sendMessage`) {
     const accepted = calls.filter((c) => c.path === path && c.status === 200).length;
     if (telegramLimitAfter !== null && accepted >= telegramLimitAfter) {
@@ -70,9 +76,9 @@ test.beforeAll(async () => {
     const path = new URL(req.url ?? "/", "http://fake").pathname;
     const body = req.method === "POST" ? await readBody(req).catch(() => ({})) : {};
     const auth = req.headers.authorization ?? null;
-    const { status, json } = answer(path, body, auth);
+    const { status, json, raw } = answer(path, body, auth);
     calls.push({ path, body, auth, status });
-    res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(json));
+    res.writeHead(status, { "Content-Type": "application/json" }).end(raw ?? JSON.stringify(json));
   });
   await new Promise<void>((resolve) => server.listen(FAKE_SOCIAL_PORT, "127.0.0.1", resolve));
 });
@@ -84,6 +90,7 @@ test.afterAll(async () => {
 test.beforeEach(async () => {
   calls.length = 0;
   telegramLimitAfter = null;
+  faults.clear();
   await sql("DELETE FROM social_post");
 });
 
@@ -282,4 +289,63 @@ test("a Telegram rate limit stops Telegram for the run, not Bluesky", async ({ r
   const next = take();
   expect(telegramJobs(next)).toEqual(ELIGIBLE.slice(1, 6));
   expect(blueskyJobs(next)).toEqual(ELIGIBLE.slice(5, 10));
+});
+
+test("a rejected job is passed over for good, and the other jobs and the summary still go out", async ({ request }) => {
+  // e2esocial02 is the oldest job still under 48 hours old at 13:00, so it's tried first.
+  const bad = ELIGIBLE[1];
+  await seed(ELIGIBLE.filter((id) => ![bad, ELIGIBLE[2]].includes(id)));
+  faults.set(bad, { status: 400, json: { ok: false, error_code: 400, description: "Bad Request: message is invalid", error: "InvalidRequest" } });
+
+  await runCron(request, at("2026-11-12T13:00:00Z"));
+  const batch = take();
+  for (const path of [SEND, CREATE]) expect(batch.filter((c) => c.path === path).map((c) => c.status)).toEqual([400, 200, 200]);
+  expect(telegramTexts(batch)[1]).toMatch(/^Today on Only Hiring: /);
+  expect(blueskyRecords(batch)[1].text).toMatch(/^Today on Only Hiring: /);
+  for (const channel of ["telegram", "bluesky"]) {
+    expect((await rows(channel)).find((r) => r.job_id === bad)).toEqual({ job_id: bad, remote_id: null });
+  }
+
+  // Not tried again, though the fake would accept it now.
+  faults.clear();
+  await runCron(request, at("2026-11-12T13:30:00Z"));
+  expect(take()).toEqual([]);
+});
+
+test("a server error leaves the job for the next run, without stopping the others", async ({ request }) => {
+  await seed(ELIGIBLE.slice(3));
+  faults.set(ELIGIBLE[0], { status: 500, json: { ok: false, error: "InternalServerError" } });
+
+  await runCron(request, T);
+  const batch = take();
+  expect(telegramJobs(batch)).toEqual(ELIGIBLE.slice(1, 3));
+  expect(blueskyJobs(batch)).toEqual(ELIGIBLE.slice(1, 3));
+  expect((await rows("telegram")).map((r) => r.job_id)).not.toContain(ELIGIBLE[0]);
+
+  faults.clear();
+  await runCron(request, T);
+  const next = take();
+  expect(telegramJobs(next)).toEqual(ELIGIBLE.slice(0, 1));
+  expect(blueskyJobs(next)).toEqual(ELIGIBLE.slice(0, 1));
+});
+
+test("an accepted post with an unreadable answer isn't posted again", async ({ request }) => {
+  await seed(ELIGIBLE.slice(1));
+  faults.set(ELIGIBLE[0], { status: 200, raw: "<html>not JSON" });
+
+  await runCron(request, T);
+  take();
+  for (const channel of ["telegram", "bluesky"]) expect((await rows(channel)).map((r) => r.job_id)).toContain(ELIGIBLE[0]);
+  await runCron(request, T);
+  expect(take()).toEqual([]);
+});
+
+test("refused credentials stop a channel at its first job, and nothing is written off", async ({ request }) => {
+  await seed();
+  faults.set(ELIGIBLE[0], { status: 401, json: { ok: false, error_code: 401, description: "Unauthorized", error: "AuthenticationRequired" } });
+
+  await runCron(request, T);
+  const batch = take();
+  for (const path of [SEND, CREATE]) expect(batch.filter((c) => c.path === path).map((c) => c.status)).toEqual([401]);
+  for (const channel of ["telegram", "bluesky"]) expect((await rows(channel)).map((r) => r.job_id)).toEqual(["e2eseed"]);
 });

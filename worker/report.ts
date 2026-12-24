@@ -41,7 +41,7 @@ export async function report(request: Request, env: Env, db: Db): Promise<Respon
   // Only jobs on the board, so the table can't be filled with made-up IDs.
   const shard = await assetJson<ApiJobShard>(env, jobShardPath(jobShard(jobId)));
   if (!shard) return Response.json({ error: "Couldn't save that. Try again in a few minutes." }, { status: 503 });
-  if (!shard[jobId]) return Response.json({ error: "This job isn't on the board any more." }, { status: 404 });
+  if (!Object.hasOwn(shard, jobId)) return Response.json({ error: "This job isn't on the board any more." }, { status: 404 });
 
   const { rows } = await db.query<{ count: string }>(
     "SELECT count(*) FROM job_report WHERE ip_hash = $1 AND created_at > now() - interval '1 hour'",

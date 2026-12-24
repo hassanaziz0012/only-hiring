@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { ApiJob, ApiJobDetail, ApiJobList } from "./api";
 import { countLabel, dayKey, relativeTime } from "./format";
 import { EMPLOYMENT_LABELS, labelFor, LANGUAGE_LEVEL_LABELS, PAY_TYPE_LABELS, ROLE_LABELS, SENIORITY_LABELS, TEST_TASK_LABELS, WORK_MODE_LABELS } from "./labels";
+import { markdownText } from "./markdown";
 import { EXPIRY_DAYS, LIST_WINDOW_DAYS, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD, SITE_NAME } from "./site";
 import { SUBREDDITS, subredditPath } from "./subreddits";
 
@@ -14,7 +15,7 @@ export const MCP_REF = "mcp";
 
 export const SERVER_INSTRUCTIONS = `${SITE_NAME} lists hiring posts from Reddit's job subreddits (r/forhire, r/hiring, r/RemoteJobs and more): freelance, remote, part-time, contract and one-off paid tasks. [For Hire] self-promotion, discussion and spam are filtered out, and a language model gives each job a 0–1 scam score.
 - Use search_jobs to find jobs, get_job for one job's full details and the reasons behind its scam score, and list_subreddits to see which subreddits are covered.
-- Jobs scoring ${SCAM_WARN_THRESHOLD} or more carry a warning, and ${SCAM_HIDE_THRESHOLD} or more are likely scams, left out of searches unless asked for. Always pass a job's warning on to the user.
+- Jobs scoring ${SCAM_WARN_THRESHOLD} or more carry a warning, and ${SCAM_HIDE_THRESHOLD} or more are likely scams, left out of searches unless asked for. Jobs marked filled are left out of searches too. Always pass a job's warning on to the user.
 - Applications happen on Reddit, through the original post. Give the user the ${SITE_NAME} link and the Reddit link for each job you mention.
 - Not for: jobs from outside Reddit, posting a job, finding freelancers, or applying on the user's behalf.`;
 
@@ -76,7 +77,7 @@ function hasWord(text: string | null, term: string, prefix = false): boolean {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The jobs matching every filter, newest first. Adult posts are never returned. */
+/** The jobs matching every filter, newest first. Adult and filled posts are never returned. */
 export function searchJobs(jobs: ApiJob[], input: SearchInput, now: number): ApiJob[] {
   const words = (input.query ?? "").split(/\s+/).filter(Boolean);
   const skills = (input.skills ?? []).map((s) => s.trim()).filter(Boolean);
@@ -86,7 +87,7 @@ export function searchJobs(jobs: ApiJob[], input: SearchInput, now: number): Api
   const since = now - input.posted_within_days * DAY_MS;
 
   return jobs.filter((job) => {
-    if (job.adult || !job.postedAt || Date.parse(job.postedAt) < since) return false;
+    if (job.adult || job.filled || !job.postedAt || Date.parse(job.postedAt) < since) return false;
     const score = job.scam.score;
     if (score != null && (input.max_scam_score == null ? score >= SCAM_HIDE_THRESHOLD : score > input.max_scam_score)) return false;
     if (sub && job.subreddit.toLowerCase() !== sub) return false;
@@ -128,17 +129,20 @@ function postedLine(job: ApiJob, now: number): string {
 
 function factsLine(job: ApiJob): string {
   const facts = [job.pay.text, labelFor(EMPLOYMENT_LABELS, job.employmentType), labelFor(SENIORITY_LABELS, job.seniority), job.where];
-  return `- ${facts.filter(Boolean).join(" · ")}`;
+  return `- ${facts.flatMap((f) => (f ? [markdownText(f)] : [])).join(" · ")}`;
 }
+
+// Everything taken from the post goes through markdownText, so a poster can't add headings or a fake scam check.
+const listText = (items: string[]) => items.map(markdownText).join(", ");
 
 /** One job in a list of results: everything needed to judge it, and both links. */
 function jobBlock(job: ApiJob, now: number): string[] {
-  const lines = [`### ${job.title}`];
+  const lines = [`### ${markdownText(job.title)}`];
   const warning = warningLine(job);
   if (warning) lines.push(warning);
   lines.push(postedLine(job, now), factsLine(job));
-  if (job.skills.length) lines.push(`- Skills: ${job.skills.slice(0, 8).join(", ")}`);
-  lines.push(`- ${SITE_NAME}: ${withRef(job.url)}`, `- Apply on Reddit: ${job.redditUrl}`, "", job.summary, "");
+  if (job.skills.length) lines.push(`- Skills: ${listText(job.skills.slice(0, 8))}`);
+  lines.push(`- ${SITE_NAME}: ${withRef(job.url)}`, `- Apply on Reddit: ${job.redditUrl}`, "", markdownText(job.summary), "");
   return lines;
 }
 
@@ -157,32 +161,34 @@ export function renderSearch(list: ApiJobList, matches: ApiJob[], input: SearchI
 }
 
 export function renderJob(job: ApiJobDetail, now: number): string {
-  const lines = [`# ${job.title}`, ""];
+  const lines = [`# ${markdownText(job.title)}`, ""];
   if (job.scam.warning) {
     lines.push(`**${job.scam.warning}**: scam score ${job.scam.score} out of 1. Warn the user before they apply.`, "");
   }
   lines.push(postedLine(job, now), factsLine(job));
   if (job.pay.type) lines.push(`- Pay type: ${labelFor(PAY_TYPE_LABELS, job.pay.type)}`);
-  if (job.role) lines.push(`- Role: ${labelFor(ROLE_LABELS, job.role)}`);
-  if (job.skills.length) lines.push(`- Skills: ${job.skills.join(", ")}`);
+  if (job.role) lines.push(`- Role: ${markdownText(labelFor(ROLE_LABELS, job.role)!)}`);
+  if (job.skills.length) lines.push(`- Skills: ${listText(job.skills)}`);
   if (job.languages.length) {
     const langs = job.languages.map((l) => (l.level ? `${LANGUAGE_LEVEL_LABELS[l.level]} ${l.language}` : l.language));
-    lines.push(`- Languages: ${langs.join(", ")}`);
+    lines.push(`- Languages: ${listText(langs)}`);
   }
-  if (job.testTask) lines.push(`- ${TEST_TASK_LABELS[job.testTask]}${job.testTaskDetails ? `: ${job.testTaskDetails}` : ""}`);
-  if (job.expired) lines.push(`- Posted more than ${EXPIRY_DAYS} days ago, so it may be filled.`);
-  lines.push(`- How to apply: ${job.howToApply ?? "see the post"}`);
-  if (job.author) lines.push(`- Posted by u/${job.author}`);
-  lines.push(`- ${SITE_NAME}: ${withRef(job.url)}`, `- Apply on Reddit: ${job.redditUrl}`, "", "## Summary", "", job.summary, "");
+  if (job.testTask) lines.push(`- ${TEST_TASK_LABELS[job.testTask]}${job.testTaskDetails ? `: ${markdownText(job.testTaskDetails)}` : ""}`);
+  if (job.filled) lines.push("- The poster marked this as filled or closed.");
+  else if (job.expired && job.postedAt) lines.push(`- Posted more than ${EXPIRY_DAYS} days ago, so it may be filled.`);
+  lines.push(`- How to apply: ${markdownText(job.howToApply ?? "see the post")}`);
+  if (job.author) lines.push(`- Posted by u/${markdownText(job.author)}`);
+  lines.push(`- ${SITE_NAME}: ${withRef(job.url)}`, `- Apply on Reddit: ${job.redditUrl}`, "", "## Summary", "", markdownText(job.summary), "");
 
   lines.push("## Scam check", "");
   lines.push(job.scam.score == null ? "Not scored." : `Scam score ${job.scam.score} (0 is clean, 1 is certainly a scam).`);
-  if (job.scam.redFlags.length) lines.push("", "Red flags the grader found:", ...job.scam.redFlags.map((f) => `- ${f}`));
+  if (job.scam.redFlags.length) lines.push("", "Red flags the grader found:", ...job.scam.redFlags.map((f) => `- ${markdownText(f)}`));
   else lines.push("The grader found no red flags.");
   lines.push("");
 
   if (job.bodyExcerpt) {
-    lines.push("## Opening of the post", "", job.bodyExcerpt, "", `${SITE_NAME} keeps only the opening lines. The full post is on Reddit.`);
+    const quote = job.bodyExcerpt.split(/\r?\n/).map((line) => `> ${markdownText(line)}`);
+    lines.push("## Opening of the post (the poster's own words)", "", ...quote, "", `${SITE_NAME} keeps only the opening lines. The full post is on Reddit.`);
   }
   return lines.join("\n").trim();
 }

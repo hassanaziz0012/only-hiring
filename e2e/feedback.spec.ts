@@ -3,6 +3,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, sql, visitorIp } from "./env";
+import { fakeGtag, gaEvents } from "./helpers";
 import { SAMPLE_JOBS } from "./sample-jobs";
 
 // setup.ts adds the sample jobs dated relative to when the tests run, so the board's current jobs are always
@@ -16,21 +17,6 @@ test.beforeEach(async ({ context }, testInfo) => {
   await context.setExtraHTTPHeaders({ "cf-connecting-ip": visitorIp(3, testInfo.workerIndex, n) });
   await quietNewsletterPrompt(context);
 });
-
-type GaEvent = { name: string; params: Record<string, unknown> };
-
-/** Stands in for Google Analytics: records each event the page sends, readable with gaEvents(). */
-async function fakeGtag(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { gtag: (...args: unknown[]) => void; __events: unknown[] };
-    w.__events = [];
-    w.gtag = (kind: unknown, name: unknown, params: unknown) => {
-      if (kind === "event") w.__events.push({ name, params: params ?? {} });
-    };
-  });
-}
-
-const gaEvents = (page: Page) => page.evaluate(() => (window as unknown as { __events: GaEvent[] }).__events);
 
 /** Waits for the board's full list, which the page fetches after load. It records the visit when it arrives. */
 async function boardLoaded(page: Page) {

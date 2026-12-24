@@ -5,7 +5,8 @@
 
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, visitorIp } from "./env";
-import { SAMPLE_JOBS, sampleJobs } from "./sample-jobs";
+import { mcpHandshake, rpcMessage, sampleLookup } from "./helpers";
+import { SAMPLE_JOBS } from "./sample-jobs";
 
 let counter = 0;
 
@@ -16,12 +17,7 @@ test.beforeEach(async ({ context }, testInfo) => {
 });
 
 type SampleJob = { id: string; job_title: string; red_flags: string[] };
-const sample = sampleJobs(new Date()) as unknown as SampleJob[];
-const job = (id: string): SampleJob => {
-  const found = sample.find((j) => j.id === id);
-  if (!found) throw new Error(`No sample job ${id}`);
-  return found;
-};
+const { job } = sampleLookup<SampleJob>();
 
 const safeRemote = job(SAMPLE_JOBS.safeRemote.id);
 const likelyScam = job(SAMPLE_JOBS.likelyScam.id);
@@ -39,36 +35,9 @@ async function openBoard(page: Page) {
   await expect(scamNote(page)).toBeVisible();
 }
 
-type RpcMessage = { result?: unknown; error?: { message: string } };
-
-/** The JSON-RPC answer in a response body, whether it came as plain JSON or as an SSE frame (Streamable HTTP). */
-function rpcMessage(body: string): RpcMessage {
-  const frames = body
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).trim());
-  const messages = (frames.length ? frames : [body]).map((text) => JSON.parse(text) as RpcMessage);
-  const answer = messages.find((message) => message.result !== undefined || message.error !== undefined);
-  if (!answer) throw new Error(`No JSON-RPC result in: ${body.slice(0, 200)}`);
-  return answer;
-}
-
 /** search_jobs over the MCP server at /mcp, with no filters, as an assistant would call it. Returns its text. */
 async function searchJobs(request: APIRequestContext): Promise<string> {
-  const headers = { accept: "application/json, text/event-stream", "content-type": "application/json" };
-  const init = await request.post("/mcp", {
-    headers,
-    data: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1.0.0" } },
-    },
-  });
-  expect(init.ok()).toBeTruthy();
-  const session = init.headers()["mcp-session-id"];
-  const sessionHeaders = session ? { ...headers, "mcp-session-id": session } : headers;
-  await request.post("/mcp", { headers: sessionHeaders, data: { jsonrpc: "2.0", method: "notifications/initialized" } });
+  const sessionHeaders = await mcpHandshake(request);
 
   const call = await request.post("/mcp", {
     headers: sessionHeaders,

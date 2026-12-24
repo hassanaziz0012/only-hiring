@@ -87,8 +87,6 @@ https://onlyhiring.hassandev.me/wrapped/2026?utm_source=producthunt&utm_medium=l
 **Country channel post, linking the country's page (replace nigeria):**
 https://onlyhiring.hassandev.me/channels/nigeria?utm_source=whatsapp&utm_medium=channel&utm_campaign=channel-nigeria
 
-The drafts in `marketing/wrapped-2026-launch.md` are already tagged.
-
 ## Making a new one
 
 In code, use `withUtm(url, { source, medium, campaign })` from `src/lib/utm.ts`. Node scripts import the same file. By hand, add `?utm_source=…&utm_medium=…&utm_campaign=…` to the end of the URL, or use `&` instead of `?` if the URL already has a `?`. Put the tags before any `#section`.

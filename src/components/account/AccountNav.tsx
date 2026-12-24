@@ -28,10 +28,10 @@ export function AccountNav({
   /** Runs before the dialog opens, such as to close the mobile menu. */
   onOpen?: () => void;
 }) {
-  const { data: session, isPending } = useAccountSession();
+  const { data: session, isPending, failed } = useAccountSession();
   // False during server render and hydration, so the first client render matches the HTML.
   const hint = useSyncExternalStore(noSubscribe, readHint, () => false);
-  const signedIn = isPending ? hint : Boolean(session);
+  const signedIn = isPending || failed ? hint : Boolean(session);
 
   return (
     <button

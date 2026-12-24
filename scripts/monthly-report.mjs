@@ -12,34 +12,15 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { ROLE_LABELS } from "../src/lib/labels.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const OUT = join(ROOT, "src/lib/monthly-reports.json");
 const argv = process.argv.slice(2);
 const arg = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
 
-// Kept in step by hand with SCAM_WARN_THRESHOLD (src/lib/site.ts) and ROLE_LABELS (src/lib/labels.ts).
+// Kept in step by hand with SCAM_WARN_THRESHOLD (src/lib/site.ts).
 const SCAM_WARN_THRESHOLD = 0.4;
-const ROLE_LABELS = {
-  software_engineering: "Software engineering",
-  web_development: "Web development",
-  mobile_development: "Mobile development",
-  data_ml_ai: "Data, ML & AI",
-  devops_it: "DevOps & IT",
-  qa_testing: "QA & testing",
-  game_development: "Game development",
-  design: "Design",
-  art_illustration: "Art & illustration",
-  video_animation: "Video & animation",
-  audio_music_voice: "Audio, music & voice",
-  writing_content: "Writing & content",
-  marketing_seo: "Marketing & SEO",
-  sales_business_development: "Sales & business development",
-  virtual_assistant_admin: "Virtual assistant & admin",
-  customer_support: "Customer support",
-  finance_accounting: "Finance & accounting",
-  education_tutoring: "Education & tutoring",
-};
 /** Fewer than this and a median or a share of reports says nothing. */
 const MIN_SAMPLE = 20;
 const MIN_REPORTED = 10;
@@ -83,7 +64,8 @@ const tally = (keys) => {
   for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 };
-const roles = tally(jobs.map((j) => j.role_category).filter((r) => ROLE_LABELS[r])).map(([key, n]) => ({ label: ROLE_LABELS[key], n }));
+// "Other" says nothing about the work, so it isn't ranked.
+const roles = tally(jobs.map((j) => j.role_category).filter((r) => r !== "other" && ROLE_LABELS[r])).map(([key, n]) => ({ label: ROLE_LABELS[key], n }));
 
 /** The median US-dollar pay of one pay type (the midpoint of each stated range), or null with too few jobs. */
 function median(type) {

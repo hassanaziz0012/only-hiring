@@ -3,10 +3,10 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, sql, uniqueEmail as anyEmail, visitorIp } from "./env";
+import { dialog, headerButton, submitCredentials } from "./helpers";
 
 let counter = 0;
 const uniqueEmail = () => anyEmail("activity");
-const PASSWORD = "correct horse battery";
 
 test.beforeEach(async ({ context }, testInfo) => {
   const n = counter++;
@@ -26,17 +26,11 @@ async function activity(email: string): Promise<Row | undefined> {
   return rows[0];
 }
 
-const dialog = (page: Page) => page.getByRole("dialog");
-const headerButton = (page: Page, name: "Sign in" | "Account") =>
-  page.getByRole("banner").getByRole("button", { name, exact: true }).filter({ visible: true });
-
 async function signUp(page: Page, email: string) {
   await page.goto("/");
   await headerButton(page, "Sign in").click();
   await dialog(page).getByRole("button", { name: "Create an account" }).click();
-  await dialog(page).getByLabel("Email").fill(email);
-  await dialog(page).getByLabel("Password").fill(PASSWORD);
-  await dialog(page).getByRole("button", { name: "Create account", exact: true }).click();
+  await submitCredentials(page, email, "Create account");
   await expect(dialog(page)).toContainText(`Signed in as ${email}`);
 }
 
@@ -56,9 +50,7 @@ test("counts each sign-in, and when it was", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Sign out" }).click();
   await expect(headerButton(page, "Sign in")).toBeVisible();
   await headerButton(page, "Sign in").click();
-  await dialog(page).getByLabel("Email").fill(email);
-  await dialog(page).getByLabel("Password").fill(PASSWORD);
-  await dialog(page).getByRole("button", { name: "Sign in", exact: true }).click();
+  await submitCredentials(page, email, "Sign in");
   await expect(dialog(page)).toContainText(`Signed in as ${email}`);
 
   await expect.poll(async () => (await activity(email))?.sign_ins).toBe(2);
@@ -78,6 +70,7 @@ test("sends visits, page views and active time when the tab is hidden", async ({
   await expect(page).toHaveURL(/\/about\/?$/);
   for (let i = 0; i < 7; i++) {
     await page.mouse.move(100 + i * 10, 200);
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- it measures active seconds, so real time has to pass
     await page.waitForTimeout(1000);
   }
   await hideTab(page);

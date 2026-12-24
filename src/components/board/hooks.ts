@@ -43,6 +43,30 @@ export function showFilteredBoard(next: Partial<Filters>) {
   document.getElementById("jobs")?.scrollIntoView();
 }
 
+const resetListeners = new Set<() => void>();
+
+/** For what the board keeps outside the URL, such as a search still being typed. */
+export function onBoardReset(listener: () => void) {
+  resetListeners.add(listener);
+  return () => {
+    resetListeners.delete(listener);
+  };
+}
+
+/**
+ * The onNavigate of a link to "/" (see HomeLink). On "/" already, Next's router changes the URL without telling
+ * useUrlFilters, so a filtered board is cleared here instead, with a history entry for Back to return to.
+ */
+export function resetBoard(event: { preventDefault: () => void }) {
+  if (window.location.pathname !== "/") return;
+  resetListeners.forEach((listener) => listener());
+  if (!window.location.search) return;
+  event.preventDefault();
+  window.history.pushState(null, "", "/");
+  urlListeners.forEach((listener) => listener());
+  window.scrollTo(0, 0);
+}
+
 // A clock that ticks once a minute. Null during server render and hydration, so the
 // first client render matches the server HTML; real time takes over right after.
 

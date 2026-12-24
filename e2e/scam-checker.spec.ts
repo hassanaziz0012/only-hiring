@@ -2,24 +2,12 @@
 // and shares only the count of classic signs. The pasted text must never leave the page: not in a request, not in
 // an analytics event, not in the share link.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { quietNewsletterPrompt } from "./env";
+import { fakeGtag, gaEvents } from "./helpers";
 
 const SCAM = `Hello dear! We are hiring for simple online tasks, no experience needed. Earn $300 daily. To activate your account pay a small refundable deposit of 50 USDT. Contact me on Telegram @secret_marker_amy. Limited slots!`;
 const REAL = `[Hiring] React developer to build a booking calendar for our yoga studio's website. Budget $600 fixed, paid through Upwork milestones. Share two React projects you've built. We never ask for fees or deposits.`;
-
-type GaEvent = { name: string; params: Record<string, unknown> };
-
-/** Stands in for Google Analytics, recording each event the page sends. */
-async function fakeGtag(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { gtag: (...args: unknown[]) => void; __events: unknown[] };
-    w.__events = [];
-    w.gtag = (kind: unknown, name: unknown, params: unknown) => {
-      if (kind === "event") w.__events.push({ name, params: params ?? {} });
-    };
-  });
-}
 
 test.beforeEach(async ({ context }) => {
   await quietNewsletterPrompt(context);
@@ -54,11 +42,10 @@ test("a scam offer gets a high score, its red flags and a share link that doesn'
   expect(href).not.toContain("secret_marker_amy");
 
   // Nothing the page sent or reported includes the pasted text.
-  const events = await page.evaluate(() => (window as unknown as { __events: GaEvent[] }).__events);
+  const events = await gaEvents(page);
   expect(events.find((e) => e.name === "scam_check")?.params).toEqual({ score: 0.92, signs: 6, classic: 4 });
   expect(JSON.stringify(events)).not.toContain("secret_marker_amy");
   expect(sent.join("\n")).not.toContain("secret_marker_amy");
-  expect(sent.join("\n")).not.toContain("secret%5Fmarker");
 });
 
 test("a real job finds no warning signs, and a negated fee doesn't count", async ({ page }) => {

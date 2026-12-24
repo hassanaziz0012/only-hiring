@@ -18,6 +18,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
+import { ROLE_LABELS } from "../src/lib/labels.ts";
+import { databaseUrl } from "./database-url.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 const argv = process.argv.slice(2);
@@ -26,30 +28,10 @@ const YEAR = Number(arg("--year") ?? new Date().getUTCFullYear());
 const POSTS_FILE = process.env.POSTS_FILE || join(homedir(), "Desktop/programming/only-hiring-pipeline/posts.json");
 const OUT = join(ROOT, `src/lib/wrapped-${YEAR}.json`);
 
-// Kept in step by hand with src/lib/site.ts, src/lib/stats.ts and src/lib/labels.ts, as in monthly-report.mjs.
+// Kept in step by hand with src/lib/site.ts and src/lib/stats.ts, as in monthly-report.mjs.
 const SCAM_CLEAN = 0.2;
 const SCAM_WARN = 0.4;
 const SCAM_HIDE = 0.6;
-const ROLE_LABELS = {
-  software_engineering: "Software engineering",
-  web_development: "Web development",
-  mobile_development: "Mobile development",
-  data_ml_ai: "Data, ML & AI",
-  devops_it: "DevOps & IT",
-  qa_testing: "QA & testing",
-  game_development: "Game development",
-  design: "Design",
-  art_illustration: "Art & illustration",
-  video_animation: "Video & animation",
-  audio_music_voice: "Audio, music & voice",
-  writing_content: "Writing & content",
-  marketing_seo: "Marketing & SEO",
-  sales_business_development: "Sales & business development",
-  virtual_assistant_admin: "Virtual assistant & admin",
-  customer_support: "Customer support",
-  finance_accounting: "Finance & accounting",
-  education_tutoring: "Education & tutoring",
-};
 /** Fewer hiring posts than this and a subreddit stays out of the rankings: a few posts make any rate look extreme. */
 const MIN_SUB_HIRING = 40;
 /** Fewer than this and a median says nothing. */
@@ -114,15 +96,6 @@ function fail(message) {
   process.exit(1);
 }
 
-function databaseUrl() {
-  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  try {
-    return readFileSync(join(ROOT, ".env.local"), "utf8").match(/^DATABASE_URL=["']?([^"'\n]+)/m)?.[1];
-  } catch {
-    return undefined;
-  }
-}
-
 const tally = (keys) => {
   const counts = new Map();
   for (const key of keys) if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -176,7 +149,8 @@ const worldwide = remote.filter((p) => p.enrichment.remote_scope === "worldwide"
 const restricted = remote.filter((p) => p.enrichment.remote_scope === "restricted");
 const regions = tally(restricted.flatMap((p) => [...new Set(p.enrichment.remote_regions ?? [])]));
 
-const roles = tally(hiring.map((p) => ROLE_LABELS[p.enrichment.role_category]));
+// "Other" says nothing about the work, so it isn't ranked.
+const roles = tally(hiring.map((p) => (p.enrichment.role_category === "other" ? undefined : ROLE_LABELS[p.enrichment.role_category])));
 
 // Skills: grouped case-insensitively under their most common spelling, languages left out (as /stats does).
 const languageNames = new Set(hiring.flatMap((p) => (p.enrichment.language_requirements ?? []).map((l) => String(l.language ?? l).toLowerCase())));

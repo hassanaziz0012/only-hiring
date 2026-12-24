@@ -1,4 +1,4 @@
-// Starts everything the auth tests need, and stops it afterwards (Playwright's globalSetup):
+// Starts everything the e2e tests need, and stops it afterwards (Playwright's globalSetup):
 //
 // 1. The accounts database: Postgres in Docker with db/schema.sql, behind Neon's HTTP API (docker-compose.yml).
 //    Never the real Neon database. Fresh and empty on every run.
@@ -185,12 +185,32 @@ async function outbound(globalRequest: Request): Promise<Response> {
     return fakeResendContacts(request, url.pathname);
   }
   if (url.hostname.endsWith("google.com") || url.hostname.endsWith("googleapis.com") || url.hostname.endsWith("resend.com")) {
-    return new miniflare.Response(`The auth tests don't expect a request to ${url.href}`, { status: 501 }) as unknown as Response;
+    return new miniflare.Response(`The e2e tests don't expect a request to ${url.href}`, { status: 501 }) as unknown as Response;
   }
   return (await miniflare.fetch(request)) as unknown as Response;
 }
 
+const LOCK = join(ROOT, ".wrangler/e2e.lock");
+
+/** One run at a time: they share the port, the database and .e2e-build/, and a second would wipe the first one's. */
+function lock() {
+  const pid = existsSync(LOCK) ? Number(readFileSync(LOCK, "utf8")) : 0;
+  if (pid && pid !== process.pid && isRunning(pid)) throw new Error(`Another e2e run is going (process ${pid}). Wait for it to finish.`);
+  mkdirSync(dirname(LOCK), { recursive: true });
+  writeFileSync(LOCK, String(process.pid));
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default async function globalSetup() {
+  lock();
   compose("down", "--volumes", "--remove-orphans");
   compose("up", "--detach", "--wait");
   clearSentEmails();
@@ -233,5 +253,6 @@ export default async function globalSetup() {
     await worker.dispose();
     if (!KEEP) rmSync(dir, { recursive: true, force: true });
     if (process.env.E2E_KEEP_DB !== "1") compose("down", "--volumes", "--remove-orphans");
+    rmSync(LOCK, { force: true });
   };
 }

@@ -1,1 +1,0 @@
-throw an error from a `useEffect` in `src/components/StatsShare.tsx`.

@@ -39,7 +39,7 @@ const folders = () => (existsSync(queue) ? readdirSync(queue).filter((d) => exis
 const at = (d) => (existsSync(join(queue, basename(d), "state.json")) ? join(queue, basename(d)) : existsSync(join(resolve(d), "state.json")) ? resolve(d) : die(`no such video: ${d}`));
 const state = (dir, change) => { const p = join(dir, "state.json"), s = { ...read(p, {}), ...change }; if (change) write(p, s); return s; };
 const approved = (dir, what) => { const s = state(dir), f = join(dir, what === "script" ? "story.json" : "video.mp4"); return !!s[what] && s[what] === hash(f); };
-const run = (cmd, args, env = {}) => { const r = spawnSync(cmd, args, { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...env } }); if (r.status) die(`${basename(cmd)} ${basename(args.at(-1) ?? "")} failed`); };
+const run = (cmd, args, env = {}) => { const r = spawnSync(cmd, args, { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...env } }); if (r.error || r.status !== 0) die(`${basename(cmd)} ${basename(args.at(-1) ?? "")} failed${r.error ? `: ${r.error.message}` : r.signal ? ` (${r.signal})` : ""}`); };
 
 const [cmd, ...args] = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), rest = args.filter((a) => !a.startsWith("--"));
 const commands = { new: make, pick, check: (d) => { check(at(d)); preview(at(d)); console.log("OK"); }, script: (...ds) => ds.forEach((d) => print(at(d))), approve, record, render, open, post, fill, status };
@@ -150,7 +150,7 @@ function check(dir) {
   if (!story.caption || story.caption.length > 300 || /https?:|#/.test(story.caption)) bad.push('"caption" is needed: up to 300 characters, no links or hashtags (they\'re added)');
   const voice = join(homedir(), ".claude/skills/write-like-hassan/scripts/check.sh"), draft = join(dir, "draft.txt");
   writeFileSync(draft, `${text}\n\n${story.caption ?? ""}\n`);
-  if (existsSync(voice)) { const r = spawnSync("bash", [voice, draft], { encoding: "utf8" }); if (r.status || /WARN/.test(r.stdout)) console.log(r.stdout.trim()); if (r.status) bad.push("the wording breaks a hard rule (above)"); }
+  if (existsSync(voice)) { const r = spawnSync("bash", [voice, draft], { encoding: "utf8" }); if (r.status !== 0 || /WARN/.test(r.stdout ?? "")) console.log((r.stdout ?? "").trim()); if (r.status !== 0) bad.push("the wording breaks a hard rule (above)"); }
   if (bad.length) die(`${basename(dir)}:\n- ${bad.join("\n- ")}`);
 }
 

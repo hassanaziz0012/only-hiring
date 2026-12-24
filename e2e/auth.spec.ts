@@ -3,9 +3,9 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { BASE_URL, GOOGLE_CLIENT_ID, googleCode, quietNewsletterPrompt, sql, uniqueEmail, visitorIp, type GoogleUser } from "./env";
+import { PASSWORD, dialog, headerButton, submitCredentials } from "./helpers";
 
 let counter = 0;
-const PASSWORD = "correct horse battery";
 
 // Sign-up and sign-in are rate-limited per IP address (3 tries in 10 seconds), read from Cloudflare's header. Each test
 // is a different visitor, so tests running side by side don't use up each other's tries.
@@ -14,10 +14,6 @@ test.beforeEach(async ({ context }, testInfo) => {
   await context.setExtraHTTPHeaders({ "cf-connecting-ip": visitorIp(1, testInfo.workerIndex, n) });
   await quietNewsletterPrompt(context);
 });
-
-const dialog = (page: Page) => page.getByRole("dialog");
-const headerButton = (page: Page, name: "Sign in" | "Account") =>
-  page.getByRole("banner").getByRole("button", { name, exact: true }).filter({ visible: true });
 
 async function openDialog(page: Page, from: "Sign in" | "Account") {
   await headerButton(page, from).click();
@@ -35,18 +31,12 @@ async function signOut(page: Page) {
   await expect(headerButton(page, "Sign in")).toBeVisible();
 }
 
-async function submitCredentials(page: Page, email: string, password: string, button: "Create account" | "Sign in") {
-  await dialog(page).getByLabel("Email").fill(email);
-  await dialog(page).getByLabel("Password").fill(password);
-  await dialog(page).getByRole("button", { name: button, exact: true }).click();
-}
-
 async function signUpWithEmail(page: Page, email: string, password = PASSWORD) {
   await page.goto("/");
   await openDialog(page, "Sign in");
   await dialog(page).getByRole("button", { name: "Create an account" }).click();
   await expect(dialog(page).getByRole("heading", { name: "Create an account" })).toBeVisible();
-  await submitCredentials(page, email, password, "Create account");
+  await submitCredentials(page, email, "Create account", password);
 }
 
 /**
@@ -125,7 +115,7 @@ test.describe("email and password", () => {
     await expect(headerButton(page, "Sign in")).toBeVisible();
 
     await openDialog(page, "Sign in");
-    await submitCredentials(page, email, PASSWORD, "Sign in");
+    await submitCredentials(page, email, "Sign in");
     await expectSignedInAs(page, email);
     // The page reloaded after signing out, so only this sign-in's event is in the list.
     expect(await gtagCalls()).toEqual([["event", "login", { method: "email" }]]);
@@ -140,10 +130,10 @@ test.describe("email and password", () => {
     await signOut(page);
 
     await openDialog(page, "Sign in");
-    await submitCredentials(page, email, "not the password", "Sign in");
+    await submitCredentials(page, email, "Sign in", "not the password");
     await expect(dialog(page).getByRole("alert")).toHaveText("That email and password don't match an account.");
 
-    await submitCredentials(page, uniqueEmail("nobody"), PASSWORD, "Sign in");
+    await submitCredentials(page, uniqueEmail("nobody"), "Sign in");
     await expect(dialog(page).getByRole("alert")).toHaveText("That email and password don't match an account.");
 
     await page.reload();
@@ -204,5 +194,128 @@ test.describe("Google", () => {
 
     const accounts = await accountsFor(email);
     expect(accounts.map((a) => a.providerId)).toEqual(["credential"]);
+  });
+});
+
+const GET_SESSION = "**/api/auth/get-session**";
+const OFFLINE = "Couldn't reach the server. Check your connection and try again.";
+
+const stored = (page: Page, key: "signed-in" | "account-applied") =>
+  page.evaluate((k) => localStorage.getItem(`only-hiring:${k}`), key);
+
+/** Signs up and waits until the account's marks are cached in the browser. */
+async function signedUp(page: Page, label: string) {
+  const email = uniqueEmail(label);
+  await signUpWithEmail(page, email);
+  await expectSignedInAs(page, email);
+  await expect.poll(() => stored(page, "account-applied")).not.toBeNull();
+  return email;
+}
+
+test.describe("when the server can't be reached", () => {
+  test("a session that fails to load doesn't sign anyone out", async ({ page }) => {
+    const email = await signedUp(page, "session-fail");
+
+    // A server error with a fresh copy of the account's marks, then a dropped connection with a stale one.
+    for (const cache of ["fresh", "stale"]) {
+      if (cache === "stale") {
+        await page.evaluate(() => {
+          const key = "only-hiring:account-applied";
+          localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), at: 0 }));
+        });
+      }
+      const before = await stored(page, "account-applied");
+      await page.unrouteAll();
+      await page.route(GET_SESSION, (route) =>
+        cache === "fresh" ? route.fulfill({ status: 503, body: "Service Unavailable" }) : route.abort("connectionfailed"),
+      );
+      await page.reload();
+      await expect(page.getByText("Show older posts")).toBeVisible();
+      await openDialog(page, "Account");
+      await expect(dialog(page)).toContainText("Couldn't load your account.");
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+      expect(await stored(page, "signed-in")).toBe("1");
+      expect(await stored(page, "account-applied")).toBe(before);
+
+      // Marking a job doesn't bring up the nudge to sign up.
+      // A different job each time round: the first is still ticked.
+      const card = page.getByRole("article").nth(cache === "fresh" ? 0 : 1);
+      await card.getByText("Applied", { exact: false }).last().click();
+      await expect(card.getByRole("checkbox")).toBeChecked();
+      await expect(dialog(page)).toBeHidden();
+    }
+
+    await page.unrouteAll();
+    await page.reload();
+    await openDialog(page, "Account");
+    await expectSignedInAs(page, email);
+  });
+
+  test("a session the server refuses is signed out", async ({ page }) => {
+    await signedUp(page, "session-401");
+    await page.route(GET_SESSION, (route) => route.fulfill({ status: 401, json: { message: "Unauthorized" } }));
+    await page.reload();
+    await expect(headerButton(page, "Sign in")).toBeVisible();
+    await expect.poll(() => stored(page, "signed-in")).toBeNull();
+    expect(await stored(page, "account-applied")).toBeNull();
+  });
+
+  test("signing out clears everything even if the session can't be checked afterwards", async ({ page }) => {
+    await signedUp(page, "signout-session-fail");
+    await page.route(GET_SESSION, (route) => route.fulfill({ status: 503, body: "Service Unavailable" }));
+    const checked = page.waitForResponse(GET_SESSION);
+    await signOut(page);
+    await checked;
+    await expect(headerButton(page, "Sign in")).toBeVisible();
+    expect(await stored(page, "signed-in")).toBeNull();
+    expect(await stored(page, "account-applied")).toBeNull();
+  });
+
+  test("signing in says so, and can be tried again", async ({ page }) => {
+    await page.route("**/api/auth/sign-in/**", (route) => route.abort("connectionfailed"));
+    await page.goto("/");
+    await openDialog(page, "Sign in");
+    await submitCredentials(page, uniqueEmail("offline"), "Sign in");
+    await expect(dialog(page).getByRole("alert")).toHaveText(OFFLINE);
+    await expect(dialog(page).getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+
+    await dialog(page).getByRole("button", { name: "Continue with Google" }).click();
+    await expect(dialog(page)).toContainText("Couldn't reach Google.");
+    await expect(dialog(page).getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+  });
+
+  test("closing the dialog while signing in keeps it closed", async ({ page }) => {
+    const email = await signedUp(page, "closed-pending");
+    await signOut(page);
+
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/auth/sign-in/email", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openDialog(page, "Sign in");
+    await submitCredentials(page, email, "Sign in");
+    await dialog(page).getByRole("button", { name: "Close" }).click();
+    await expect(dialog(page)).toBeHidden();
+    release();
+
+    await expect(headerButton(page, "Account")).toBeVisible();
+    await expect(dialog(page)).toBeHidden();
+  });
+
+  test("a failed sign-out or delete check says so and changes nothing", async ({ page }) => {
+    const email = await signedUp(page, "signout-fail");
+    await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, json: {} }));
+    await dialog(page).getByRole("button", { name: "Sign out" }).click();
+    await expect(dialog(page).getByRole("alert")).toHaveText("Couldn't sign out. Try again.");
+    await expectSignedInAs(page, email);
+
+    await page.route("**/api/auth/list-accounts", (route) => route.abort("connectionfailed"));
+    await dialog(page).getByRole("button", { name: "Delete account" }).click();
+    await expect(dialog(page).getByRole("alert")).toHaveText(OFFLINE);
+    await expect(dialog(page).getByText("Delete your account?")).toBeHidden();
+    await expect(dialog(page).getByRole("button", { name: "Sign out" })).toBeEnabled();
+    expect(await stored(page, "signed-in")).toBe("1");
   });
 });

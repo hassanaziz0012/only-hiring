@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, REMOVAL_EMAIL, sentEmails, sql, uniqueEmail, visitorIp } from "./env";
+import { dialog } from "./helpers";
 
 let counter = 0;
 
@@ -20,7 +21,6 @@ test.beforeEach(async ({ context }, testInfo) => {
 type FeedbackRow = { message: string; reply_email: string | null; emailed: boolean };
 type FeedbackEmail = { text?: string; reply_to?: string };
 
-const dialog = (page: Page) => page.getByRole("dialog");
 const messageBox = (page: Page) => dialog(page).getByRole("textbox", { name: "Your feedback" });
 const emailBox = (page: Page) => dialog(page).getByRole("textbox", { name: /^Email/ });
 const sendButton = (page: Page) => dialog(page).getByRole("button", { name: "Send feedback" });
@@ -94,4 +94,41 @@ test("a failed request shows an error, keeps the message, and trying again works
   await expect(thanks(page)).toBeVisible();
   expect(await rows(message)).toEqual([{ message, reply_email: reply, emailed: true }]);
   expect(emails(message)).toHaveLength(1);
+});
+
+test("a drag that ends outside the box keeps the dialog; a click outside or Escape closes it", async ({ page }) => {
+  await openFeedback(page);
+  await messageBox(page).fill("Half a message");
+
+  // Selecting text, and letting go over the backdrop.
+  const box = (await messageBox(page).boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + 16);
+  await page.mouse.down();
+  await page.mouse.move(5, 5, { steps: 5 });
+  await page.mouse.up();
+  await expect(messageBox(page)).toHaveValue("Half a message");
+
+  await page.mouse.click(5, 5);
+  await expect(dialog(page)).toBeHidden();
+
+  await page.getByRole("button", { name: "Feedback", exact: true }).click();
+  await expect(messageBox(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+});
+
+test("the dialog doesn't open by itself after feedback was sent", async ({ page }) => {
+  // Not asked before, so the automatic question is waiting when the page loads.
+  await page.addInitScript(() => localStorage.removeItem("oh-feedback-prompted-at"));
+  await page.clock.install();
+  await openFeedback(page);
+  await messageBox(page).fill(uniqueMessage());
+  await sendButton(page).click();
+  await expect(thanks(page)).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(dialog(page)).toBeHidden();
+
+  // Well past the active time it waits for.
+  await page.clock.runFor(60_000);
+  await expect(dialog(page)).toBeHidden();
 });

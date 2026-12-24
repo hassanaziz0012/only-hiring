@@ -5,7 +5,8 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { quietNewsletterPrompt, visitorIp } from "./env";
-import { SAMPLE_JOBS, sampleJobs } from "./sample-jobs";
+import { sampleLookup } from "./helpers";
+import { SAMPLE_JOBS } from "./sample-jobs";
 import { formatPay } from "../src/lib/format";
 
 let counter = 0;
@@ -27,12 +28,7 @@ type SampleJob = {
   pay_currency: string | null;
   pay_raw: string | null;
 };
-const sample = sampleJobs(new Date()) as unknown as SampleJob[];
-const job = (id: string): SampleJob => {
-  const found = sample.find((j) => j.id === id);
-  if (!found) throw new Error(`No sample job ${id}`);
-  return found;
-};
+const { sample, job } = sampleLookup<SampleJob>();
 
 const safeRemote = job(SAMPLE_JOBS.safeRemote.id);
 const filled = job(SAMPLE_JOBS.filled.id);

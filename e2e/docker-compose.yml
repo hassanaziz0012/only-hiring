@@ -1,4 +1,4 @@
-# The accounts database for the auth tests (npm run test:e2e): Postgres, plus Neon's HTTP API in front of it, which
+# The accounts database for the e2e tests (npm run test:e2e): Postgres, plus Neon's HTTP API in front of it, which
 # is how the Worker talks to the database (worker/db.ts). The data lives in memory and is gone after each run.
 name: onlyhiring-e2e
 services:

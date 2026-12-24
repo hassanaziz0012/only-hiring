@@ -1,1 +1,0 @@
-in `src/lib/applied.ts`, send an empty list instead of the browser's marks when the account connects.
