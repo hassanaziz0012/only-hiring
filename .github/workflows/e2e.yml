@@ -40,7 +40,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      # Without --with-deps: the runner image has every library Chromium needs. All apt added was fonts, from a mirror
+      # that is sometimes so slow that this step took 6 to 18 minutes. If an image ever lacks a library, get it then.
+      - name: Install the test browser
+        run: |
+          npx playwright install --only-shell chromium
+          shell=$(find ~/.cache/ms-playwright -type f -name chrome-headless-shell)
+          if ldd "$shell" | grep "not found"; then npx playwright install-deps chromium; fi
       - run: npm run test:e2e
         env:
           CI: "1"

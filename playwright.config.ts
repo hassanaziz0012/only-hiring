@@ -10,6 +10,8 @@ export default defineConfig({
   timeout: 60 * 1000,
   expect: { timeout: 10 * 1000 },
   fullyParallel: true,
+  // CI has the runner to itself: a worker per core. Elsewhere Playwright's default, half the cores.
+  workers: process.env.CI ? "100%" : undefined,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",

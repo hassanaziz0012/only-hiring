@@ -13,7 +13,7 @@
 // E2E_KEEP_BUILD=1 reuses the pages built last time (faster when only the tests or the Worker changed).
 // E2E_KEEP_DB=1 leaves the database running afterwards, to look at what the tests wrote.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { SOCIAL } from "./social-fakes";
@@ -45,9 +45,16 @@ const REF = process.env.E2E_REF || null;
 // Inside the repo (gitignored): Turbopack only follows the node_modules symlink to a folder under the build's root.
 const BUILD_DIR = join(ROOT, ".e2e-build");
 
-function compose(...args: string[]) {
-  execFileSync("docker", ["compose", "-f", join(E2E, "docker-compose.yml"), ...args], { stdio: "inherit" });
+/** Runs a command to its end, showing its output. Doesn't block, so the database can start while the site builds. */
+function run(command: string, args: string[], options: SpawnOptions = {}): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { ...options, stdio: "inherit" });
+    child.on("error", reject);
+    child.on("exit", (code, signal) => (code === 0 ? resolve() : reject(new Error(`${command} ${args.join(" ")} failed (exit ${code ?? signal}).`))));
+  });
 }
+
+const compose = (...args: string[]) => run("docker", ["compose", "-f", join(E2E, "docker-compose.yml"), ...args]);
 
 /** Put the source to test in dir: a commit (E2E_REF) or else the working tree, minus gitignored files. */
 function stage(dir: string) {
@@ -79,7 +86,7 @@ function stage(dir: string) {
 }
 
 /** Stage the source in BUILD_DIR and build the pages there. The Worker is bundled from it when it starts. */
-function build(): string {
+async function build(): Promise<string> {
   const dir = BUILD_DIR;
   const reuse = KEEP && existsSync(join(dir, "out/index.html"));
   if (!reuse) rmSync(dir, { recursive: true, force: true });
@@ -91,9 +98,8 @@ function build(): string {
   }
 
   console.log(`[e2e] building ${REF ?? "the working tree"} in ${dir}`);
-  const result = spawnSync("npm", ["run", "build"], {
+  await run("npm", ["run", "build"], {
     cwd: dir,
-    stdio: "inherit",
     env: {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
@@ -106,7 +112,6 @@ function build(): string {
       REMOVAL_EMAIL,
     },
   });
-  if (result.status !== 0) throw new Error(`The test build failed (exit ${result.status}).`);
   return dir;
 }
 
@@ -211,12 +216,18 @@ function isRunning(pid: number): boolean {
 
 export default async function globalSetup() {
   lock();
-  compose("down", "--volumes", "--remove-orphans");
-  compose("up", "--detach", "--wait");
   clearSentEmails();
   writeResendContacts({});
 
-  const dir = build();
+  const startDatabase = async () => {
+    await compose("down", "--volumes", "--remove-orphans");
+    await compose("up", "--detach", "--wait");
+  };
+  // Side by side, as neither needs the other. If one fails, the other still finishes before the error is thrown.
+  const [database, built] = await Promise.allSettled([startDatabase(), build()]);
+  if (database.status === "rejected") throw database.reason;
+  if (built.status === "rejected") throw built.reason;
+  const dir = built.value;
 
   const worker = await unstable_startWorker({
     config: join(dir, "wrangler.jsonc"),
@@ -252,7 +263,7 @@ export default async function globalSetup() {
   return async () => {
     await worker.dispose();
     if (!KEEP) rmSync(dir, { recursive: true, force: true });
-    if (process.env.E2E_KEEP_DB !== "1") compose("down", "--volumes", "--remove-orphans");
+    if (process.env.E2E_KEEP_DB !== "1") await compose("down", "--volumes", "--remove-orphans");
     rmSync(LOCK, { force: true });
   };
 }
