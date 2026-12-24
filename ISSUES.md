@@ -1,6 +1,8 @@
 # Code audit: issues
 
-Audited at commit `bd62a37` (December 2026). Nothing was fixed: this file is a to-do list, ranked by severity and by impact versus effort. IDs are stable, so "fix #1–#4" works.
+**Status: all fixed** in the pull request that adds this file, except #38, where the owner chose to leave the history as it is. File and line references are from before the fixes.
+
+Audited at commit `bd62a37` (December 2026), ranked by severity and by impact versus effort.
 
 **Counts:** 3 high, 14 medium, 21 low.
 
