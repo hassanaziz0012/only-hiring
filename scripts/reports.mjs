@@ -10,22 +10,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
+import { databaseUrl } from "./database-url.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const DAYS = Number(arg("--days") ?? 30);
 const JSON_OUT = process.argv.includes("--json");
 const SITE = "https://onlyhiring.hassandev.me";
-
-function databaseUrl() {
-  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  try {
-    const env = readFileSync(join(ROOT, ".env.local"), "utf8");
-    return env.match(/^DATABASE_URL=["']?([^"'\n]+)/m)?.[1];
-  } catch {
-    return undefined;
-  }
-}
 
 const url = databaseUrl();
 if (!url) {

@@ -605,7 +605,7 @@ const wordIn = (text: string, word: string) =>
 /** A remote_regions value that includes the place. */
 export function regionIncludes(place: PlaceProfile, region: string): boolean {
   const r = region.trim().toLowerCase();
-  return place.regions.some((p) => p.toLowerCase() === r) || wordIn(region, place.name);
+  return place.regions.some((p) => p.toLowerCase() === r) || wordIn(region, place.name.replace(/^the /i, ""));
 }
 
 /** A remote job the place's people can apply for: open worldwide, or naming the place. */

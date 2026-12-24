@@ -18,8 +18,8 @@
     "activity": "node scripts/activity.mjs",
     "sources": "node scripts/sources.mjs",
     "newsletter": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/newsletter.mjs",
-    "monthly-report": "node scripts/monthly-report.mjs",
-    "wrapped": "node scripts/wrapped.mjs",
+    "monthly-report": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/monthly-report.mjs",
+    "wrapped": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/wrapped.mjs",
     "video": "node scripts/video/mascot.mjs",
     "channels": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/channels.mjs"
   },
@@ -51,5 +51,8 @@
   },
   "allowScripts": {
     "workerd@1.20261123.1": true
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }

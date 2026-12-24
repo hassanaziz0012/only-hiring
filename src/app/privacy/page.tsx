@@ -27,8 +27,8 @@ export const metadata: Metadata = {
 };
 
 // Update both when the policy's substance changes.
-const UPDATED = "12 December 2026";
-const UPDATED_ISO = "2026-12-12";
+const UPDATED = "24 December 2026";
+const UPDATED_ISO = "2026-12-24";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -75,7 +75,9 @@ export default function PrivacyPage() {
             </p>
             <p>
               We also use Google Analytics, which records the same kind of information plus how you move between
-              pages and which links out of the site you click. It sets cookies (named <code>_ga</code>) with a random
+              pages, which links out of the site you click, what you search for and which filters you use on the job
+              board, and actions such as signing up, reporting a job or sharing a page. So don&apos;t type anything
+              private into the search box. It sets cookies (named <code>_ga</code>) with a random
               ID, so it can tell repeat visits apart, and Google may process the data in the US. We don&apos;t use it
               for advertising and don&apos;t link it to your account. You can block it with an ad blocker or Google&apos;s{" "}
               <a
@@ -133,7 +135,7 @@ export default function PrivacyPage() {
             </p>
             <p>
               When you sign up, we send one email to confirm your address. Your address is added to the list only when
-              you click its link, which works for {CONFIRM_LINK_DAYS} days. Then you get one
+              you confirm through its link, which works for {CONFIRM_LINK_DAYS} days. Then you get one
               email a week with new jobs from the site. Every one has a link to unsubscribe, and many mail apps show an
               Unsubscribe button too. Either marks your address as unsubscribed straight away, and you won&apos;t get
               the weekly email again. To have your address removed from the list entirely, ask using the contact
@@ -148,9 +150,9 @@ export default function PrivacyPage() {
               <Link href={CHANNELS_PATH} className="link font-bold">
                 country channels page
               </Link>
-              , we send one email to confirm your address. Only when you click its link do we store your email address
+              , we send one email to confirm your address. Only when you confirm through its link do we store your email address
               and the country you voted for, in our accounts database, to count the votes. We email you once more, when
-              that country&apos;s channel opens. Every email has a link that deletes your address straight away. We
+              that country&apos;s channel opens. Every email has a link to delete your address straight away. We
               never share or sell it. Votes are counted per IP address for a minute to block abuse; the IP address
               isn&apos;t stored.
             </p>
@@ -164,6 +166,31 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
+          <Section id="reports" title="Job reports">
+            <p>
+              When you report a job as filled, not really hiring or a scam, we store which job it was, the reason, the
+              time and a salted hash of your IP address. The hash is only used to limit how often reports can be sent
+              and to keep one report per person per job. Reports aren&apos;t linked to accounts. Tapping the same reason
+              again takes your report back and deletes it.
+            </p>
+          </Section>
+
+          <Section id="errors" title="Error reports">
+            <p>
+              When something on the site breaks, a report may be sent to Sentry, an error tracking service, so it can be
+              fixed. It says what went wrong and on which page, and, if it happened in your browser, which browser and
+              device type you use. Sentry can see your IP address when your browser sends the report.
+            </p>
+          </Section>
+
+          <Section id="badges" title="Badges from other sites">
+            <p>
+              The homepage and the <Link href="/press" className="link font-bold">press page</Link> show badges from
+              directories that list {SITE_NAME}. The images load from those directories&apos; own sites, so they can
+              see your IP address and browser, as with any image on the web. They load only when you scroll near them.
+            </p>
+          </Section>
+
           <Section id="processors" title="Who handles the data">
             <List>
               <li>Cloudflare hosts the site and runs the page-view counts.</li>
@@ -173,13 +200,14 @@ export default function PrivacyPage() {
                 confirmation, feedback messages to my inbox, and any emails I send you.
               </li>
               <li>Google runs Google Analytics, and handles sign-in if you choose it.</li>
+              <li>Sentry receives error reports.</li>
             </List>
           </Section>
 
           <Section id="delete" title="Deleting your data">
             <p>
               Delete your account from the account menu. That removes your account, sessions, sign-in details, usage
-              counts and applied marks straight away. Feedback isn&apos;t linked to accounts. To stop the weekly email,
+              counts and applied marks straight away. Feedback and job reports aren&apos;t linked to accounts. To stop the weekly email,
               use the unsubscribe link in any of them. To delete a country channel vote, use the link in its email.
               {email && (
                 <>

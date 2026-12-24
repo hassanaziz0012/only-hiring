@@ -42,7 +42,6 @@ export const JobItem = memo(function JobItem({
   timeZone,
   applied,
   isNew = false,
-  headingLevel = 3,
 }: {
   job: Job;
   now: number;
@@ -50,7 +49,6 @@ export const JobItem = memo(function JobItem({
   applied: boolean;
   /** Not on the board at this browser's last visit. */
   isNew?: boolean;
-  headingLevel?: 2 | 3;
 }) {
   const pay = formatPay(job);
   const warning = scamWarningLabel(job);
@@ -65,7 +63,6 @@ export const JobItem = memo(function JobItem({
   ].filter((v): v is string => Boolean(v));
   const skills = job.skills.slice(0, MAX_SKILLS);
   const moreSkills = job.skills.length - skills.length;
-  const Heading = headingLevel === 2 ? "h2" : "h3";
 
   // content-visibility skips layout and paint for cards far off-screen; they stay in the DOM, so links,
   // find-in-page and screen readers still reach them. 240px is a typical card height, used until a card
@@ -85,13 +82,13 @@ export const JobItem = memo(function JobItem({
       </p>
 
       <div className="mt-1 flex flex-col gap-x-8 gap-y-1 sm:flex-row sm:items-baseline sm:justify-between">
-        <Heading id={`job-${job.id}`} className="text-lead font-bold tracking-[-0.02em] text-balance">
+        <h3 id={`job-${job.id}`} className="text-lead font-bold tracking-[-0.02em] text-balance">
           {/* A plain link: job pages are loaded whole, so the build can leave out their client-navigation files
               (scripts/cloudflare-assets.mjs). */}
           <a href={`/jobs/${job.id}`} className="tap decoration-accent decoration-[0.08em] underline-offset-[0.18em] hover:underline">
             {job.jobTitle}
           </a>
-        </Heading>
+        </h3>
         <p
           className={`shrink-0 tabular-nums sm:text-right ${pay.stated ? "text-body font-bold" : "text-small text-muted"}`}
           title={job.payRaw ? `As written in the post: ${job.payRaw}` : undefined}

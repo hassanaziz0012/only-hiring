@@ -1,6 +1,6 @@
 -- Accounts database (DATABASE_URL), separate from the read-only jobs database.
 -- The first five tables are better-auth's, generated with its getMigrations() for the options in
--- src/lib/auth.ts. Regenerate them if those options change (plugins, extra user fields).
+-- worker/auth.ts. Regenerate them if those options change (plugins, extra user fields).
 
 create table "user" ("id" text not null primary key, "name" text not null, "email" text not null unique, "emailVerified" boolean not null, "image" text, "createdAt" timestamptz default CURRENT_TIMESTAMP not null, "updatedAt" timestamptz default CURRENT_TIMESTAMP not null);
 
@@ -92,12 +92,17 @@ create index user_activity_day_idx on user_activity (day);
 -- their country. A row is written only when the confirm link in the email is clicked, so every row is a real inbox.
 -- One country per address: signing up for another moves the vote. country is a slug from src/lib/channels.ts. The
 -- addresses are emailed once, when that country's channel opens (scripts/channels.mjs), and the leave link in every
--- email deletes the row.
+-- email deletes the row. notified_at and notified_country: when that email went, and for which country, so a send
+-- that stopped partway carries on where it left off, and a vote moved elsewhere is emailed for its new country.
+-- There are no migrations; on a database made before these two columns, run once:
+--   ALTER TABLE channel_signup ADD COLUMN IF NOT EXISTS notified_at timestamptz, ADD COLUMN IF NOT EXISTS notified_country text;
 create table channel_signup (
   email text not null primary key,
   country text not null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  notified_at timestamptz,
+  notified_country text
 );
 
 create index channel_signup_country_idx on channel_signup (country);

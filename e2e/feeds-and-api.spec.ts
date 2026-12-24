@@ -4,7 +4,7 @@
 // site's address.
 
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { quietNewsletterPrompt, visitorIp } from "./env";
+import { quietNewsletterPrompt, uniqueEmail, visitorIp } from "./env";
 import { SAMPLE_JOBS, sampleJobs } from "./sample-jobs";
 
 let counter = 0;
@@ -138,7 +138,7 @@ async function connectMcp(request: APIRequestContext) {
   await request.post("/mcp", { headers: sessionHeaders, data: { jsonrpc: "2.0", method: "notifications/initialized" } });
 
   let id = 1;
-  return async (name: string, args: Record<string, unknown>): Promise<string> => {
+  return async (name: string, args: Record<string, unknown>, isError = false): Promise<string> => {
     const call = await request.post("/mcp", {
       headers: sessionHeaders,
       data: { jsonrpc: "2.0", id: ++id, method: "tools/call", params: { name, arguments: args } },
@@ -147,7 +147,7 @@ async function connectMcp(request: APIRequestContext) {
     const answer = rpcMessage(await call.text());
     expect(answer.error).toBeUndefined();
     const result = answer.result as { content: { type: string; text: string }[]; isError?: boolean };
-    expect(result.isError ?? false).toBe(false);
+    expect(result.isError ?? false).toBe(isError);
     return result.content.map((part) => part.text).join("\n");
   };
 }
@@ -163,4 +163,24 @@ test("an assistant can find a job through MCP and open it with its Reddit link",
   const opened = await callTool("get_job", { id: safeRemote.id });
   expect(opened).toContain(`# ${safeRemote.job_title}`);
   expect(opened).toContain(`Apply on Reddit: ${safeRemote.reddit_url}`);
+});
+
+// Nonsense that bots send: each is a plain "not found" or is ignored, never a server error.
+
+test("IDs that name what every object inherits, and malformed paths, find no job", async ({ page }) => {
+  for (const id of ["constructor", "__proto__", "toString", "valueof", "%", "%E0%A4%A"]) {
+    const res = await page.request.get(`/api/jobs/${id}`);
+    expect(res.status(), id).toBe(404);
+    expect((await res.json()).error, id).toBe("No job with this ID is on the board.");
+  }
+  const report = await page.request.post("/api/report", { data: { jobId: "constructor", reason: "filled" } });
+  expect(report.status()).toBe(404);
+
+  const callTool = await connectMcp(page.request);
+  expect(await callTool("get_job", { id: "constructor" }, true)).toContain("Post constructor isn't on");
+});
+
+test("a malformed tracking cookie doesn't fail a signup", async ({ page }) => {
+  const res = await page.request.post("/api/subscribe", { data: { email: uniqueEmail("bad-cookie") }, headers: { cookie: "oh_utm=%" } });
+  expect(res.status()).toBe(200);
 });

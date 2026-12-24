@@ -95,3 +95,40 @@ test("a failed request shows an error, keeps the message, and trying again works
   expect(await rows(message)).toEqual([{ message, reply_email: reply, emailed: true }]);
   expect(emails(message)).toHaveLength(1);
 });
+
+test("a drag that ends outside the box keeps the dialog; a click outside or Escape closes it", async ({ page }) => {
+  await openFeedback(page);
+  await messageBox(page).fill("Half a message");
+
+  // Selecting text, and letting go over the backdrop.
+  const box = (await messageBox(page).boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + 16);
+  await page.mouse.down();
+  await page.mouse.move(5, 5, { steps: 5 });
+  await page.mouse.up();
+  await expect(messageBox(page)).toHaveValue("Half a message");
+
+  await page.mouse.click(5, 5);
+  await expect(dialog(page)).toBeHidden();
+
+  await page.getByRole("button", { name: "Feedback", exact: true }).click();
+  await expect(messageBox(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+});
+
+test("the dialog doesn't open by itself after feedback was sent", async ({ page }) => {
+  // Not asked before, so the automatic question is waiting when the page loads.
+  await page.addInitScript(() => localStorage.removeItem("oh-feedback-prompted-at"));
+  await page.clock.install();
+  await openFeedback(page);
+  await messageBox(page).fill(uniqueMessage());
+  await sendButton(page).click();
+  await expect(thanks(page)).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(dialog(page)).toBeHidden();
+
+  // Well past the active time it waits for.
+  await page.clock.runFor(60_000);
+  await expect(dialog(page)).toBeHidden();
+});

@@ -1,1 +1,0 @@
-e2e/board-offline.spec.ts

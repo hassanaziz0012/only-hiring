@@ -47,7 +47,9 @@ function FacetGroup({
         {shown.map((option) => {
           const isOn = selected.includes(option.value);
           const disabled = !pending && !isOn && option.count === 0;
-          const hub = hubs[option.value.toLowerCase()];
+          // A value can come straight from the URL, so "constructor" mustn't find one.
+          const key = option.value.toLowerCase();
+          const hub = Object.hasOwn(hubs, key) ? hubs[key] : undefined;
           const label = (
             <>
               <span>{option.label}</span>

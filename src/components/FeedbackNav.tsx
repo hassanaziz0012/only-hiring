@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { SITE_NAME } from "@/lib/site";
 import { claimVisitPrompt } from "@/lib/visit-prompt";
+import { useBackdropClose } from "./backdrop";
 
 type Status = "editing" | "sending" | "sent";
 
@@ -33,6 +34,12 @@ function markPrompted() {
   try {
     localStorage.setItem(PROMPTED_KEY, String(Date.now()));
   } catch {}
+}
+
+/** Asked, or sent feedback, within the cooldown. Throws if storage is unavailable. */
+function recentlyPrompted(): boolean {
+  const last = Number(localStorage.getItem(PROMPTED_KEY));
+  return last > 0 && Date.now() - last < COOLDOWN_MS;
 }
 
 /** The "Feedback" button. Bolder, with an accent underline: feedback is the thing we most want people to find. */
@@ -72,13 +79,13 @@ export function FeedbackDialog() {
     () => "manual" as const,
   );
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdrop = useBackdropClose(() => setFeedbackOpen(false));
 
   useEffect(() => {
     // `?feedback-prompt=now` is a QA hook: skip the wait and the cooldown.
     const force = new URLSearchParams(window.location.search).get("feedback-prompt") === "now";
     try {
-      const last = Number(localStorage.getItem(PROMPTED_KEY));
-      if (!force && last && Date.now() - last < COOLDOWN_MS) return;
+      if (!force && recentlyPrompted()) return;
     } catch {
       return; // storage unavailable (private mode): never auto-prompt
     }
@@ -93,6 +100,11 @@ export function FeedbackDialog() {
       }
       if (!force && active < ACTIVE_THRESHOLD_MS) return;
       if (feedbackOpen || document.querySelector("dialog[open]")) return; // retry next tick
+      // Checked again: feedback may have been sent since the page loaded, here or in another tab.
+      if (!force && recentlyPrompted()) {
+        window.clearInterval(id);
+        return;
+      }
       // Another prompt (the account nudge, the newsletter) already had this visit.
       if (!force && !claimVisitPrompt("feedback")) {
         window.clearInterval(id);
@@ -118,9 +130,7 @@ export function FeedbackDialog() {
       className="modal"
       aria-labelledby="feedback-title"
       onClose={() => setFeedbackOpen(false)}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setFeedbackOpen(false);
-      }}
+      {...backdrop}
     >
       {open && (
         <div className="p-6 md:p-8">

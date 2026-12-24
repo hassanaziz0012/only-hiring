@@ -40,9 +40,20 @@ async function jobDetail(env: Env, id: string): Promise<Response> {
   if (!shard) {
     return Response.json({ error: "This job can't be loaded right now. Try again in a few minutes." }, { status: 503, headers: CORS });
   }
-  const job = shard[id];
-  if (!job) return Response.json({ error: "No job with this ID is on the board." }, { status: 404, headers: CORS });
-  return Response.json(job, { headers: { ...CORS, "Cache-Control": "public, max-age=300" } });
+  // Only the shard's own keys: "constructor" or "__proto__" would otherwise find what every object inherits.
+  if (!Object.hasOwn(shard, id)) return noSuchJob();
+  return Response.json(shard[id], { headers: { ...CORS, "Cache-Control": "public, max-age=300" } });
+}
+
+const noSuchJob = () => Response.json({ error: "No job with this ID is on the board." }, { status: 404, headers: CORS });
+
+/** The part of a path after `prefix`, decoded, or null if its % escapes are malformed (bots send those). */
+function pathTail(pathname: string, prefix: string): string | null {
+  try {
+    return decodeURIComponent(pathname.slice(prefix.length));
+  } catch {
+    return null;
+  }
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -58,7 +69,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === "/api/subscribe" || pathname === "/api/subscribe/confirm") return newsletter(request, env);
   if (pathname === "/mcp") return mcp(request, env);
   if (pathname === "/feed.xml") return feed(request, env);
-  if (pathname.startsWith("/api/jobs/")) return jobDetail(env, decodeURIComponent(pathname.slice("/api/jobs/".length)));
+  if (pathname.startsWith("/api/jobs/")) {
+    const id = pathTail(pathname, "/api/jobs/");
+    return id === null ? noSuchJob() : jobDetail(env, id);
+  }
   if (pathname === AGENT_HOME_PATH) return agentHome(request, env);
   const response = await env.ASSETS.fetch(request);
   if (response.status !== 404) return response;

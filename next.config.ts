@@ -9,7 +9,8 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 // out/_headers and out/_redirects after the build.
 
 // The Worker's routes. In development `next dev` hands them to `wrangler dev` (npm run dev:worker).
-const WORKER_ROUTES = ["/api/auth/:path*", "/api/applied", "/api/feedback", "/api/subscribe", "/api/subscribe/confirm", "/api/channels/:path*", "/mcp", "/feed.xml"];
+// Keep in step with run_worker_first in wrangler.jsonc (e2e/config.spec.ts compares them).
+export const WORKER_ROUTES = ["/api/auth/:path*", "/api/activity", "/api/visit", "/api/applied", "/api/feedback", "/api/report", "/api/subscribe", "/api/subscribe/confirm", "/api/channels/:path*", "/api/jobs/:path+", "/mcp", "/feed.xml"];
 const WORKER_DEV_ORIGIN = process.env.WORKER_DEV_ORIGIN ?? "http://localhost:8787";
 
 export default function config(phase: string): NextConfig {

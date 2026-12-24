@@ -57,6 +57,11 @@ export function closeAccountDialog() {
   notify();
 }
 
+/** For work that finishes later, which shouldn't reopen a dialog the visitor has closed. */
+export function accountDialogOpen(): boolean {
+  return view !== null;
+}
+
 /** Set once the session has loaded, so the nudge never shows to someone already signed in. */
 export function setSignedOut(value: boolean) {
   signedOut = value;

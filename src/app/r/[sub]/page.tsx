@@ -7,7 +7,7 @@ import { JobRow, StatTile as Tile } from "@/components/JobRow";
 import { ExactTime } from "@/components/RelativeTime";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getJobs, getSubredditStats } from "@/lib/data";
-import { countLabel, workModeText } from "@/lib/format";
+import { countLabel, percent, workModeText } from "@/lib/format";
 import { JsonLd, subredditGraph } from "@/lib/jsonld";
 import { EMPLOYMENT_LABELS, labelFor, ROLE_LABELS } from "@/lib/labels";
 import { safestAnchorPath, safestEntry, safestTitle } from "@/lib/safest-subreddits";
@@ -59,8 +59,6 @@ export async function generateMetadata({ params }: PageProps<"/r/[sub]">): Promi
     twitter: { card: "summary_large_image", title, description: desc },
   };
 }
-
-const pct = (part: number, whole: number) => `${whole > 0 ? Math.round((part / whole) * 100) : 0}%`;
 
 /** What the posts that weren't hiring were, leaving out the kinds with none. */
 function noiseBreakdown(s: SubredditStats): string {
@@ -171,8 +169,8 @@ export default async function SubredditPage({ params }: PageProps<"/r/[sub]">) {
 
           <ProseSection id="numbers" title="By the numbers">
             <ul className="grid grid-cols-2 gap-3">
-              {s && s.graded > 0 && <Tile value={pct(s.hiring, s.graded)} label="of the posts we read were hiring" />}
-              {s && s.hiring > 0 && <Tile value={pct(s.payStated, s.hiring)} label="of hiring posts named an amount" />}
+              {s && s.graded > 0 && <Tile value={percent(s.hiring, s.graded)} label="of the posts we read were hiring" />}
+              {s && s.hiring > 0 && <Tile value={percent(s.payStated, s.hiring)} label="of hiring posts named an amount" />}
               {pay && <Tile value={pay.text} label={`median pay, from ${pay.n} posts`} />}
               {live && <Tile value={live.open.length} label="open jobs right now" />}
             </ul>
@@ -228,8 +226,8 @@ export default async function SubredditPage({ params }: PageProps<"/r/[sub]">) {
                   {safestTitle().toLowerCase()}
                 </Link>
                 {safe.listed
-                  ? `, at #${safe.place} of ${safe.listedCount}: ${pct(safe.warned, safe.hiring)} of its hiring posts got a scam warning.`
-                  : `, with ${pct(safe.warned, safe.hiring)} of its hiring posts getting a scam warning.`}
+                  ? `, at #${safe.place} of ${safe.listedCount}: ${percent(safe.warned, safe.hiring)} of its hiring posts got a scam warning.`
+                  : `, with ${percent(safe.warned, safe.hiring)} of its hiring posts getting a scam warning.`}
               </p>
             )}
           </ProseSection>

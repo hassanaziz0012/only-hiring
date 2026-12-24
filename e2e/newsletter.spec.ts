@@ -60,9 +60,9 @@ function confirmLink(email: string): string {
   return link;
 }
 
-/** Where a confirm link lands: /newsletter?status=… */
-async function confirmStatus(request: APIRequestContext, link: string): Promise<string | null> {
-  const res = await request.get(link, { maxRedirects: 0 });
+/** Where the button on a confirm link's page lands: /newsletter?status=… */
+async function confirmStatus(request: APIRequestContext, link: string, method: "get" | "post" = "post"): Promise<string | null> {
+  const res = await request[method](link, { maxRedirects: 0 });
   expect(res.status()).toBe(303);
   const location = new URL(res.headers().location);
   expect(location.pathname).toBe("/newsletter");
@@ -91,7 +91,14 @@ test.describe("signing up through the API", () => {
     expect(await (await subscribe(request, email)).json()).toEqual({ ok: true });
     expect(sentEmails(email)).toHaveLength(1);
 
-    // The confirm link adds the address to Resend: a subscribed contact in the newsletter's segment.
+    // Opening the link, as a mail scanner does, only shows the button.
+    const opened = await request.get(confirmLink(email), { maxRedirects: 0 });
+    expect(opened.status()).toBe(200);
+    expect(opened.headers()).toMatchObject({ "cache-control": "no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" });
+    expect(await opened.text()).toContain("Confirm my email</button>");
+    expect(resendContact(email)).toBeUndefined();
+
+    // The button adds the address to Resend: a subscribed contact in the newsletter's segment.
     expect(await confirmStatus(request, confirmLink(email))).toBe("confirmed");
     expect(resendContact(email)).toMatchObject({ email, unsubscribed: false, segments: [NEWSLETTER_SEGMENT_ID] });
 
@@ -119,6 +126,7 @@ test.describe("signing up through the API", () => {
     expect(await confirmStatus(request, `/api/subscribe/confirm?token=${other}.${signature}`)).toBe("invalid");
     expect(await confirmStatus(request, "/api/subscribe/confirm?token=nope")).toBe("invalid");
     expect(await confirmStatus(request, "/api/subscribe/confirm")).toBe("invalid");
+    expect(await confirmStatus(request, "/api/subscribe/confirm?token=nope", "get")).toBe("invalid");
     expect(resendContact(email)).toBeUndefined();
   });
 
@@ -126,7 +134,7 @@ test.describe("signing up through the API", () => {
     expect((await subscribe(request, "not an email")).status()).toBe(400);
     expect((await request.post("/api/subscribe", { data: "{", headers: { "Content-Type": "application/json" } })).status()).toBe(400);
     expect((await request.get("/api/subscribe")).status()).toBe(405);
-    expect((await request.post("/api/subscribe/confirm")).status()).toBe(405);
+    expect((await request.put("/api/subscribe/confirm")).status()).toBe(405);
     // Unsubscribing is Resend's now, so the Worker has no unsubscribe endpoint.
     expect((await request.post("/api/unsubscribe", { maxRedirects: 0 })).status()).toBe(404);
 
@@ -178,6 +186,7 @@ test.describe("signing up on the site", () => {
     expect(await page.evaluate(() => localStorage.getItem("oh-newsletter-subscribed"))).not.toBeNull();
 
     await page.goto(confirmLink(email));
+    await page.getByRole("button", { name: "Confirm my email" }).click();
     await expect(page).toHaveURL(/\/newsletter\/?\?status=confirmed$/);
     await expect(page.getByRole("status")).toContainText("You're in.");
     // Confirmed, so the page doesn't offer the form again.
@@ -278,15 +287,24 @@ test.describe("the popup", () => {
     await expect(popup(page)).toHaveCount(0);
     expect(Number(await page.evaluate(() => localStorage.getItem("oh-newsletter-dismissed-at")))).toBeGreaterThan(0);
 
-    // Not again: neither later in this visit, nor in the next one within 7 days.
+    // Not again later in this visit.
     await page.goto("/about");
     await page.clock.runFor(20_000);
     await expect(popup(page)).toHaveCount(0);
-    await page.evaluate(() => sessionStorage.clear());
-    await page.goto("/privacy");
-    await page.goto("/about");
-    await page.clock.runFor(20_000);
+
+    /** A new visit this many days after the first one: two pages, the second kept open. */
+    const visitOnDay = async (days: number) => {
+      await page.clock.setSystemTime(new Date(FIXTURE_NOW.getTime() + days * 86_400_000));
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto("/privacy");
+      await page.goto("/about");
+      await page.clock.runFor(20_000);
+    };
+    // Still away on day 6, and back once the 7 days are over.
+    await visitOnDay(6);
     await expect(popup(page)).toHaveCount(0);
+    await visitOnDay(8);
+    await expect(popup(page)).toBeVisible();
   });
 
   test("signs up from the popup", async ({ page }) => {

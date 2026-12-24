@@ -1,4 +1,4 @@
-# The end-to-end tests (e2e/), on every push to main and every pull request.
+# Lint, type checks and the end-to-end tests (e2e/), on every push to main and every pull request.
 # Everything runs on the runner: a local Postgres in Docker, the Worker under wrangler, and a fake Google.
 # No secrets are needed, and the real accounts database is never touched.
 name: E2E tests
@@ -9,11 +9,27 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: e2e-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx next typegen
+      - run: npm run typecheck
+      - run: npm run lint
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20

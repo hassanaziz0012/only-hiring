@@ -11,7 +11,7 @@ import { AccountDialog } from "./AccountDialog";
 
 /** Mounted once in the root layout: keeps the applied marks in step with the session. */
 export function AccountLayer({ googleEnabled }: { googleEnabled: boolean }) {
-  const { data: session, isPending } = useAccountSession();
+  const { data: session, isPending, failed } = useAccountSession();
   const userId = session?.user.id ?? null;
   const fetchSession = useSessionEnabled();
 
@@ -28,11 +28,12 @@ export function AccountLayer({ googleEnabled }: { googleEnabled: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (isPending) return;
+    // Failed to load: the visitor may well be signed in, so keep the cached marks and don't nudge them to sign up.
+    if (isPending || failed) return;
     setSignedOut(!userId);
     if (userId) connectAccount(userId);
     else disconnectAccount();
-  }, [userId, isPending]);
+  }, [userId, isPending, failed]);
 
   return (
     <>
@@ -45,10 +46,10 @@ export function AccountLayer({ googleEnabled }: { googleEnabled: boolean }) {
 
 /** The only place that asks the server for the session, and only while it's enabled (see lib/session.ts). */
 function SessionFetcher() {
-  const { data, isPending } = authClient.useSession();
+  const { data, isPending, error } = authClient.useSession();
   useEffect(() => {
-    publishSession({ data, isPending });
-  }, [data, isPending]);
+    publishSession({ data, isPending, error });
+  }, [data, isPending, error]);
   return null;
 }
 

@@ -213,7 +213,7 @@ export const SCAM_SIGNS: ScamSign[] = [
     weight: 0.55,
     negatable: true,
     patterns: [
-      /\b(?:like|liking|rate|rating|review|reviewing|subscribe|subscribing|follow|following|boost|boosting|optimi[sz]e|optimi[sz]ing)\b (?:youtube |tiktok |amazon |hotel |app |apps |product |movie |the )?(?:videos?|posts?|products?|apps?|hotels?|channels?|movies?|pages?)\b.{0,80}\b(?:earn|paid|pay|commission|\$|per)\b/,
+      /(?<!\bwould |'d )\b(?:like|liking|rate|rating|review|reviewing|subscribe|subscribing|follow|following|boost|boosting|optimi[sz]e|optimi[sz]ing)\b (?:youtube |tiktok |amazon |hotel |app |apps |product |movie |the )?(?:videos?|posts?|products?|apps?|hotels?|channels?|movies?|pages?)\b.{0,80}(?:\b(?:earn|paid|pay|commission|per)\b|\b(?:get|receive) \$|\$\s?\d+(?:\.\d+)? ?(?:each\b|apiece\b|(?:\/ ?|a |for (?:each|every) )(?:task|like|video|review|rating|post|follow|click|day\b)|daily\b))/,
       /\b(?:commission|paid|pay|earn) (?:per|for each|for every) (?:task|order|like|review|rating|video)\b/,
       /\b(?:prepaid|combo|merge|lucky|premium) (?:tasks?|orders?)\b/,
       /\bcomplete \d+ (?:tasks|orders|sets)\b/,
@@ -240,7 +240,7 @@ export const SCAM_SIGNS: ScamSign[] = [
     weight: 0.35,
     negatable: false,
     patterns: [
-      /\$\s?(?:[1-9]\d{2,}|\d{1,3},\d{3})\+?\s?(?:usd\s?)?(?:per|a|\/|each|every)\s?(?:day|daily)\b/,
+      /\$\s?(?:[1-9]\d{2,}|\d{1,3},\d{3})\+?\s?(?:usd\s?)?(?:(?:per|a|\/|each|every)\s?(?:day|daily)\b|daily\b(?! (?:ad |advertising )?(?:budget|spend|volume|sales|revenue|transactions)))/,
       /\bearn (?:up to |over |at least )?(?:\$|usd ?)?\s?\d[\d,]*\+? ?(?:usd )?(?:daily|a day|per day|\/day|weekly|a week|per week|\/week)\b/,
       /\bguaranteed (?:income|earnings|pay|profits?|returns?)\b/,
       /\b(?:passive income|financial freedom|be your own boss|unlimited earning)\b/,
@@ -320,10 +320,6 @@ export const CLASSIC_SIGNS = SCAM_SIGNS.filter((s) => s.classic);
 export const OTHER_SIGNS = SCAM_SIGNS.filter((s) => !s.classic);
 export const CLASSIC_COUNT = CLASSIC_SIGNS.length;
 
-export function signById(id: ScamSignId): ScamSign {
-  return SCAM_SIGNS.find((s) => s.id === id)!;
-}
-
 // ── Checking ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Words that name an actual task. A short offer with none of them gets the "vague" sign. */
@@ -333,7 +329,15 @@ const TASK_WORDS =
 /** A short offer with no task named is vague whatever its wording. */
 const SHORT_OFFER_WORDS = 60;
 
-const NEGATION = /\b(?:never|not|no|don'?t|do not|won'?t|will not|without|nobody|zero|isn'?t|aren'?t)\b/;
+/** "We never …", "you don't …": says what isn't asked for, so it reaches across a list that follows. */
+const VERB_NEGATION = /\b(?:never|(?:don'?t|do not|won'?t|will not)(?! (?:worry|wait|miss|hesitate)\b))\b/;
+/** "No fees", "not a scam", "without …": reaches to the end of its clause. */
+const NEGATION = /\b(?:not(?! (?:worry|wait|miss|hesitate)\b)|no|without|nobody|zero|isn'?t|aren'?t)\b/;
+/** Where any negation's reach ends: the sentence, or a word that turns to something else. */
+const SCOPE_END = /[.!?;:\n]|\b(?:but|just|simply)\b/;
+/** A new instruction after a comma ("not a scam, send us…"). */
+const INSTRUCTION =
+  /^\s*(?:(?:so|and|then|now) )?(?:please|kindly|send|pay|share|provide|upload|submit|give|deposit|message|text|contact|dm|you (?:only|will|must|need|have))\b/;
 
 export type FoundSign = {
   sign: ScamSign;
@@ -361,11 +365,19 @@ function normalise(text: string): string {
     .toLowerCase();
 }
 
-/** A "never", "no" or "don't" earlier in the same sentence, close enough to belong to the match. */
+/** A "never", "no" or "don't" earlier in the same clause or list, close enough to belong to the match. */
 function negated(text: string, index: number): boolean {
   const before = text.slice(Math.max(0, index - 40), index);
-  const sentence = before.split(/[.!?\n]/).at(-1) ?? "";
-  return NEGATION.test(sentence);
+  const parts = (before.split(SCOPE_END).at(-1) ?? "").split(",");
+  // The start of the match too: the instruction after the comma may be the match itself.
+  const match = text.slice(index, index + 20);
+  let reach: "clause" | "list" | null = null;
+  for (const [i, part] of parts.entries()) {
+    if (reach === "clause" && INSTRUCTION.test(parts.slice(i).join(",") + match)) reach = null;
+    if (VERB_NEGATION.test(part)) reach = "list";
+    else if (NEGATION.test(part)) reach ??= "clause";
+  }
+  return reach !== null;
 }
 
 function matchesFor(sign: ScamSign, text: string, original: string): string[] {

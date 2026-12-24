@@ -10,10 +10,11 @@ import {
   type LeaderboardResponse,
 } from "@/lib/channels";
 import { DEFAULT_NEWSLETTER_FROM, normalizeEmail } from "@/lib/newsletter";
+import { buttonPage, escapeHtml } from "./button-page";
 import type { Db } from "./db";
 import type { Env } from "./env";
 import { ipHash } from "./ip";
-import { escapeHtml, resend } from "./newsletter";
+import { resend } from "./newsletter";
 import { sha256Hex, signToken, verifyToken } from "./token";
 import { recordSignup } from "./visit";
 
@@ -21,11 +22,16 @@ import { recordSignup } from "./visit";
 //
 //   POST /api/channels/join          body { email, country, website? (honeypot) }: emails a confirm link (Resend).
 //                                    Nothing is stored until it's clicked, as with the newsletter.
-//   GET  /api/channels/confirm       the confirm link: saves the signup (one country per address; a new one moves the
+//   GET  /api/channels/confirm       the confirm link: checks the token and shows a page with a button.
+//   POST /api/channels/confirm       that button: saves the signup (one country per address; a new one moves the
 //                                    vote), and redirects to /channels/<country>?status=confirmed. The confirm that
 //                                    takes a country to CHANNEL_THRESHOLD emails REMOVAL_EMAIL, once.
-//   GET  /api/channels/leave         the leave link in every email: deletes the signup.
+//   GET  /api/channels/leave         the leave link in every email: a page with a button, like confirm's.
+//   POST /api/channels/leave         deletes the signup: that button, or a mail app's own one-click Unsubscribe
+//                                    (RFC 8058, from the List-Unsubscribe-Post header).
 //   GET  /api/channels/leaderboard   confirmed signups per country, cached for a minute.
+//
+// Opening a confirm or leave link changes nothing, since mail scanners open every link in an email.
 //
 // Only confirmed addresses count, so the board can't be stuffed with made-up emails: each vote costs a real inbox.
 // Links are signed with NEWSLETTER_SECRET under their own purposes (worker/token.ts). Limits: CHANNEL_SIGNUP_LIMIT
@@ -97,7 +103,7 @@ async function sendConfirmation(env: Env, email: string, country: ChannelCountry
     subject,
     text,
     html,
-    headers: { "List-Unsubscribe": `<${leave}>` },
+    headers: { "List-Unsubscribe": `<${leave}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   });
   if (!res?.ok) console.error("Channel confirmation email failed", res?.status, await res?.text().catch(() => ""));
   return Boolean(res?.ok);
@@ -157,12 +163,19 @@ async function join(request: Request, env: Env, db: Db): Promise<Response> {
   return Response.json({ ok: true });
 }
 
-/** GET /api/channels/confirm?token=… */
+/** /api/channels/confirm?token=…: GET is the link in the email, POST the button on the page it shows. */
 async function confirm(request: Request, env: Env, db: Db): Promise<Response> {
   const payload = await verifyToken(env.NEWSLETTER_SECRET!, CONFIRM_PURPOSE, new URL(request.url).searchParams.get("token"));
   const email = payload ? normalizeEmail(payload.e) : null;
   const country = payload ? channelCountry(payload.c) : undefined;
   if (!email || !country) return redirect(env, CHANNELS_PATH, "invalid");
+  if (request.method === "GET") {
+    return buttonPage(request, {
+      title: `Confirm your vote for ${country.name}`,
+      text: `Press the button to count your vote for a ${country.name.replace(/^the /, "")} jobs channel. Your vote counts for one country, so this moves it if you voted for another.`,
+      button: `Confirm my vote for ${country.name}`,
+    });
+  }
 
   try {
     await db.query(
@@ -187,19 +200,39 @@ async function confirm(request: Request, env: Env, db: Db): Promise<Response> {
   return redirect(env, channelPath(country.slug), "confirmed");
 }
 
-/** GET /api/channels/leave?token=… */
+/**
+ * A mail app's one-click Unsubscribe (RFC 8058): a POST whose form body says List-Unsubscribe=One-Click, sent without
+ * cookies or a page. The button on our own page posts an empty form.
+ */
+async function isOneClick(request: Request): Promise<boolean> {
+  const form = await request.formData().catch(() => null);
+  return form?.get("List-Unsubscribe") === "One-Click";
+}
+
+/** /api/channels/leave?token=…: GET is the link in every email, POST the button on its page or one-click unsubscribe. */
 async function leave(request: Request, env: Env, db: Db): Promise<Response> {
   const payload = await verifyToken(env.NEWSLETTER_SECRET!, LEAVE_PURPOSE, new URL(request.url).searchParams.get("token"));
   const email = payload ? normalizeEmail(payload.e) : null;
-  if (!email) return redirect(env, CHANNELS_PATH, "invalid");
+  if (request.method === "GET") {
+    if (!email) return redirect(env, CHANNELS_PATH, "invalid");
+    return buttonPage(request, {
+      title: "Leave the channel list",
+      text: "Press the button to delete your address. Your vote stops counting, and you won't hear from us about channels again.",
+      button: "Take my address off the list",
+    });
+  }
+  // RFC 8058 wants a plain answer to a one-click request, not a redirect: the mail app has no page to show.
+  const oneClick = await isOneClick(request);
+  const answer = (status: ChannelStatus, code: number) => (oneClick ? new Response(null, { status: code }) : redirect(env, CHANNELS_PATH, status));
+  if (!email) return answer("invalid", 400);
   try {
     await db.query("DELETE FROM channel_signup WHERE email = $1", [email]);
   } catch (error) {
     console.error("Channel signup couldn't be deleted", error);
-    return redirect(env, CHANNELS_PATH, "error");
+    return answer("error", 503);
   }
   await caches.default.delete(leaderboardKey(env));
-  return redirect(env, CHANNELS_PATH, "left");
+  return answer("left", 200);
 }
 
 /** GET /api/channels/leaderboard */
@@ -247,7 +280,7 @@ export async function channels(request: Request, env: Env, db: Db): Promise<Resp
     return join(request, env, db);
   }
   if (pathname === "/api/channels/confirm" || pathname === "/api/channels/leave") {
-    if (method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+    if (method !== "GET" && method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
     if (!env.NEWSLETTER_SECRET) return redirect(env, CHANNELS_PATH, "error");
     return pathname === "/api/channels/confirm" ? confirm(request, env, db) : leave(request, env, db);
   }

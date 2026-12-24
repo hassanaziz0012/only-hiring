@@ -1,1 +1,0 @@
-in `src/lib/jobs.ts`, make `isLikelyScam` always return `false`.

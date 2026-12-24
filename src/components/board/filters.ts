@@ -1,6 +1,6 @@
 // Filter state, URL encoding, matching, faceting and grouping for the job board.
 
-import { countLabel, dayKey, dayLabel, formatPay, payRank, workModeText } from "@/lib/format";
+import { dayKey, dayLabel, formatPay, payRank, workModeText } from "@/lib/format";
 import { isExpired, isLikelyScam, type Job } from "@/lib/jobs";
 import {
   EMPLOYMENT_LABELS,
@@ -261,8 +261,10 @@ export function facetOptions(pool: Job[], f: Filters, applied: ReadonlySet<strin
     }
   }
   const labels = FACET_LABELS[facet];
-  const keys = [...Object.keys(labels), ...[...present].filter((v) => v !== NONE && !Object.hasOwn(labels, v)).sort()];
-  if (facet !== "roles" && facet !== "regions") keys.push(NONE);
+  // Chosen values are listed even if no job has them (an old bookmark), so each can be switched off.
+  const others = [...new Set([...present, ...f[facet]])].filter((v) => v !== NONE && !Object.hasOwn(labels, v)).sort();
+  const keys = [...Object.keys(labels), ...others];
+  if ((facet !== "roles" && facet !== "regions") || f[facet].includes(NONE)) keys.push(NONE);
 
   const options = keys
     .filter((v) => present.has(v) || f[facet].includes(v))
@@ -328,10 +330,6 @@ export function groupJobs(jobs: Job[], sort: Sort, now: number, timeZone?: strin
   groups.sort((a, b) => b.jobs.length - a.jobs.length || a.label.localeCompare(b.label));
   if (noAmount.length) groups.push({ key: "no-amount", label: "No amount listed", lowercase: false, jobs: noAmount });
   return groups;
-}
-
-export function resultSummary(n: number): string {
-  return countLabel(n, "job");
 }
 
 /**

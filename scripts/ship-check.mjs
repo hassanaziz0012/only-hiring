@@ -62,7 +62,7 @@ function resolve(route, sitemapPaths) {
 async function pagesToShow() {
   let changed = [];
   if (BASE) {
-    changed = execFileSync("git", ["diff", "--name-only", `${BASE}...${SHA}`, "--", "src/app"], { cwd: ROOT, encoding: "utf8" })
+    changed = execFileSync("git", ["diff", "--name-only", "--diff-filter=d", `${BASE}...${SHA}`, "--", "src/app"], { cwd: ROOT, encoding: "utf8" })
       .split("\n")
       .map(routeOf)
       .filter(Boolean);
@@ -147,6 +147,7 @@ try {
   await browser.close();
 }
 
+if (!Array.isArray(list?.jobs)) failures.push("/api/jobs has no job list");
 const jobs = Array.isArray(list?.jobs) ? `${list.jobs.length} jobs, ` : "";
 const pageWord = pages.length === 1 ? "page" : "pages";
 console.log(

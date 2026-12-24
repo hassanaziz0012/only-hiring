@@ -6,6 +6,7 @@ import { ProseSection as Section } from "@/components/ProseSection";
 import { ScamChecker } from "@/components/scam-checker/ScamChecker";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getSubredditStats } from "@/lib/data";
+import { percent } from "@/lib/format";
 import { JsonLd, toolGraph } from "@/lib/jsonld";
 import { SCAM_GUIDE_PATH, scamReport } from "@/lib/scam-report";
 import { CLASSIC_COUNT, CLASSIC_SIGNS, OTHER_SIGNS, SCAM_CHECKER_PATH, SCAM_CHECKER_PUBLISHED, SCAM_SIGNS } from "@/lib/scam-rules";
@@ -24,8 +25,6 @@ export const metadata: Metadata = {
   openGraph: { type: "website", siteName: SITE_NAME, title: TITLE, description: DESCRIPTION, url: SCAM_CHECKER_PATH, locale: "en_GB", images: [IMAGE] },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [IMAGE] },
 };
-
-const pct = (part: number, whole: number) => `${whole > 0 ? Math.round((part / whole) * 100) : 0}%`;
 
 const classicList = CLASSIC_SIGNS.map((s) => s.label.toLowerCase()).join("; ");
 
@@ -74,7 +73,7 @@ async function boardFacts(): Promise<{ facts: Fact[]; asOf: string | null }> {
   return {
     asOf: stats.changedAt,
     facts: [
-      { value: pct(s.likely, s.hiring), text: `of ${s.hiring} hiring posts ${SITE_NAME} graded on Reddit's job subreddits since ${COLLECTED_SINCE} scored as likely scams.` },
+      { value: percent(s.likely, s.hiring), text: `of ${s.hiring} hiring posts ${SITE_NAME} graded on Reddit's job subreddits since ${COLLECTED_SINCE} scored as likely scams.` },
       ...(top ? [{ value: top.posts, text: `hiring posts on Reddit showed the most common warning sign we grade: ${top.label.toLowerCase()}.` }] : []),
     ],
   };

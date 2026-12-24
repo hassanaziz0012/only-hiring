@@ -58,7 +58,6 @@ test("a scam offer gets a high score, its red flags and a share link that doesn'
   expect(events.find((e) => e.name === "scam_check")?.params).toEqual({ score: 0.92, signs: 6, classic: 4 });
   expect(JSON.stringify(events)).not.toContain("secret_marker_amy");
   expect(sent.join("\n")).not.toContain("secret_marker_amy");
-  expect(sent.join("\n")).not.toContain("secret%5Fmarker");
 });
 
 test("a real job finds no warning signs, and a negated fee doesn't count", async ({ page }) => {

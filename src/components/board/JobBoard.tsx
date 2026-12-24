@@ -8,6 +8,7 @@ import type { FilterHubs } from "@/lib/hubs";
 import { recordBoardLook, type NewSince } from "@/lib/new-since";
 import { EXPIRY_DAYS } from "@/lib/site";
 import { track } from "@/lib/track";
+import { useBackdropClose } from "../backdrop";
 import { JobItem } from "../JobItem";
 import { NewsletterBox } from "../newsletter/NewsletterBox";
 import { useSignupMemory } from "../newsletter/NewsletterForm";
@@ -26,7 +27,7 @@ import {
   visibleByScamRule,
   type Filters,
 } from "./filters";
-import { useMinuteClock, useUrlFilters } from "./hooks";
+import { onBoardReset, useMinuteClock, useUrlFilters } from "./hooks";
 import { loadBoard, loadedBoard } from "./load";
 import { trackFilterChange, useBoardTracking } from "./tracking";
 
@@ -95,6 +96,15 @@ export function JobBoard({ preview, fetchedAt, hubs }: { preview: BoardPreview; 
   const now = clock ?? Date.parse(fetchedAt);
   const timeZone = clock == null ? "UTC" : undefined;
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdrop = useBackdropClose(() => dialogRef.current?.close());
+  // The filter sheet is hidden from lg up, but a hidden modal still blocks the page: close it if the screen widens
+  // past that (a tablet turned sideways).
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 64rem)");
+    const onChange = () => wide.matches && dialogRef.current?.close();
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, []);
 
   // The search box keeps its own state so typing never waits on the URL or the list. The list filters
   // on a deferred copy, which React can interrupt when the next keystroke arrives.
@@ -147,6 +157,16 @@ export function JobBoard({ preview, fetchedAt, hubs }: { preview: BoardPreview; 
   const [newSince, setNewSince] = useState<NewSince | null>(null);
   const [onlyNew, setOnlyNew] = useState(false);
   const lookedRef = useRef(false);
+  // The logo, clicked on the board: the URL's filters are cleared for us, but not a search still waiting to be written.
+  useEffect(
+    () =>
+      onBoardReset(() => {
+        window.clearTimeout(writeTimer.current);
+        setQuery("");
+        setOnlyNew(false);
+      }),
+    [],
+  );
   useEffect(() => {
     if (!full || lookedRef.current) return;
     lookedRef.current = true;
@@ -296,7 +316,7 @@ export function JobBoard({ preview, fetchedAt, hubs }: { preview: BoardPreview; 
             <div className="mt-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 md:mt-8">
               <p className="text-lead" aria-live="polite" aria-atomic="true">
                 {count === null ? (
-                  <strong>Loading jobs…</strong>
+                  <strong>{failed ? "Couldn't load jobs" : "Loading jobs…"}</strong>
                 ) : (
                   <>
                     <strong className="tabular-nums">{countLabel(count, "job")}</strong>{" "}
@@ -432,9 +452,7 @@ export function JobBoard({ preview, fetchedAt, hubs }: { preview: BoardPreview; 
         ref={dialogRef}
         className="sheet lg:hidden"
         aria-labelledby="filters-title"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) dialogRef.current?.close();
-        }}
+        {...backdrop}
       >
         <div className="flex max-h-[88svh] flex-col">
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
@@ -574,7 +592,7 @@ function OlderPosts({
             <div className="hidden lg:block" />
             <div className="space-y-12 md:space-y-14">
               {jobs.slice(0, size).map((job) => (
-                <JobItem key={job.id} job={job} now={now} timeZone={timeZone} applied={applied.has(job.id)} headingLevel={3} />
+                <JobItem key={job.id} job={job} now={now} timeZone={timeZone} applied={applied.has(job.id)} />
               ))}
               {jobs.length > size && <MoreJobs count={jobs.length - size} onMore={() => setSize(size + PAGE_SIZE)} />}
             </div>

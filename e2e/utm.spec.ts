@@ -63,13 +63,11 @@ test("a tagged visit is counted once per session, and the signups after it are c
 });
 
 test("an untagged visit counts nothing, and a signup without tags isn't credited", async ({ page }) => {
-  const before = await sql<{ n: number }>("SELECT coalesce(sum(newsletter_signups), 0)::int AS n FROM traffic_source");
   await page.goto("/");
   expect((await page.context().cookies()).some((c) => c.name === "oh_utm")).toBe(false);
   expect((await page.request.post("/api/subscribe", { data: { email: uniqueEmail("utm-none") } })).ok()).toBe(true);
-  // Other tests may add tagged signups meanwhile, but none from this browser: it has no tags to credit.
-  const after = await sql<{ n: number }>("SELECT coalesce(sum(newsletter_signups), 0)::int AS n FROM traffic_source");
-  expect(after[0].n - before[0].n).toBeLessThanOrEqual(1);
+  // Every tagged test here makes up an "e2e-…" source, so a signup counted under any other was made up by the site.
+  expect(await sql("SELECT source FROM traffic_source WHERE newsletter_signups > 0 AND source NOT LIKE 'e2e-%'")).toEqual([]);
 });
 
 test("/api/visit refuses a visit without a source", async ({ request }) => {

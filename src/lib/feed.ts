@@ -1,6 +1,6 @@
 import { feedSearch, filterSummary, filtersFromSearch, matches } from "@/components/board/filters";
 import { formatPay } from "./format";
-import { isIndexable, type Job } from "./jobs";
+import { isExpired, isIndexable, type Job } from "./jobs";
 import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "./site";
 import { withUtm } from "./utm";
 
@@ -14,8 +14,9 @@ const FEED_SIZE = 50;
 
 const NO_APPLIED: ReadonlySet<string> = new Set();
 
+// XML 1.0 forbids most control characters, even escaped, and one would break the whole feed for strict readers.
 const escape = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
 // Feed readers' visits, told apart from the rest (src/lib/utm.ts). Only the item's link is tagged: its guid stays the
 // clean address, so readers don't take a tagged link for a new item, and the page's canonical URL stays clean too.
@@ -34,9 +35,10 @@ export function buildFeed(result: FeedSource, query: string, base: URL = siteUrl
   const search = feedSearch(filters);
   const summary = filterSummary(filters);
 
-  // Same set search engines get (no likely scams, expired, adult or thin posts), narrowed by the board's filters.
+  // The set search engines get (no likely scams, adult or thin posts) minus expired ones, which search engines keep
+  // for longer, narrowed by the board's filters.
   const jobs = result.ok
-    ? result.jobs.filter((job) => isIndexable(job, at) && matches(job, filters, NO_APPLIED)).slice(0, FEED_SIZE)
+    ? result.jobs.filter((job) => isIndexable(job, at) && !isExpired(job, at) && matches(job, filters, NO_APPLIED)).slice(0, FEED_SIZE)
     : [];
 
   const items = jobs.map((job) => {

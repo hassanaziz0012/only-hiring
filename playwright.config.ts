@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { BASE_URL } from "./e2e/env";
 
-// The auth tests: npm run test:e2e. Needs Docker, for the local accounts database. See e2e/setup.ts.
+// The e2e tests: npm run test:e2e. Needs Docker, for the local accounts database. See e2e/setup.ts.
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/setup.ts",

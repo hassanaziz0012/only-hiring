@@ -11,15 +11,19 @@ import { authClient } from "./auth-client";
 
 export const SESSION_HINT_KEY = "only-hiring:signed-in";
 
-type SessionState = { data: ReturnType<typeof authClient.useSession>["data"]; isPending: boolean };
+type AuthSession = ReturnType<typeof authClient.useSession>;
+/** `failed`: the session couldn't be fetched, so whether this browser is signed in isn't known. */
+type SessionState = { data: AuthSession["data"]; isPending: boolean; failed: boolean };
 
-const IDLE: SessionState = { data: null, isPending: false };
+const IDLE: SessionState = { data: null, isPending: false, failed: false };
 // What server render and hydration see, so the first client render matches the HTML.
-const SERVER: SessionState = { data: null, isPending: true };
+const SERVER: SessionState = { data: null, isPending: true, failed: false };
 
 const listeners = new Set<() => void>();
 let enabled: boolean | null = null;
-let latest: SessionState = { data: null, isPending: true };
+let latest: SessionState = SERVER;
+/** A session signed out of here, ignored if it's published again (see endSession). */
+let endedSessionId: string | null = null;
 
 function notify() {
   listeners.forEach((listener) => listener());
@@ -46,7 +50,7 @@ export function enableSession() {
   } catch {}
   if (sessionEnabled()) return;
   enabled = true;
-  latest = { data: null, isPending: true };
+  latest = SERVER;
   notify();
 }
 
@@ -63,17 +67,27 @@ export function markSignInStarted() {
 
 /**
  * Called by the one component that runs authClient.useSession, while the session is enabled. A real answer
- * from the server is also the only thing that updates the hint.
+ * from the server is also the only thing that updates the hint. A failed request (offline, a server error) isn't
+ * one, apart from a 401, so it leaves the hint for the next page to try again.
  */
-export function publishSession(next: SessionState) {
-  if (!next.isPending) {
+export function publishSession({ data, isPending, error }: Pick<AuthSession, "data" | "isPending" | "error">) {
+  // better-auth keeps the old session when the request after a sign-out fails.
+  if (data && data.session.id === endedSessionId) data = null;
+  const failed = !isPending && !data && !!error && error.status !== 401;
+  if (!isPending && !failed) {
     try {
-      if (next.data) window.localStorage.setItem(SESSION_HINT_KEY, "1");
+      if (data) window.localStorage.setItem(SESSION_HINT_KEY, "1");
       else window.localStorage.removeItem(SESSION_HINT_KEY);
     } catch {}
   }
-  latest = next;
+  latest = { data, isPending, failed };
   notify();
+}
+
+/** After the server has confirmed a sign-out or account deletion. */
+export function endSession() {
+  endedSessionId = latest.data?.session.id ?? null;
+  publishSession({ data: null, isPending: false, error: null });
 }
 
 function subscribe(onChange: () => void) {

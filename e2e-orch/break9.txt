@@ -1,1 +1,0 @@
-in `worker/feed.ts`, always return the unfiltered feed.

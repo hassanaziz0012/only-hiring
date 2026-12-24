@@ -86,3 +86,19 @@ test("a job opens from the board, and its Reddit button is visible", async ({ pa
   await expect(reddit).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
+
+test("widening the screen closes the filter sheet and leaves the page usable", async ({ page }) => {
+  await openBoard(page);
+  await openDialog(page, "Filters");
+
+  // A tablet turned sideways: the filters are beside the list here.
+  await page.setViewportSize({ width: 1180, height: 820 });
+
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const remote = page
+    .getByRole("complementary", { name: "Filters" })
+    .getByRole("group", { name: "Work mode" })
+    .getByRole("button", { name: /^Remote/ });
+  await remote.click();
+  await expect(remote).toHaveAttribute("aria-pressed", "true");
+});

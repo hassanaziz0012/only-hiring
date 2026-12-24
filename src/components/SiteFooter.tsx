@@ -10,6 +10,7 @@ import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { SITE_NAME, SOURCE_URL } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
 import { BEST_SUBS_PATH } from "@/lib/subreddits";
+import { HomeLink } from "./HomeLink";
 import { hasRemovalContact, RemovalContact } from "./RemovalContact";
 import { Wordmark } from "./Wordmark";
 
@@ -45,9 +46,7 @@ export function SiteFooter() {
           <nav className="md:col-span-3 md:col-start-10" aria-label="Footer">
             <ul className="space-y-4 text-lead font-bold tracking-tight">
               <li>
-                <Link href="/" className="link tap">
-                  All jobs
-                </Link>
+                <HomeLink className="link tap">All jobs</HomeLink>
               </li>
               <li>
                 <Link href={ARCHIVE_PATH} className="link tap">

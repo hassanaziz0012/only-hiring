@@ -24,9 +24,9 @@ function link(email: string, kind: "confirm" | "leave"): string {
   return found;
 }
 
-/** Where a confirm or leave link lands. */
-async function landing(api: APIRequestContext, url: string): Promise<string> {
-  const res = await api.get(url, { maxRedirects: 0 });
+/** Where the button on a confirm or leave link's page lands. A link that doesn't work has no page, so no button. */
+async function landing(api: APIRequestContext, url: string, method: "get" | "post" = "post"): Promise<string> {
+  const res = await api[method](url, { maxRedirects: 0 });
   expect(res.status()).toBe(303);
   const location = new URL(res.headers().location);
   return `${location.pathname}?${location.searchParams.toString()}`;
@@ -67,11 +67,54 @@ test("a vote counts once confirmed, moves with a new country, and leaves with th
   expect(await votes("uganda")).toBe(0);
 });
 
+test("opening a link changes nothing until its button is pressed", async ({ api, page }) => {
+  const email = uniqueEmail("channel-scanner");
+  await join(api, email, "ethiopia");
+  const confirm = link(email, "confirm");
+  const leave = link(email, "leave");
+
+  // What a mail scanner does: opens every link.
+  const res = await api.get(confirm, { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+  expect(res.headers()).toMatchObject({ "cache-control": "no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" });
+  expect(await votes("ethiopia")).toBe(0);
+  await page.goto(confirm);
+  await page.getByRole("button", { name: "Confirm my vote for Ethiopia" }).click();
+  await expect(page).toHaveURL(/\/channels\/ethiopia\/?\?status=confirmed$/);
+  expect(await votes("ethiopia")).toBe(1);
+
+  expect((await api.get(leave, { maxRedirects: 0 })).status()).toBe(200);
+  expect(await votes("ethiopia")).toBe(1);
+  await page.goto(leave);
+  await page.getByRole("button", { name: "Take my address off the list" }).click();
+  await expect(page).toHaveURL(/\/channels\/?\?status=left$/);
+  expect(await votes("ethiopia")).toBe(0);
+});
+
+test("a mail app's one-click unsubscribe takes the address off", async ({ api }) => {
+  const email = uniqueEmail("channel-oneclick");
+  await join(api, email, "tanzania");
+  expect(sentEmails(email)[0].headers).toEqual({
+    "List-Unsubscribe": `<${link(email, "leave")}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  });
+  await landing(api, link(email, "confirm"));
+  expect(await votes("tanzania")).toBe(1);
+
+  const res = await api.post(link(email, "leave"), { form: { "List-Unsubscribe": "One-Click" }, maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+  expect(await votes("tanzania")).toBe(0);
+});
+
 test("bad input and bad links are refused", async ({ api }) => {
   expect((await join(api, uniqueEmail("channel"), "atlantis")).status()).toBe(400);
   expect((await join(api, "not-an-email", "ghana")).status()).toBe(400);
-  expect(await landing(api, "/api/channels/confirm?token=abc.def")).toBe("/channels?status=invalid");
-  expect(await landing(api, "/api/channels/leave?token=abc.def")).toBe("/channels?status=invalid");
+  for (const method of ["get", "post"] as const) {
+    expect(await landing(api, "/api/channels/confirm?token=abc.def", method)).toBe("/channels?status=invalid");
+  }
+  for (const method of ["get", "post"] as const) {
+    expect(await landing(api, "/api/channels/leave?token=abc.def", method)).toBe("/channels?status=invalid");
+  }
   // A confirm token isn't a leave token, though both are signed with the same secret.
   const email = uniqueEmail("channel");
   await join(api, email, "zambia");

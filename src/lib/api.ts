@@ -3,7 +3,7 @@
 // clients can filter on them; `pay.text` and `where` are the site's own display strings.
 
 import { formatPay, locationText, workModeText } from "./format";
-import { isExpired, isNsfw, scamWarningLabel, type Job, type LanguageRequirement, type TestTaskPay } from "./jobs";
+import { isExpired, isFilled, isNsfw, scamWarningLabel, type Job, type LanguageRequirement, type TestTaskPay } from "./jobs";
 import { APPLY_METHOD_LABELS, labelFor } from "./labels";
 
 export const API_JOBS_PATH = "/api/jobs";
@@ -40,8 +40,10 @@ export type ApiJob = {
   title: string;
   subreddit: string;
   postedAt: string | null;
-  /** Posted longer ago than the board's expiry window. */
+  /** Marked filled or closed, posted longer ago than the board's expiry window, or with no post time. */
   expired: boolean;
+  /** The poster marked it filled or closed. */
+  filled: boolean;
   summary: string;
   role: string | null;
   seniority: string | null;
@@ -90,6 +92,7 @@ export function toApiJob(job: Job, now: number, base: URL): ApiJob {
     subreddit: job.subreddit,
     postedAt: job.postedAt,
     expired: isExpired(job, now),
+    filled: isFilled(job),
     summary: job.summary,
     role: job.roleCategory,
     seniority: job.seniority,

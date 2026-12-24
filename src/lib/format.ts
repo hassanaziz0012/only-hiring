@@ -188,6 +188,11 @@ export function countLabel(n: number, singular: string, pluralForm = `${singular
   return `${n} ${n === 1 ? singular : pluralForm}`;
 }
 
+/** A whole-number percentage, "0%" when there's nothing to take it of. */
+export function percent(part: number, whole: number): string {
+  return `${whole > 0 ? Math.round((part / whole) * 100) : 0}%`;
+}
+
 /** Cut text to at most `max` characters at a word boundary. */
 export function clip(text: string, max: number): string {
   if (text.length <= max) return text;

@@ -11,26 +11,14 @@
 // Sign-ins are counted from 11 December 2026. Before that, "last sign-in" falls back to the newest session still
 // in the database. Reads DATABASE_URL from the environment or .env.local.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
+import { databaseUrl } from "./database-url.mjs";
 import { formatTotals, sourceTotals } from "./sources.mjs";
 
-const ROOT = join(import.meta.dirname, "..");
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const USER = arg("--user");
 const ALL = process.argv.includes("--all");
 const JSON_OUT = process.argv.includes("--json");
-
-function databaseUrl() {
-  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  try {
-    const env = readFileSync(join(ROOT, ".env.local"), "utf8");
-    return env.match(/^DATABASE_URL=["']?([^"'\n]+)/m)?.[1];
-  } catch {
-    return undefined;
-  }
-}
 
 const url = databaseUrl();
 if (!url) {
@@ -81,8 +69,10 @@ if (JSON_OUT) {
 
 function duration(seconds) {
   if (!seconds) return "0m";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
+  // Whole minutes first, then split: rounding the remainder alone can give "1h 60m".
+  const total = Math.round(seconds / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return h ? `${h}h ${m}m` : m ? `${m}m` : `${seconds}s`;
 }
 

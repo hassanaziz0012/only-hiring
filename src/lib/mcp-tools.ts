@@ -65,7 +65,8 @@ export function registerTools(server: McpServer, source: JobSource) {
       if (!jobId) return failure("That isn't a job ID or a link to a Reddit post.");
       const shard = await source.shard(jobShard(jobId));
       if (!shard) return failure(UNAVAILABLE);
-      const job: ApiJobDetail | undefined = shard[jobId];
+      // Only the shard's own keys: "constructor" would otherwise find what every object inherits.
+      const job: ApiJobDetail | undefined = Object.hasOwn(shard, jobId) ? shard[jobId] : undefined;
       if (!job) {
         return failure(
           `Post ${jobId} isn't on ${SITE_NAME}. It wasn't graded as a hiring post, was removed, or is from a subreddit the site doesn't read (see list_subreddits).`,

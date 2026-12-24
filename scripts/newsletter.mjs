@@ -31,6 +31,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { ROLE_LABELS } from "../src/lib/labels.ts";
 import { isAdultText } from "../src/lib/adult.ts";
 import { withUtm } from "../src/lib/utm.ts";
 
@@ -93,27 +94,6 @@ function env(name) {
 // ---------------------------------------------------------------------------------------------------------------
 // The jobs
 
-const ROLE_LABELS = {
-  software_engineering: "Software engineering",
-  web_development: "Web development",
-  mobile_development: "Mobile development",
-  data_ml_ai: "Data, ML & AI",
-  devops_it: "DevOps & IT",
-  qa_testing: "QA & testing",
-  game_development: "Game development",
-  design: "Design",
-  art_illustration: "Art & illustration",
-  video_animation: "Video & animation",
-  audio_music_voice: "Audio, music & voice",
-  writing_content: "Writing & content",
-  marketing_seo: "Marketing & SEO",
-  sales_business_development: "Sales & business development",
-  virtual_assistant_admin: "Virtual assistant & admin",
-  customer_support: "Customer support",
-  finance_accounting: "Finance & accounting",
-  education_tutoring: "Education & tutoring",
-  other: "Other",
-};
 const EMPLOYMENT_LABELS = {
   full_time: "Full-time",
   part_time: "Part-time",
@@ -553,7 +533,7 @@ async function setup() {
   console.log(`${existing ? "The segment exists already" : "Created the segment"}: "${SEGMENT_NAME}", ID ${id}`);
   console.log("");
   console.log("Give it to the Worker, and to this script:");
-  console.log("  npx wrangler secret put RESEND_NEWSLETTER_SEGMENT_ID   # paste the ID");
+  console.log("  npx wrangler secret put RESEND_NEWSLETTER_SEGMENT_ID --env=\"\"   # paste the ID");
   console.log(`  echo 'RESEND_NEWSLETTER_SEGMENT_ID=${id}' >> .env.local`);
 }
 

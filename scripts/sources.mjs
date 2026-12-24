@@ -12,21 +12,8 @@
 // Acquisition, Traffic acquisition. `npm run activity` prints the same per-source totals above its users.
 // The tags per channel are in marketing/utm-conventions.md. Reads DATABASE_URL from the environment or .env.local.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { neon } from "@neondatabase/serverless";
-
-const ROOT = join(import.meta.dirname, "..");
-
-export function databaseUrl() {
-  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  try {
-    const env = readFileSync(join(ROOT, ".env.local"), "utf8");
-    return env.match(/^DATABASE_URL=["']?([^"'\n]+)/m)?.[1];
-  } catch {
-    return undefined;
-  }
-}
+import { databaseUrl } from "./database-url.mjs";
 
 const COLUMNS = ["visits", "accounts", "newsletter", "channel votes"];
 

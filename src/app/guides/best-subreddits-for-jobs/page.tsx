@@ -6,7 +6,7 @@ import { DataError } from "@/components/DataError";
 import { Faq, type FaqItem } from "@/components/Faq";
 import { KeyFacts, type Fact } from "@/components/KeyFacts";
 import { getJobs, getSubredditStats } from "@/lib/data";
-import { countLabel } from "@/lib/format";
+import { countLabel, percent } from "@/lib/format";
 import { hasScamWarning, isExpired, isLikelyScam } from "@/lib/jobs";
 import { guideGraph, JsonLd } from "@/lib/jsonld";
 import { SAFEST_PATH, safestTitle } from "@/lib/safest-subreddits";
@@ -64,8 +64,6 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: { card: "summary_large_image", title: headline, description, images: ["/opengraph-image"] },
   };
 }
-
-const pct = (part: number, whole: number) => `${whole > 0 ? Math.round((part / whole) * 100) : 0}%`;
 
 const dateLabel = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -188,12 +186,12 @@ export default async function BestSubredditsPage() {
   const top = ranked[0];
   const pakistan = subs.find((x) => x.slug === "hiringpakistan");
   const facts: Fact[] = [
-    { value: pct(all.hiring, all.graded), text: `of the ${all.graded} posts we read on ${subs.length} of Reddit's job subreddits were someone hiring (${all.hiring} posts).` },
+    { value: percent(all.hiring, all.graded), text: `of the ${all.graded} posts we read on ${subs.length} of Reddit's job subreddits were someone hiring (${all.hiring} posts).` },
     { value: `r/${top.name}`, text: `had the most hiring posts of any job subreddit, with ${top.stats.hiring}.` },
     ...(noisy.length > 0
       ? [{ value: noisy.length, text: `job subreddits had fewer than ${Math.round(NOISY_SHARE * 100)}% hiring posts, among them ${listNames(noisy.slice(0, 3).map((x) => `r/${x.name}`))}.` }]
       : []),
-    { value: pct(all.payStated, all.hiring), text: `of the hiring posts said how much the job pays.` },
+    { value: percent(all.payStated, all.hiring), text: `of the hiring posts said how much the job pays.` },
     ...(live ? [{ value: live.open, text: `jobs from these subreddits, posted in the last ${EXPIRY_DAYS} days, are open right now.` }] : []),
   ];
   const faq: FaqItem[] = [
@@ -203,7 +201,7 @@ export default async function BestSubredditsPage() {
     },
     {
       q: "Has anyone actually found real work through Reddit?",
-      a: `Yes. ${all.hiring} of the ${all.graded} posts we read (${pct(all.hiring, all.graded)}) were someone hiring, and ${pct(all.payStated, all.hiring)} of those named the pay. The trick is speed and fit: sort by New, reply early, and answer exactly what the post asks for.`,
+      a: `Yes. ${all.hiring} of the ${all.graded} posts we read (${percent(all.hiring, all.graded)}) were someone hiring, and ${percent(all.payStated, all.hiring)} of those named the pay. The trick is speed and fit: sort by New, reply early, and answer exactly what the post asks for.`,
     },
     {
       q: "Where do I find remote developer jobs on Reddit?",
@@ -311,7 +309,7 @@ export default async function BestSubredditsPage() {
                             <SubLink name={s.name} />
                           </th>
                           <td className="py-2 pr-4 text-right">{s.stats.hiring}</td>
-                          <td className="py-2 pr-4 text-right">{pct(s.stats.hiring, s.stats.graded)}</td>
+                          <td className="py-2 pr-4 text-right">{percent(s.stats.hiring, s.stats.graded)}</td>
                           <td className="py-2 pr-4 text-right whitespace-nowrap">{pay ? pay.text : <span className="text-muted">–</span>}</td>
                           {live && <td className="py-2 text-right">{live.counts.get(s.slug) ?? 0}</td>}
                         </tr>
@@ -337,7 +335,7 @@ export default async function BestSubredditsPage() {
                 {noisy.map((s) => (
                   <li key={s.slug}>
                     <SubLink name={s.name} />: {s.stats.hiring} of {s.stats.graded} posts were hiring (
-                    {pct(s.stats.hiring, s.stats.graded)}). The rest were mostly{" "}
+                    {percent(s.stats.hiring, s.stats.graded)}). The rest were mostly{" "}
                     {s.stats.discussion >= s.stats.forHire
                       ? "questions and career discussion"
                       : "people offering their services without tagging them"}
@@ -419,7 +417,7 @@ export default async function BestSubredditsPage() {
               </p>
               <ul className="list-disc space-y-2 pl-5">
                 <li>
-                  State the pay. {pct(all.payStated, all.hiring)} of the hiring posts we read did, and posts with a rate in
+                  State the pay. {percent(all.payStated, all.hiring)} of the hiring posts we read did, and posts with a rate in
                   the title are the easiest to find in a crowded feed.
                 </li>
                 <li>Use the subreddit&apos;s [Hiring] tag or flair, and read its rules first. Some require a budget.</li>

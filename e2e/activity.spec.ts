@@ -78,6 +78,7 @@ test("sends visits, page views and active time when the tab is hidden", async ({
   await expect(page).toHaveURL(/\/about\/?$/);
   for (let i = 0; i < 7; i++) {
     await page.mouse.move(100 + i * 10, 200);
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- it measures active seconds, so real time has to pass
     await page.waitForTimeout(1000);
   }
   await hideTab(page);

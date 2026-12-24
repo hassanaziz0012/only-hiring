@@ -15,7 +15,7 @@ import { CHANNEL_THRESHOLD, CHANNELS_PATH, hubChannelCountries, OPEN_CHANNELS } 
 import { COUNTRIES } from "@/lib/countries";
 import { getJobs } from "@/lib/data";
 import { ARCHIVE_PATH } from "@/lib/archive";
-import { countLabel, workModeText } from "@/lib/format";
+import { countLabel, percent, workModeText } from "@/lib/format";
 import { categoryGraph, JsonLd } from "@/lib/jsonld";
 import { EMPLOYMENT_LABELS, labelFor, ROLE_LABELS } from "@/lib/labels";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
@@ -78,8 +78,6 @@ export async function categoryMetadata(cat: CategoryProfile): Promise<Metadata> 
     twitter: { card: "summary_large_image", title, description: desc },
   };
 }
-
-const pct = (part: number, whole: number) => `${whole > 0 ? Math.round((part / whole) * 100) : 0}%`;
 
 function SubLink({ name }: { name: string }) {
   return subredditProfile(name) ? (
@@ -167,13 +165,13 @@ function facts(cat: CategoryProfile, live: CategoryLive): Fact[] {
     list.push({ value: live.named, text: `of them name ${where}, or a region that includes it, as a place they hire from.` });
   } else if (cat.role === null) {
     list.push({ value: n, text: `remote jobs from Reddit's job subreddits were posted in the last ${EXPIRY_DAYS} days and are still open.` });
-    list.push({ value: pct(live.worldwide, n), text: `of them (${live.worldwide}) say anyone, anywhere can apply. ${live.restricted} are open only to certain countries, and the rest don't say.` });
+    list.push({ value: percent(live.worldwide, n), text: `of them (${live.worldwide}) say anyone, anywhere can apply. ${live.restricted} are open only to certain countries, and the rest don't say.` });
   } else {
     list.push({ value: n, text: `open ${cat.noun} from Reddit's job subreddits were posted in the last ${EXPIRY_DAYS} days.` });
-    list.push({ value: pct(live.remote, n), text: `of them (${live.remote}) are remote.` });
+    list.push({ value: percent(live.remote, n), text: `of them (${live.remote}) are remote.` });
   }
   if (live.pay) list.push({ value: live.pay.text, text: `is the median pay, from the ${live.pay.n} posts in the last ${LIST_WINDOW_DAYS} days that gave ${live.pay.per} in US dollars.` });
-  list.push({ value: pct(live.payStated, n), text: `of the open jobs say how much they pay.` });
+  list.push({ value: percent(live.payStated, n), text: `of the open jobs say how much they pay.` });
   list.push({
     value: live.warned,
     text: `of the open jobs ${live.warned === 1 ? "carries" : "carry"} a scam warning${live.hidden > 0 ? `, and ${countLabel(live.hidden, "more post")} ${live.hidden === 1 ? "is hidden as a likely scam" : "are hidden as likely scams"}` : ""}.`,

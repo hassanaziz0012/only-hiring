@@ -12,8 +12,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 To deploy, run `scripts/deploy.sh`, once, instead of the steps by hand. It rebases onto `origin/main`, runs typecheck,
 lint and e2e, pushes to `main`, deploys, checks the live site, and saves desktop and mobile screenshots to
-`ship-screenshots/<short sha>/`. It prints about five lines, and on failure it names the step, says what already
-happened, and shows the end of the log. Show the user the screenshots of the pages you changed.
+`ship-screenshots/<short sha>/`. Show the user the screenshots of the pages you changed.
 
 If you changed a shared component, name the pages it shows on with `--pages /a,/b`. For anything else, such as
 skipping a step, a test deploy of a branch, or only screenshots of what's live, see `scripts/deploy.sh --help` before

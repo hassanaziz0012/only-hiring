@@ -143,13 +143,6 @@ export type SubredditProfile = {
   related: string[];
 };
 
-export const GROUP_LABELS: Record<SubredditGroup, string> = {
-  general: "General hiring boards",
-  tech: "Software and tech",
-  gigs: "Small gigs and tasks",
-  creative: "Creative, writing and design",
-};
-
 const PROFILES: Omit<SubredditProfile, "slug">[] = [
   {
     name: "forhire",

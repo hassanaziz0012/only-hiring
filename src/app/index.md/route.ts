@@ -25,7 +25,7 @@ export async function GET() {
     const at = Date.parse(result.fetchedAt);
     // Same counts as the HTML homepage; the list is the feed's set: no likely scams, expired, adult or thin posts.
     const open = result.jobs.filter((j) => !isExpired(j, at) && !isLikelyScam(j) && !isNsfw(j));
-    const listed = result.jobs.filter((j) => isIndexable(j, at)).slice(0, MARKDOWN_HOME_JOBS);
+    const listed = result.jobs.filter((j) => isIndexable(j, at) && !isExpired(j, at)).slice(0, MARKDOWN_HOME_JOBS);
     const subs = SUBREDDITS.map((s) => ({ name: s.name, open: subredditLive(result.jobs, s.name, at).open.length }))
       .filter((s) => s.open > 0)
       .sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));

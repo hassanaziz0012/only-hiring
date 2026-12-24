@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  accountDialogOpen,
   closeAccountDialog,
   openAccountDialog,
   useAccountNotice,
@@ -12,14 +13,19 @@ import {
 import { useAppliedIds } from "@/lib/applied";
 import { authClient } from "@/lib/auth-client";
 import { track } from "@/lib/track";
-import { enableSession, markSignInStarted, useAccountSession } from "@/lib/session";
+import { enableSession, endSession, markSignInStarted, useAccountSession } from "@/lib/session";
 import { countLabel } from "@/lib/format";
+import { useBackdropClose } from "../backdrop";
 import { showFilteredBoard } from "../board/hooks";
+
+/** An auth call rejects, rather than returning an error, when the request never gets an answer. */
+const OFFLINE = "Couldn't reach the server. Check your connection and try again.";
 
 /** Sign up, sign in and the signed-in account summary, in one modal dialog. */
 export function AccountDialog({ googleEnabled }: { googleEnabled: boolean }) {
   const view = useAccountView();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdrop = useBackdropClose(closeAccountDialog);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -34,9 +40,7 @@ export function AccountDialog({ googleEnabled }: { googleEnabled: boolean }) {
       className="modal"
       aria-labelledby="account-title"
       onClose={() => closeAccountDialog()}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) closeAccountDialog();
-      }}
+      {...backdrop}
     >
       {view && (
         <div className="p-6 md:p-8">
@@ -62,17 +66,22 @@ function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "
     const password = String(form.get("password") ?? "");
     setPending(true);
     setError(null);
-    const { error } = signingUp
-      ? await authClient.signUp.email({ email, password, name: email.split("@")[0] })
-      : await authClient.signIn.email({ email, password });
-    setPending(false);
-    if (error) {
-      setError(errorMessage(error, signingUp, googleEnabled));
-      return;
+    try {
+      const { error } = signingUp
+        ? await authClient.signUp.email({ email, password, name: email.split("@")[0] })
+        : await authClient.signIn.email({ email, password });
+      if (error) {
+        setError(errorMessage(error, signingUp, googleEnabled));
+        return;
+      }
+      track(signingUp ? "sign_up" : "login", { method: "email" });
+      enableSession();
+      if (accountDialogOpen()) openAccountDialog("account");
+    } catch {
+      setError(OFFLINE);
+    } finally {
+      setPending(false);
     }
-    track(signingUp ? "sign_up" : "login", { method: "email" });
-    enableSession();
-    openAccountDialog("account");
   }
 
   const title = view === "prompt" ? "Save the jobs you apply to" : signingUp ? "Create an account" : "Sign in";
@@ -167,7 +176,7 @@ function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "
 }
 
 function AccountSummary() {
-  const { data: session } = useAccountSession();
+  const { data: session, failed } = useAccountSession();
   const count = useAppliedIds().size;
   // Set while confirming a delete. Google-only accounts have no password to confirm with.
   const [deleting, setDeleting] = useState<{ hasPassword: boolean } | null>(null);
@@ -179,7 +188,7 @@ function AccountSummary() {
     return (
       <div className="flex items-start justify-between gap-4">
         <p id="account-title" className="text-lead font-bold">
-          Loading your account…
+          {failed ? "Couldn't load your account. Check your connection and reload the page." : "Loading your account…"}
         </p>
         <CloseButton />
       </div>
@@ -188,17 +197,37 @@ function AccountSummary() {
 
   async function signOut() {
     setPending(true);
-    await authClient.signOut();
-    setPending(false);
-    closeAccountDialog();
+    setError(null);
+    try {
+      const { error } = await authClient.signOut();
+      if (error) {
+        setError(error.status === 429 ? errorMessage(error, false, false) : "Couldn't sign out. Try again.");
+        return;
+      }
+      closeAccountDialog();
+      endSession();
+    } catch {
+      setError(OFFLINE);
+    } finally {
+      setPending(false);
+    }
   }
 
   async function confirmDelete() {
     setPending(true);
-    const { data: accounts } = await authClient.listAccounts();
-    setPending(false);
     setError(null);
-    setDeleting({ hasPassword: !accounts || accounts.some((a) => a.providerId === "credential") });
+    try {
+      const { data: accounts, error } = await authClient.listAccounts();
+      if (error || !accounts) {
+        setError("Couldn't check your account. Try again.");
+        return;
+      }
+      setDeleting({ hasPassword: accounts.some((a) => a.providerId === "credential") });
+    } catch {
+      setError(OFFLINE);
+    } finally {
+      setPending(false);
+    }
   }
 
   async function deleteAccount(event: React.FormEvent<HTMLFormElement>) {
@@ -206,18 +235,24 @@ function AccountSummary() {
     const password = new FormData(event.currentTarget).get("password");
     setPending(true);
     setError(null);
-    // Without a password, better-auth only allows it if the user signed in within the last day.
-    const { error } = await authClient.deleteUser(typeof password === "string" ? { password } : {});
-    setPending(false);
-    if (error) {
-      setError(
-        error.code === "SESSION_EXPIRED"
-          ? "For safety, sign out and sign back in with Google first, then delete your account."
-          : errorMessage(error, false, false),
-      );
-      return;
+    try {
+      // Without a password, better-auth only allows it if the user signed in within the last day.
+      const { error } = await authClient.deleteUser(typeof password === "string" ? { password } : {});
+      if (error) {
+        setError(
+          error.code === "SESSION_EXPIRED"
+            ? "For safety, sign out and sign back in with Google first, then delete your account."
+            : errorMessage(error, false, false),
+        );
+        return;
+      }
+      closeAccountDialog();
+      endSession();
+    } catch {
+      setError(OFFLINE);
+    } finally {
+      setPending(false);
     }
-    closeAccountDialog();
   }
 
   return (
@@ -274,7 +309,14 @@ function AccountSummary() {
             <button type="submit" className="btn" disabled={pending}>
               Delete account
             </button>
-            <button type="button" className="btn btn-quiet bg-ground" onClick={() => setDeleting(null)}>
+            <button
+              type="button"
+              className="btn btn-quiet bg-ground"
+              onClick={() => {
+                setDeleting(null);
+                setError(null);
+              }}
+            >
               Cancel
             </button>
           </div>
@@ -287,6 +329,9 @@ function AccountSummary() {
           <button type="button" className="link text-body text-muted" onClick={confirmDelete} disabled={pending}>
             Delete account
           </button>
+          <p role="alert" className={error ? "w-full bg-pink p-3 text-pink-ink" : "sr-only"}>
+            {error}
+          </p>
         </div>
       )}
     </>
@@ -305,15 +350,16 @@ function GoogleButton({ disabled }: { disabled: boolean }) {
     // into the account when the page loads signed in.
     // The session is fetched when the page loads after the redirect, signed in.
     markSignInStarted();
-    const { error } = await authClient.signIn.social({
-      provider: "google",
-      callbackURL: here,
-      errorCallbackURL: `${window.location.pathname}?auth=google`,
-    });
-    if (error) {
-      setRedirecting(false);
-      setFailed(true);
-    }
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: here,
+        errorCallbackURL: `${window.location.pathname}?auth=google`,
+      });
+      if (!error) return; // Leaving for Google.
+    } catch {}
+    setRedirecting(false);
+    setFailed(true);
   }
 
   return (

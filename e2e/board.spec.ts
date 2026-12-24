@@ -2,7 +2,7 @@
 // and clearing them. The sample jobs (sample-jobs.ts) are dated relative to the setup, so they're on the board.
 
 import { expect, test, type Page } from "@playwright/test";
-import { quietNewsletterPrompt, visitorIp } from "./env";
+import { BASE_URL, quietNewsletterPrompt, visitorIp } from "./env";
 import { SAMPLE_JOBS, sampleJobs } from "./sample-jobs";
 import { ROLE_LABELS, WORK_MODE_LABELS } from "../src/lib/labels";
 
@@ -205,4 +205,57 @@ test("the lists under the board open the hub pages", async ({ page }) => {
   await browse.getByRole("link", { name: "Web development jobs" }).click();
   await expect(page).toHaveURL(/\/roles\/web-development$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("web development jobs");
+});
+
+const logo = (page: Page) => page.getByRole("banner").getByRole("link", { name: /all jobs$/ });
+
+test("the logo clears the filters and a search still being typed", async ({ page }) => {
+  await openBoard(page);
+  await pick(page, "Role", remoteRole);
+  await filteredBoardReady(page);
+  await expect(jobLink(page, safeHybrid.job_title)).toBeHidden();
+
+  // Clicked before the search box has written what was typed to the URL.
+  await searchBox(page).fill("nothing has this");
+  await logo(page).click();
+
+  await expect(searchBox(page)).toHaveValue("");
+  await expect(jobLink(page, safeHybrid.job_title)).toBeVisible();
+  // Longer than the search box waits before writing.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  await expect(page).toHaveURL(`${BASE_URL}/`);
+  await expect(searchBox(page)).toHaveValue("");
+
+  await page.goBack();
+  await expect(facetButton(page, "Role", remoteRole)).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("contentinfo").getByRole("link", { name: "All jobs", exact: true }).click();
+  await expect(page).toHaveURL(`${BASE_URL}/`);
+  await expect(facetButton(page, "Role", remoteRole)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("ctrl-clicking the logo opens a new tab and keeps the filters", async ({ page, context }) => {
+  await openBoard(page);
+  await pick(page, "Role", remoteRole);
+  await filteredBoardReady(page);
+
+  const opened = context.waitForEvent("page");
+  await logo(page).click({ modifiers: ["ControlOrMeta"] });
+  await (await opened).close();
+
+  await expect(page).toHaveURL(/role=/);
+  await expect(facetButton(page, "Role", remoteRole)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a chosen filter that no job has can be switched off", async ({ page }) => {
+  await page.goto("/?lang=Klingon&mode=remote");
+  await filteredBoardReady(page);
+  const chosen = facetButton(page, "Language", "Klingon");
+  await expect(chosen).toHaveAttribute("aria-pressed", "true");
+
+  await chosen.click();
+
+  await expect(page).not.toHaveURL(/lang=/);
+  await expect(page).toHaveURL(/mode=remote/);
+  await expect(jobLink(page, safeRemote.job_title)).toBeVisible();
 });

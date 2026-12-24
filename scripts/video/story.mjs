@@ -73,7 +73,10 @@ function timed(want, got) {
   const L = Array.from({ length: A.length + 1 }, () => new Array(B.length + 1).fill(0));
   for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
   const at = new Array(A.length);
-  for (let i = 0, j = 0; i < A.length && j < B.length; ) A[i] === B[j] ? (at[i++] = j++) : L[i + 1][j] >= L[i][j + 1] ? i++ : j++;
+  for (let i = 0, j = 0; i < A.length && j < B.length; )
+    if (A[i] === B[j]) at[i++] = j++;
+    else if (L[i + 1][j] >= L[i][j + 1]) i++;
+    else j++;
   const found = at.filter((x) => x !== undefined).length;
   if (found < A.length * 0.75) throw new Error(`only ${found} of ${A.length} caption words were heard in the take: is it the right one?`);
   const out = [];
@@ -88,7 +91,7 @@ function timed(want, got) {
   }
   return out;
 }
-function run(cmd, args) { return new Promise((ok, fail) => spawn(cmd, args, { stdio: "inherit" }).on("exit", (c) => (c ? fail(new Error(`${cmd} exited ${c}`)) : ok()))); }
+function run(cmd, args) { return new Promise((ok, fail) => spawn(cmd, args, { stdio: "inherit" }).on("error", fail).on("exit", (c, signal) => (c === 0 ? ok() : fail(new Error(`${cmd} ${signal ? `was killed by ${signal}` : `exited ${c}`}`))))); }
 /** A bouncy beat with a whoosh at each cut and a thump at each hit, made here so no one else's music is in it. */
 function soundtrack({ duration, cuts, hits }) {
   const R = 44100, n = Math.round(duration * R), x = new Float32Array(n), beat = 60 / 118;

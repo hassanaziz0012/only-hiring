@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SITE_NAME } from "@/lib/site";
 import { AccountNav } from "./account/AccountNav";
+import { useBackdropClose } from "./backdrop";
 import { FeedbackNav } from "./FeedbackNav";
+import { HomeLink } from "./HomeLink";
 import { LogoMark } from "./LogoMark";
 import { Wordmark } from "./Wordmark";
 
@@ -19,6 +21,7 @@ export function MobileMenu({ links }: { links: MenuLink[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
   const close = () => setOpen(false);
+  const backdrop = useBackdropClose(close);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -56,9 +59,7 @@ export function MobileMenu({ links }: { links: MenuLink[] }) {
         className="menu"
         aria-label="Menu"
         onClose={close}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) close();
-        }}
+        {...backdrop}
       >
         {/* Rendered only while open: every page's HTML carried a hidden copy of it, and each page view that missed the
             CDN cache was billed as an ISR read by size. */}
@@ -66,10 +67,10 @@ export function MobileMenu({ links }: { links: MenuLink[] }) {
         <div className="shell pb-4">
           {/* Mirrors the header's row, so the menu reads as the header opening up. */}
           <div className="flex items-center justify-between gap-4 py-4">
-            <Link href="/" onClick={close} className="flex items-center gap-2 text-lead" aria-label={`${SITE_NAME}, all jobs`}>
+            <HomeLink onClick={close} className="flex items-center gap-2 text-lead" aria-label={`${SITE_NAME}, all jobs`}>
               <LogoMark className="size-[1.3em] shrink-0" />
               <Wordmark />
-            </Link>
+            </HomeLink>
             <button
               type="button"
               aria-label="Close menu"

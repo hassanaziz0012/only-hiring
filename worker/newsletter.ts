@@ -1,5 +1,6 @@
 import { CONFIRM_LINK_DAYS, DEFAULT_NEWSLETTER_FROM, NEWSLETTER_PATH, normalizeEmail, type ConfirmStatus } from "@/lib/newsletter";
 import { SITE_NAME } from "@/lib/site";
+import { buttonPage, escapeHtml } from "./button-page";
 import type { Env } from "./env";
 import { accountsDb } from "./db";
 import { ipHash } from "./ip";
@@ -12,8 +13,10 @@ import { sha256Hex, signToken, verifyToken } from "./token";
 //   POST /api/subscribe            emails the address a confirm link (Resend). The link carries a signed token, the
 //                                  address and an expiry signed with NEWSLETTER_SECRET (HMAC-SHA256), so nothing has
 //                                  to be stored until it's clicked.
-//   GET  /api/subscribe/confirm    the confirm link: checks the token, then adds the address to Resend as a subscribed
-//                                  contact in the segment, and redirects to /newsletter?status=…
+//   GET  /api/subscribe/confirm    the confirm link: checks the token and shows a page with a button. It changes
+//                                  nothing, since mail scanners open links.
+//   POST /api/subscribe/confirm    that button: adds the address to Resend as a subscribed contact in the segment, and
+//                                  redirects to /newsletter?status=…
 //
 // Unsubscribing is Resend's: every weekly email is a Resend broadcast with its unsubscribe link and List-Unsubscribe
 // headers, and Resend marks the contact unsubscribed. scripts/newsletter.mjs sends them.
@@ -38,8 +41,6 @@ function siteLink(env: Env, path: string): string {
 function redirect(env: Env, path: string): Response {
   return new Response(null, { status: 303, headers: { Location: siteLink(env, path), "Cache-Control": "no-store" } });
 }
-
-export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // ---------------------------------------------------------------------------------------------------------------
 // The confirm token: a signed link (worker/token.ts) with payload { e: email, x: expiry in Unix seconds }
@@ -172,12 +173,19 @@ async function subscribe(request: Request, env: Env): Promise<Response> {
   return Response.json({ ok: true });
 }
 
-/** GET /api/subscribe/confirm?token=…: the link in the confirmation email. */
+/** /api/subscribe/confirm?token=…: GET is the link in the confirmation email, POST the button on the page it shows. */
 async function confirm(request: Request, env: Env): Promise<Response> {
   const email = await verifyConfirmToken(env.NEWSLETTER_SECRET!, new URL(request.url).searchParams.get("token"));
-  let status: ConfirmStatus = "invalid";
-  if (email) status = (await addToList(env, email)) ? "confirmed" : "error";
-  return redirect(env, `${NEWSLETTER_PATH}?status=${status}`);
+  const landing = (status: ConfirmStatus) => redirect(env, `${NEWSLETTER_PATH}?status=${status}`);
+  if (!email) return landing("invalid");
+  if (request.method === "GET") {
+    return buttonPage(request, {
+      title: `Confirm your ${SITE_NAME} weekly email`,
+      text: "Press the button to start getting one email a week with the best new jobs. You can unsubscribe any time.",
+      button: "Confirm my email",
+    });
+  }
+  return landing((await addToList(env, email)) ? "confirmed" : "error");
 }
 
 function configured(env: Env): boolean {
@@ -189,7 +197,7 @@ export async function newsletter(request: Request, env: Env): Promise<Response> 
   const { pathname } = new URL(request.url);
 
   if (pathname === "/api/subscribe/confirm") {
-    if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+    if (request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "GET, POST" } });
     if (!configured(env)) return redirect(env, `${NEWSLETTER_PATH}?status=error`);
     return confirm(request, env);
   }

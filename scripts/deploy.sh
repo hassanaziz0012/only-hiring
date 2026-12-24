@@ -16,8 +16,8 @@
 #   8. smoke       scripts/ship-check.mjs: the site serves the commit, the pages answer 200 with no JS errors
 #   9. screenshots desktop and mobile, of / and the pages the shipped commits changed, to ship-screenshots/<sha>/
 #
-# Works from main or any branch: the branch's commits go onto main. --test deploys the branch to the workers.dev
-# address instead, and leaves main alone. Exits 0 when everything passed, 1 when a step failed (the output says
+# Works from main or any branch: the branch's commits go onto main. --test deploys the branch to the separate test
+# Worker instead (env.test in wrangler.jsonc), and leaves main alone. Exits 0 when everything passed, 1 when a step failed (the output says
 # which step, what already happened, and the end of the log), 2 for a bad option.
 
 set -uo pipefail
@@ -26,17 +26,20 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 
 PROD_SITE="https://onlyhiring.hassandev.me"
-TEST_SITE="https://onlyhiring.hassanaziz0012.workers.dev"
+TEST_SITE="https://onlyhiring-test.hassanaziz0012.workers.dev"
 
 usage() {
   cat <<'EOF'
 Usage: scripts/deploy.sh [options] [-- extra args for scripts/deploy.mjs]
 
 What to ship
-  --test               deploy the current branch to the workers.dev address (noindex, no IndexNow); push the
-                       branch, not main, and don't rebase it
+  --test               deploy the current branch to the test Worker, onlyhiring-test.hassanaziz0012.workers.dev
+                       (noindex, no IndexNow, no crons); push the branch, not main, and don't rebase it.
+                       Production isn't touched. The test Worker has its own secrets, set with
+                       `npx wrangler secret put NAME --env test` (never the production DATABASE_URL); until
+                       then sign-ups and sign-ins there answer with errors
   --commit MSG         stage every change (git add -A) and commit it with MSG first
-  --allow-dirty        go ahead with uncommitted changes (the checks see them, but they are NOT shipped)
+  --allow-dirty        go ahead with uncommitted or untracked files (the checks see them, but they are NOT shipped)
   --no-rebase          don't rebase onto origin/main (the push fails if main moved)
   --no-push            don't push (deploys the local commit anyway; with --test or for an already-pushed HEAD)
   --no-deploy          stop after the push (the pipeline's next scheduled deploy ships it); no smoke or screenshots
@@ -49,7 +52,7 @@ Checks
   --e2e-keep-build     reuse the e2e build from last time (E2E_KEEP_BUILD=1; only when src/ didn't change)
 
 After the deploy
-  --site URL           smoke-check and screenshot this address instead (default: production, or workers.dev with --test)
+  --site URL           smoke-check and screenshot this address instead (default: production, or the test Worker)
   --pages /a,/b        screenshot these pages too (for changes to shared components, which can't be traced to pages)
   --base REV           screenshot the pages changed since REV (default: the commit live before this deploy)
   --no-screenshots     smoke check only
@@ -181,6 +184,9 @@ BRANCH=$(git symbolic-ref --short -q HEAD || echo "")
 [[ -n "$BRANCH" ]] || fail "preflight" "HEAD is detached; check out a branch"
 [[ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]] || [[ -n "$COMMIT_MSG" ]] || $ALLOW_DIRTY ||
   fail "preflight" "uncommitted changes ($(git status --porcelain --untracked-files=no | wc -l | tr -d ' ') changed files); commit them, or pass --commit MSG (or --allow-dirty to ship without them)"
+UNTRACKED=$(git ls-files --others --exclude-standard)
+[[ -z "$UNTRACKED" ]] || [[ -n "$COMMIT_MSG" ]] || $ALLOW_DIRTY ||
+  fail "preflight" "untracked files, which the checks see but the deploy leaves out: $(head -n 10 <<<"$UNTRACKED" | paste -sd ' ' -)$( (($(wc -l <<<"$UNTRACKED") > 10)) && echo " and more"); commit them (or pass --commit MSG), ignore them, or pass --allow-dirty to ship without them"
 if [[ -n "$(git ls-files -u)" ]] || [[ -d .git/rebase-merge || -d .git/rebase-apply ]]; then
   fail "preflight" "a rebase or merge is in progress; finish or abort it"
 fi
@@ -207,11 +213,14 @@ if [[ -n "$COMMIT_MSG" ]] && [[ -n "$(git status --porcelain)" ]]; then
 fi
 if $PUSH || $REBASE; then step "fetch" git fetch -q origin main; fi
 if $REBASE; then
-  printf '\n=== rebase: git rebase origin/main\n' >>"$LOG"
-  if ! git rebase origin/main >>"$LOG" 2>&1; then
+  printf '\n=== rebase: git rebase --autostash origin/main\n' >>"$LOG"
+  if ! git rebase --autostash origin/main >>"$LOG" 2>&1; then
     git rebase --abort >>"$LOG" 2>&1
-    fail "rebase" "conflicts with origin/main (rebase aborted, branch unchanged); rebase by hand, then run this again"
+    fail "rebase" "conflicts with origin/main, or an untracked file is in the way (rebase aborted, branch unchanged); rebase by hand, then run this again"
   fi
+  # git exits 0 when the rebase worked but putting the uncommitted changes back (--autostash) didn't.
+  [[ -z "$(git ls-files -u)" ]] ||
+    fail "rebase" "the branch was rebased, but your uncommitted changes conflict with origin/main. They're kept in git stash, and the conflicted files have conflict markers: resolve them, run \`git stash drop\`, then run this again"
 fi
 SHA=$(git rev-parse HEAD)
 SHORT=${SHA:0:7}
@@ -272,7 +281,7 @@ if $DEPLOY; then
   deploy_args=(--ref "$SHA")
   $TEST && deploy_args+=(--test)
   # The full suite just passed on this exact commit (clean tree), so deploy.mjs needn't run it again.
-  if $E2E_FULL && [[ -z "$(git status --porcelain --untracked-files=no)" ]]; then deploy_args+=(--e2e-passed)
+  if $E2E_FULL && [[ -z "$(git status --porcelain --untracked-files=normal)" ]]; then deploy_args+=(--e2e-passed)
   elif ! $E2E && [[ -z "$E2E_GREP" ]]; then deploy_args+=(--skip-auth-tests)
   fi
   step "deploy" node scripts/deploy.mjs "${deploy_args[@]}" ${EXTRA[@]+"${EXTRA[@]}"}
@@ -314,5 +323,5 @@ fi
 echo "checks: $(IFS=,; echo "${RESULTS[*]}" | sed 's/,/, /g')"
 [[ -n "$LIVE_LINE" ]] && echo "$LIVE_LINE"
 [[ -n "$SHOTS_LINE" ]] && echo "$SHOTS_LINE"
-$ALLOW_DIRTY && [[ -n "$(git status --porcelain --untracked-files=no)" ]] && echo "note: uncommitted changes were NOT shipped"
+$ALLOW_DIRTY && [[ -n "$(git status --porcelain --untracked-files=normal)" ]] && echo "note: uncommitted and untracked files were NOT shipped"
 echo "done in $(elapsed $((SECONDS - START))), log $LOG"
