@@ -12,6 +12,10 @@ w = [{"w": x.word.strip(), "s": round(float(x.start), 2), "e": round(float(x.end
 for i in range(len(w) - 1, 0, -1):
     if re.match(r",\d{3}", w[i]["w"]) and re.search(r"\d$", w[i - 1]["w"]):
         w[i - 1]["w"] += w[i]["w"]; w[i - 1]["e"] = w[i]["e"]; del w[i]
+# Whisper can write a number twice ("50. 50."). Nobody says one in under 0.2 seconds, right after the last: drop the echo.
+for i in range(len(w) - 1, 0, -1):
+    if w[i]["w"] == w[i - 1]["w"] and re.search(r"\d", w[i]["w"]) and w[i]["s"] - w[i - 1]["e"] < 0.02 and w[i]["e"] - w[i]["s"] < 0.2:
+        w[i - 1]["e"] = w[i]["e"]; del w[i]
 # Whisper can hand a pause to the word after it, which would change the scene too early: start that word when the pause ends.
 log = subprocess.run(["ffmpeg", "-hide_banner", "-i", f, "-af", "silencedetect=n=-38dB:d=0.18", "-f", "null", "-"], capture_output=True, text=True).stderr
 starts, ends = ([float(x) for x in re.findall(rf"silence_{k}: ([\d.]+)", log)] for k in ("start", "end"))

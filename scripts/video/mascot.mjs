@@ -210,7 +210,8 @@ function record(d) {
 
 /** Compares what the recording says with the script. Similar-sounding words are fine, but a wrong number or missing words aren't. */
 function misheard(want, got) {
-  const norm = (s) => s.toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/-/g, " ").replace(/[^a-z0-9. ]/g, "").split(/\s+/).map((w) => w.replace(/\.+$/, "").replace(/\.00$/, "")).filter(Boolean).map((w) => (SMALL.includes(w) ? String(SMALL.indexOf(w)) : w in TENS ? String(TENS[w]) : w))
+  const norm = (s) => s.toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/-/g, " ").replace(/[^a-z0-9. ]/g, "").split(/\s+/).map((w) => w.replace(/\.+$/, "").replace(/\.00$/, "")).filter(Boolean).map((w) => w.replace(/^(\d+)(st|nd|rd|th)$/, "$1").replace(/^([\d.]+)k$/, (_, n) => String(n * 1000))) // "January 8" is read "8th", and "100K" is heard as 100,000
+    .map((w) => (SMALL.includes(w) ? String(SMALL.indexOf(w)) : w in TENS ? String(TENS[w]) : w))
     // "3 thousand" is the same number as "3000".
     .reduce((out, w) => { const by = { hundred: 100, thousand: 1000 }[w]; if (by && /^\d+$/.test(out.at(-1))) out.push(String(out.pop() * by)); else out.push(w); return out; }, []);
   const a = norm(want), b = norm(got), L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
