@@ -9,7 +9,7 @@
 //   render DIR                 draws the video, checks it, and writes the cover and the caption
 //   open DIR                   jobs only: records that every post was just seen to be still open (needed within 24 h of posting)
 //   post DIR [--dry-run]       queues it on TikTok and Instagram through Buffer, in the next free slot
-//   fill [--dry-run]           does that for every approved video, oldest approval first, as far as Buffer has room (runs daily in maestro)
+//   fill [--dry-run]           does that for every approved video, jobs first, then oldest approval first, as far as Buffer has room (runs daily in maestro)
 //   status                     lists every video and what it's waiting for
 // Videos live in .videos/queue/ of the main checkout. ONLYHIRING_ROOT points somewhere else.
 import { execFile, execFileSync, spawnSync } from "node:child_process";
@@ -263,22 +263,24 @@ async function post(d) {
   if (full.length) die(`Buffer has no room on ${full.join(" and ")}. "fill" queues it there once it does`);
 }
 
-/** Queues every approved video that's still missing somewhere, as far as there's room. Full, paused and unchecked jobs are normal. Only real failures exit with 1. */
+/** Queues every approved video that's still missing somewhere, as far as there's room. Jobs go first because they go stale, and quizzes leave a place free for each jobs video in the works. Full, paused and unchecked jobs are normal. Only real failures exit with 1. */
 async function fill() {
   const dry = flags.includes("--dry-run"), waiting = [], failed = [];
   if (!dry && !(await lock())) return console.log("another run is queueing videos right now, so this one has nothing to do");
   const { channels, paused, lost } = await account(), before = channels.map((c) => `${c.service} ${c.waiting}`);
   if (lost.length) failed.push(`not connected in Buffer: ${lost.join(", ")}`);
   let queued = 0;
-  for (const dir of folders().map((d) => join(queue, d)).filter((dir) => approved(dir, "video")).sort((a, b) => approvedAt(a) - approvedAt(b))) {
+  for (const dir of folders().map((d) => join(queue, d)).filter((dir) => approved(dir, "video")).sort((a, b) => isJobs(b) - isJobs(a) || approvedAt(a) - approvedAt(b))) {
     try {
-      const todo = await missing(dir, channels, dry), room = todo.filter((c) => c.room > 0), full = todo.filter((c) => c.room <= 0).map((c) => c.service);
+      const todo = await missing(dir, channels, dry), keep = isJobs(dir) ? 0 : jobsInWorks().length;
+      const room = todo.filter((c) => c.room > keep), full = todo.filter((c) => c.room <= 0).map((c) => c.service), kept = todo.filter((c) => c.room > 0 && c.room <= keep);
       if (room.length) {
         const r = await send(dir, room, dry);
         full.push(...r.full);
         if (r.full.length < room.length) queued++;
       }
       if (full.length) waiting.push(`${basename(dir)}: no room on ${full.join(" and ")}`);
+      if (kept.length) waiting.push(`${basename(dir)}: the room left on ${kept.map((c) => c.service).join(" and ")} is kept for jobs videos (${jobsInWorks().map((d) => basename(d)).join(", ")})`);
     } catch (e) {
       (e.unchecked ? waiting : failed).push(`${basename(dir)}: ${why(e)}`);
     }
@@ -329,6 +331,9 @@ async function send(dir, todo, dry) {
 }
 
 const planned = new Set(); // what a dry run would have queued by now
+const isJobs = (dir) => state(dir).kind === "jobs";
+/** Jobs videos that aren't posted yet. Each keeps a time slot and a place in Buffer from the quizzes. After 3 days it counts as abandoned. */
+const jobsInWorks = () => folders().map((d) => join(queue, d)).filter((d) => { const j = state(d); return j.kind === "jobs" && !j.posted && !planned.has(d) && Date.now() - Date.parse(j.made) < 3 * 864e5; });
 const needsYes = (dir) => approved(dir, "video") || die("the video isn't approved, or it changed since");
 const words = (dir) => readFileSync(join(dir, "caption.txt"), "utf8").trim();
 const why = (e) => (e.cause ? `${e.message} (${e.cause.code ?? e.cause.message})` : e.message);
@@ -396,11 +401,10 @@ function slot(s, channels) {
       if (x - Date.now() >= 30 * 6e4 && free(iso) && !held.has(iso)) yield iso;
     }
   }
-  // Every jobs video in the works keeps the nearest jobs slot free for itself, one each. After 3 days it counts as abandoned.
+  // Every jobs video in the works keeps the nearest jobs slot free for itself, one each.
   if (s.kind !== "jobs") {
-    const jobs = folders().map((d) => join(queue, d)).filter((d) => { const j = state(d); return j.kind === "jobs" && !j.posted && !planned.has(d) && Date.now() - Date.parse(j.made) < 3 * 864e5; });
     const slots = next(SLOTS.jobs);
-    for (let i = 0; i < jobs.length; i++) held.add(slots.next().value);
+    jobsInWorks().forEach(() => held.add(slots.next().value));
   }
   return Object.values(dues(s)).find((t) => Date.parse(t) - Date.now() > 5 * 6e4 && free(t) && !held.has(t)) ?? next(SLOTS[s.kind]).next().value;
 }

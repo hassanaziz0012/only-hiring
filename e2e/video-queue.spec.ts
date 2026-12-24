@@ -229,6 +229,45 @@ test("quizzes leave the nearest 17:00 slots to jobs videos in the works, and job
   expect(fx.made("jobs-ready")).toEqual([["tt", first], ["ig", first]]);
 });
 
+test("jobs videos go first, and quizzes leave a place for each one in the works", async ({ fx }) => {
+  fx.waiting("ig", 6);
+  fx.waiting("tt", 10);
+  const [first] = slots([17], 1);
+  const open = new Date(Date.parse(first) - HOUR).toISOString();
+  // Approved last, but it goes first. Instagram then has 3 places, and 2 are for the unfinished and the unchecked one.
+  fx.video("jobs-ready", { kind: "jobs", made: ago(HOUR), open, videoAt: ago(0) });
+  fx.video("jobs-unwritten", { kind: "jobs", video: undefined, made: ago(2 * DAY) });
+  fx.video("jobs-stale", { kind: "jobs", made: ago(DAY), videoAt: ago(HOUR) });
+  fx.video("jobs-abandoned", { kind: "jobs", video: undefined, made: ago(4 * DAY) });
+  fx.video("quiz-1", { videoAt: ago(9 * HOUR) });
+  fx.video("quiz-2", { videoAt: ago(8 * HOUR) });
+
+  const dry = await fx.run("fill", "--dry-run");
+  expect(dry.out).toContain(`would queue jobs-ready for ${first} on instagram`);
+  expect(dry.out).toContain("would queue quiz-1");
+  expect(dry.out).not.toContain("would queue quiz-2");
+
+  const { code, out } = await fx.run("fill");
+  expect(code).toBe(0);
+  expect(fx.made("jobs-ready")).toEqual([["ig", first]]);
+  expect(fx.made("quiz-1").map(([channel]) => channel)).toEqual(["ig"]);
+  expect(fx.made("quiz-2")).toEqual([]);
+  expect(out).toContain("quiz-2: no room on tiktok");
+  expect(out).toContain("quiz-2: the room left on instagram is kept for jobs videos (jobs-stale, jobs-unwritten)");
+  expect(out).toContain("room left: tiktok 0 of 10, instagram 2 of 10");
+
+  // A jobs video uses its own place, and the last one stays free for the other.
+  fx.video("jobs-late", { kind: "jobs", made: ago(5 * DAY), open: new Date(Date.parse(slots([17], 2)[1]) - HOUR).toISOString() });
+  expect((await fx.run("fill")).code).toBe(0);
+  expect(fx.made("jobs-late")).toHaveLength(1);
+  expect(fx.made("quiz-2")).toEqual([]);
+
+  // By hand, post takes any place that's left.
+  fx.channels("tiktok");
+  expect((await fx.run("post", "quiz-2")).code).toBe(0);
+  expect(fx.made("quiz-2")).toHaveLength(1);
+});
+
 test("a jobs video whose jobs weren't checked is skipped, and the rest go on", async ({ fx }) => {
   fx.video("jobs-stale", { kind: "jobs", made: ago(HOUR), open: ago(2 * DAY), videoAt: ago(5 * HOUR) });
   fx.video("jobs-never", { kind: "jobs", made: ago(HOUR), videoAt: ago(4 * HOUR) });
