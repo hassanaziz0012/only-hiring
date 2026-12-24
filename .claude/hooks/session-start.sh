@@ -15,7 +15,7 @@ hashes=node_modules/.session-start.sha256
 if ! sha256sum --check --status "$hashes" 2>/dev/null; then
   # Remove old hashes first so a failed install runs again next time
   rm -f "$hashes"
-  npm install
+  npm ci --no-audit --no-fund
   mkdir -p node_modules
   sha256sum package.json package-lock.json > "$hashes"
 else
