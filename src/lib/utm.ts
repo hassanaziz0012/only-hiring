@@ -64,13 +64,6 @@ export function withUtm(url: string | URL, utm: Utm): string {
   return relative ? `${parsed.pathname}${parsed.search}${parsed.hash}` : parsed.toString();
 }
 
-/** The address without any UTM tags. */
-export function withoutUtm(url: string | URL): string {
-  const parsed = new URL(url);
-  for (const name of UTM_PARAMS) parsed.searchParams.delete(name);
-  return parsed.toString();
-}
-
 // The cookie that carries a visit's tags to the Worker, so a signup later in the same browser session is credited
 // to the channel that brought the visitor. A session cookie: it goes when the browser closes. "source|medium|campaign",
 // each value already clean (no "|" in them).
