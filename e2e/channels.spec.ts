@@ -74,14 +74,14 @@ test("a vote counts once confirmed, moves with a new country, and leaves with th
 test("one inbox has one vote, however its address is written", async ({ api }) => {
   const email = uniqueEmail("channel-plus");
   const [first, second] = ["+1@", "+2@"].map((plus) => email.replace("@", plus));
-  await join(api, first, "senegal");
-  expect(await landing(api, link(first, "confirm"))).toBe("/channels/senegal?status=confirmed");
-  await join(api, second, "senegal");
-  expect(await landing(api, link(second, "confirm"))).toBe("/channels/senegal?status=confirmed");
-  expect(await votes("senegal")).toBe(1);
+  await join(api, first, "cameroon");
+  expect(await landing(api, link(first, "confirm"))).toBe("/channels/cameroon?status=confirmed");
+  await join(api, second, "cameroon");
+  expect(await landing(api, link(second, "confirm"))).toBe("/channels/cameroon?status=confirmed");
+  expect(await votes("cameroon")).toBe(1);
   // The link in the first spelling's email still takes the vote away.
   expect(await landing(api, link(first, "leave"))).toBe("/channels?status=left");
-  expect(await votes("senegal")).toBe(0);
+  expect(await votes("cameroon")).toBe(0);
 });
 
 test("an inbox gets at most three emails in a while, whichever countries they're for", async ({ api }) => {
@@ -191,7 +191,9 @@ test("a country's page stays out of search results and the sitemap until its cha
 });
 
 test.describe("telling voters their channel is open (scripts/channels.mjs)", () => {
-  const COUNTRY = "malawi";
+  // One after the other: they share a country, and each clears its votes.
+  test.describe.configure({ mode: "default" });
+  const COUNTRY = "zimbabwe";
   const LINK = "https://t.me/onlyhiring_test";
   let server: Server;
   let api: string;
