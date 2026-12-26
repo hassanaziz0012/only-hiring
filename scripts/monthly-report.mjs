@@ -6,6 +6,7 @@
 //   npm run monthly-report                      # the latest complete month in data/jobs.json
 //   npm run monthly-report -- --month 2026-11
 //   npm run monthly-report -- --announce        # also let the Worker's cron post it to Telegram and Bluesky
+//   npm run monthly-report -- --recount         # count a month that's in the file already again, from today's data
 //
 // Then commit the file and deploy. Options: --no-reports (don't ask the database about job reports).
 
@@ -46,6 +47,17 @@ if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail("--month must look like 2026-11
 const start = Date.parse(`${month}-01T00:00:00Z`);
 const end = Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1);
 if (end > synced) fail(`${month} isn't over yet in data/jobs.json.`);
+
+const reports = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : [];
+const old = reports.find((r) => r.month === month);
+const save = (report) =>
+  writeFileSync(OUT, `${JSON.stringify([...reports.filter((r) => r.month !== month), report].sort((a, b) => b.month.localeCompare(a.month)), null, 2)}\n`);
+if (old && !argv.includes("--recount")) {
+  if (!argv.includes("--announce")) fail(`${month} is in the file already. --announce to announce it, --recount to count it again.`);
+  save({ ...old, announce: true });
+  console.log(`${old.title} is set to be announced, with its figures as they were. Commit ${OUT} and deploy.`);
+  process.exit(0);
+}
 
 const jobs = data.jobs.filter((j) => j.posted_at?.startsWith(month));
 if (jobs.length < MIN_SAMPLE) fail(`Only ${jobs.length} jobs from ${month}, too few for a report.`);
@@ -113,8 +125,6 @@ if (!argv.includes("--no-reports")) {
 const subs = read("data/subreddit-stats.json").subreddits;
 const sum = (key) => subs.reduce((total, s) => total + (s[key] ?? 0), 0);
 
-const reports = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : [];
-const old = reports.find((r) => r.month === month);
 const report = {
   month,
   title: `${monthName} ${month.slice(0, 4)}`,
@@ -129,7 +139,7 @@ const report = {
   allTime: { read: sum("graded"), hiring: sum("hiring") },
 };
 
-writeFileSync(OUT, `${JSON.stringify([...reports.filter((r) => r.month !== month), report].sort((a, b) => b.month.localeCompare(a.month)), null, 2)}\n`);
+save(report);
 console.log(`${report.title}: ${report.headline.value} ${report.headline.text}.`);
 for (const fact of report.facts) console.log(`- ${fact}`);
 console.log(`Wrote ${OUT}. Commit it and deploy to publish ${"/stats/"}${month}.`);

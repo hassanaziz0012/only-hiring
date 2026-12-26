@@ -34,7 +34,7 @@ Use lower case, with dashes instead of spaces. The site cleans values anyway: `L
 | Weekly email (automatic, `scripts/newsletter.mjs`) | `newsletter` | `email` | `weekly-YYYY-MM-DD` |
 | Monthly report email (automatic) | `newsletter` | `email` | `monthly-report-YYYY-MM` |
 | "Your country's channel is open" email (automatic, `scripts/channels.mjs`) | `channel-email` | `email` | `channel-open-<country>` |
-| Share buttons on the site (automatic) | `whatsapp`, `telegram`, `x`, `bluesky`, `linkedin`, `copy`, `native-share` | `share` | `channel-<country>`, `scam-checker`, `wrapped-2026` |
+| Share buttons on the site (automatic) | `whatsapp`, `telegram`, `x`, `bluesky`, `linkedin`, `reddit`, `copy`, `native-share` | `share` | `channel-<country>`, `scam-checker`, `wrapped-2026`, `safest-subreddits-<year>` |
 | RSS feed items (automatic) | `rss` | `feed` | `job-feed` |
 | Ambassadors (people sharing for us) | their handle, e.g. `amb-ada` | `ambassador` | `channel-<country>` |
 

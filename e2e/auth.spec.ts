@@ -151,11 +151,15 @@ test.describe("email and password", () => {
     expect(await accountsFor(email)).toHaveLength(1);
   });
 
-  test("a short password is refused", async ({ page }) => {
-    await signUpWithEmail(page, uniqueEmail("short"), "short");
-    // The browser's own check stops the form; the dialog stays on the sign-up form.
-    await expect(dialog(page).getByRole("heading", { name: "Create an account" })).toBeVisible();
-    await expect(headerButton(page, "Sign in")).toBeVisible();
+  test("a short password is refused, by the form and by the server", async ({ page }) => {
+    const email = uniqueEmail("short");
+    await signUpWithEmail(page, email, "short");
+    const tooShort = await dialog(page).getByLabel("Password").evaluate((input: HTMLInputElement) => input.validity.tooShort);
+    expect(tooShort).toBe(true);
+
+    const response = await page.request.post("/api/auth/sign-up/email", { data: { email, password: "short", name: "Short" }, headers: { Origin: BASE_URL } });
+    expect(response.status()).toBe(400);
+    expect(await accountsFor(email)).toHaveLength(0);
   });
 });
 

@@ -2,9 +2,8 @@
 //
 // 1. The accounts database: Postgres in Docker with db/schema.sql, behind Neon's HTTP API (docker-compose.yml).
 //    Never the real Neon database. Fresh and empty on every run.
-// 2. A build of the site in .e2e-build/: the working tree (committed or not, minus gitignored files), or the commit
-//    E2E_REF names, with the made-up jobs in fixtures/ instead of data/, and Google sign-in turned on. The repo's own
-//    out/ is untouched.
+// 2. A build of the site in .e2e-build/: the working tree (committed or not, minus gitignored files), with the
+//    made-up jobs in fixtures/ instead of data/, and Google sign-in turned on. The repo's own out/ is untouched.
 // 3. The Worker, run by wrangler as `wrangler dev` would, serving that build on BASE_URL. Its requests to Google's
 //    token endpoint are answered here (fakeGoogleToken), since real Google can't sign in from an automated browser.
 //    So are its requests to Resend: nothing is emailed, and each email is written down for the tests (recordSentEmail).
@@ -15,6 +14,7 @@
 
 import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { SOCIAL } from "./social-fakes";
 import * as miniflare from "miniflare";
@@ -41,7 +41,6 @@ import { sampleJobs } from "./sample-jobs";
 const ROOT = join(__dirname, "..");
 const E2E = __dirname;
 const KEEP = process.env.E2E_KEEP_BUILD === "1";
-const REF = process.env.E2E_REF || null;
 // Inside the repo (gitignored): Turbopack only follows the node_modules symlink to a folder under the build's root.
 const BUILD_DIR = join(ROOT, ".e2e-build");
 
@@ -56,19 +55,14 @@ function run(command: string, args: string[], options: SpawnOptions = {}): Promi
 
 const compose = (...args: string[]) => run("docker", ["compose", "-f", join(E2E, "docker-compose.yml"), ...args]);
 
-/** Put the source to test in dir: a commit (E2E_REF) or else the working tree, minus gitignored files. */
+/** Put the source to test in dir: the working tree, minus gitignored files. */
 function stage(dir: string) {
-  if (REF) {
-    const archive = execFileSync("git", ["archive", REF], { cwd: ROOT, maxBuffer: 256 * 1024 * 1024 });
-    execFileSync("tar", ["-x", "-C", dir], { input: archive });
-  } else {
-    const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
-      .split("\0")
-      .filter((f) => f && existsSync(join(ROOT, f)));
-    for (const file of files) {
-      mkdirSync(dirname(join(dir, file)), { recursive: true });
-      cpSync(join(ROOT, file), join(dir, file));
-    }
+  const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
+    .split("\0")
+    .filter((f) => f && existsSync(join(ROOT, f)));
+  for (const file of files) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    cpSync(join(ROOT, file), join(dir, file));
   }
   if (!existsSync(join(dir, "node_modules"))) symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");
   // Gitignored, and licensed for self-hosting only. The build fetches them if there's no local copy.
@@ -97,7 +91,7 @@ async function build(): Promise<string> {
     return dir;
   }
 
-  console.log(`[e2e] building ${REF ?? "the working tree"} in ${dir}`);
+  console.log(`[e2e] building the working tree in ${dir}`);
   await run("npm", ["run", "build"], {
     cwd: dir,
     env: {
@@ -173,7 +167,8 @@ async function fakeResendContacts(request: miniflare.Request, path: string): Pro
 }
 
 /**
- * The Worker's outgoing requests: Google's token endpoint and Resend are faked, everything else (the database) goes out.
+ * The Worker's outgoing requests: Google's token endpoint and Resend are faked, local addresses (the database, and
+ * the tests' own servers) go through, and anything else is refused, so a test never calls a real service.
  * wrangler hands over Miniflare's own Request and expects its Response, which its types call the global ones.
  */
 async function outbound(globalRequest: Request): Promise<Response> {
@@ -189,33 +184,31 @@ async function outbound(globalRequest: Request): Promise<Response> {
   if (url.origin === "https://api.resend.com" && (url.pathname === "/contacts" || url.pathname.startsWith("/contacts/"))) {
     return fakeResendContacts(request, url.pathname);
   }
-  if (url.hostname.endsWith("google.com") || url.hostname.endsWith("googleapis.com") || url.hostname.endsWith("resend.com")) {
+  if (!["localhost", "127.0.0.1", "db.localtest.me"].includes(url.hostname)) {
     return new miniflare.Response(`The e2e tests don't expect a request to ${url.href}`, { status: 501 }) as unknown as Response;
   }
   return (await miniflare.fetch(request)) as unknown as Response;
 }
 
-const LOCK = join(ROOT, ".wrangler/e2e.lock");
-
-/** One run at a time: they share the port, the database and .e2e-build/, and a second would wipe the first one's. */
-function lock() {
-  const pid = existsSync(LOCK) ? Number(readFileSync(LOCK, "utf8")) : 0;
-  if (pid && pid !== process.pid && isRunning(pid)) throw new Error(`Another e2e run is going (process ${pid}). Wait for it to finish.`);
-  mkdirSync(dirname(LOCK), { recursive: true });
-  writeFileSync(LOCK, String(process.pid));
-}
-
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+/**
+ * One run at a time on this machine, in any worktree: they share the port, the database and the fake Resend's files.
+ * Holds a socket for as long as this process lives, so there's nothing to clean up. An abstract one (Linux only).
+ */
+function lock(): Promise<void> {
+  if (process.platform !== "linux") return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const server = createServer().once("error", (error: NodeJS.ErrnoException) =>
+      reject(error.code === "EADDRINUSE" ? new Error("Another e2e run is going on this machine. Wait for it to finish.") : error),
+    );
+    server.listen("\0onlyhiring-e2e", () => {
+      server.unref();
+      resolve();
+    });
+  });
 }
 
 export default async function globalSetup() {
-  lock();
+  await lock();
   clearSentEmails();
   writeResendContacts({});
 
@@ -264,6 +257,5 @@ export default async function globalSetup() {
     await worker.dispose();
     if (!KEEP) rmSync(dir, { recursive: true, force: true });
     if (process.env.E2E_KEEP_DB !== "1") await compose("down", "--volumes", "--remove-orphans");
-    rmSync(LOCK, { force: true });
   };
 }

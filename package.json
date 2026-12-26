@@ -20,7 +20,7 @@
     "newsletter": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/newsletter.mjs",
     "monthly-report": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/monthly-report.mjs",
     "wrapped": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/wrapped.mjs",
-    "video": "node scripts/video/mascot.mjs",
+    "video": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/video/mascot.mjs",
     "reddit-post": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/reddit-post.mjs",
     "channels": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/channels.mjs"
   },

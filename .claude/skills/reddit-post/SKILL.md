@@ -67,8 +67,6 @@ eval "() => ({ sub: document.querySelector('#sr-autocomplete').value, title: doc
 
 `sub`, `title` and `flair` must be right, and `bodyChars` must equal the script's body count. An empty `.g-recaptcha` box with no height is always on the page and isn't a captcha, so only `captcha: true` counts.
 
-**Image post** (the older run's steps, not part of the tested flow): open `/r/SUB/submit` without `selftext`, run `upload "#newlink input[type=file]" <absolute path>`, wait until `#url` holds a link, then `fill "#newlink textarea[name=title]" "…"`.
-
 ## 4. Submit, once
 
 ```

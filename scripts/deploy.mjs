@@ -9,7 +9,8 @@
 // Deploys the committed `main` branch plus data/, not the working tree: the pipeline runs this on a schedule, and
 // half-finished edits must not go live with it. Code changes go live once they're committed to main. Without --ref it
 // fetches first and builds origin/main if local main is behind it (scripts/deploy.sh pushes to origin/main and leaves
-// local main where it was), local main if that has commits of its own or the fetch fails, and stops if they diverged.
+// local main where it was), local main if that has commits of its own, and stops if they diverged. If the fetch fails it
+// goes by the origin/main it last saw.
 //
 // --test deploys to a separate Worker, onlyhiring-test (env.test in wrangler.jsonc), at
 // https://onlyhiring-test.hassanaziz0012.workers.dev, so production is untouched. Its secrets are its own: set each with
@@ -36,10 +37,12 @@
 
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { mainRef } from "./main-ref.mjs";
+import { workDir } from "./work-dir.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 const TEST = process.argv.includes("--test");
@@ -63,23 +66,16 @@ function fail(message) {
 }
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
-const isAncestor = (a, b) => spawnSync("git", ["merge-base", "--is-ancestor", a, b], { cwd: ROOT }).status === 0;
 
-/** What to deploy without --ref: main, or origin/main when that's ahead of it. See the top of the file. */
-function mainRef() {
-  const fetched = spawnSync("git", ["fetch", "--quiet", "origin", "main"], {
-    cwd: ROOT,
-    encoding: "utf8",
-    timeout: 60_000,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-  });
-  if (fetched.status !== 0) {
-    console.warn(`[deploy] warning: can't fetch origin main, so deploying the local main (${(fetched.error?.message ?? fetched.stderr).trim()})`);
-    return "main";
+/** What to deploy without --ref (scripts/main-ref.mjs). */
+function defaultRef() {
+  try {
+    const { ref, warning } = mainRef(ROOT);
+    if (warning) console.warn(`[deploy] warning: ${warning}`);
+    return ref;
+  } catch (error) {
+    return fail(error.message);
   }
-  if (isAncestor("main", "origin/main")) return "origin/main";
-  if (isAncestor("origin/main", "main")) return "main";
-  return fail("main and origin/main have diverged, so nothing was deployed. Rebase or merge main, then deploy again (or pass --ref).");
 }
 
 /** The data files as text, read once so the files checked are the files deployed. Stops if either is unusable. */
@@ -101,7 +97,7 @@ function readData() {
   return { texts, syncedAt: new Date(jobs.synced_at).toISOString(), count: jobs.jobs.length };
 }
 
-/** Run the e2e tests on REF unless they've already passed on the same app code. */
+/** Run REF's own e2e tests on it (scripts/e2e-at.mjs) unless they've already passed on the same app code. */
 function authTests() {
   const listing = execFileSync("git", ["ls-tree", "-r", REF, "--", ...AUTH_PATHS], { cwd: ROOT, encoding: "utf8" });
   const fingerprint = createHash("sha256").update(listing).digest("hex");
@@ -115,9 +111,8 @@ function authTests() {
     console.log("[deploy] the e2e tests passed on this commit (--e2e-passed)");
   } else {
     console.log(`[deploy] the app code changed, so running the e2e tests on ${LABEL}`);
-    const result = spawnSync("npx", ["playwright", "test"], {
+    const result = spawnSync(process.execPath, [join(ROOT, "scripts/e2e-at.mjs"), REF], {
       cwd: ROOT,
-      env: { ...process.env, E2E_REF: REF },
       stdio: ["ignore", "inherit", "inherit"],
       timeout: DEPLOY_TIMEOUT_MS,
     });
@@ -131,7 +126,7 @@ function authTests() {
 
 /** A clean copy of the branch plus the data, outside the repo, so nothing uncommitted is built. */
 function stage(texts) {
-  const dir = mkdtempSync(join(tmpdir(), "only-hiring-deploy-"));
+  const dir = workDir("deploy-");
   const archive = execFileSync("git", ["archive", REF], { cwd: ROOT, maxBuffer: 256 * 1024 * 1024 });
   execFileSync("tar", ["-x", "-C", dir], { input: archive });
   if (!existsSync(join(dir, "wrangler.jsonc"))) {
@@ -234,7 +229,7 @@ if (existsSync(join(ROOT, ".env.local"))) process.loadEnvFile(join(ROOT, ".env.l
 // Read before the data, so a job exported in between is announced by the next deploy, not lost.
 const lastSync = existsSync(LAST_SYNC_FILE) ? readFileSync(LAST_SYNC_FILE, "utf8") : null;
 const { texts, syncedAt, count } = readData();
-const LABEL = process.argv.includes("--ref") ? process.argv[process.argv.indexOf("--ref") + 1] : mainRef();
+const LABEL = process.argv.includes("--ref") ? process.argv[process.argv.indexOf("--ref") + 1] : defaultRef();
 // The commit itself, so that what's tested, built and reported is the same even if the branch moves meanwhile.
 const REF = git("rev-parse", "--verify", `${LABEL}^{commit}`);
 const commit = git("log", "-1", "--format=%h %s", REF);
@@ -276,7 +271,10 @@ writeFileSync(join(dir, "out/deploy.json"), JSON.stringify({ commit: REF, synced
 run("npx", ["wrangler", "deploy", TEST ? "--env=test" : "--env="]);
 rmSync(dir, { recursive: true, force: true });
 
-if (!(await isLive(syncedAt, REF))) fail(`the deploy finished, but ${SITE} isn't serving ${REF.slice(0, 7)} with the data exported ${syncedAt}.`);
+if (!(await isLive(syncedAt, REF))) {
+  console.error(`[deploy] the deploy finished, but ${SITE} isn't serving ${REF.slice(0, 7)} with the data exported ${syncedAt} yet.`);
+  process.exit(3); // Uploaded, not confirmed: scripts/deploy.sh tells this from a deploy that failed.
+}
 console.log("[deploy] live");
 
 if (!TEST) {

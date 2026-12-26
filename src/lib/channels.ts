@@ -1,4 +1,4 @@
-// The country leaderboard (marketing/growth-plan-1000-a-day.md, section 9): "Which country gets its own daily remote
+// The country leaderboard: "Which country gets its own daily remote
 // jobs channel next?" People sign up for their country's channel with their email, a public board ranks the countries,
 // and once a country has CHANNEL_THRESHOLD confirmed signups we open its Telegram/WhatsApp channel and email everyone
 // who signed up for it (scripts/channels.mjs). What the pages, the Worker (worker/channels.ts) and that script agree

@@ -104,6 +104,8 @@ class Fixture {
       const page = { edges: found.slice(from, from + 4).map((node) => ({ node })), pageInfo: { hasNextPage: found.length > from + 4, endCursor: String(from + 4) } };
       return [200, { data: { posts: page } }];
     }
+    // The fake server being slow, not a test waiting.
+    // eslint-disable-next-line no-restricted-syntax
     await new Promise((done) => setTimeout(done, this.delay));
     const { channelId, dueAt, text } = variables.i;
     const reply = this.replies[text.split("\n")[0]];

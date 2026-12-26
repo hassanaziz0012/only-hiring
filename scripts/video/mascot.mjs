@@ -19,6 +19,7 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isAdultText } from "../../src/lib/adult.ts";
 
 const here = dirname(fileURLToPath(import.meta.url)), repo = join(here, "../..");
 const root = process.env.ONLYHIRING_ROOT ?? dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repo, encoding: "utf8" }).trim());
@@ -82,11 +83,11 @@ async function candidates(used) {
   const newest = Math.max(...rows.map((j) => Date.parse(j.posted_at)));
   if (Date.now() - newest > 3 * 864e5) die("data/jobs.json is over 3 days old: sync it first");
   const reported = await new Promise((ok) => execFile("npm", ["run", "-s", "reports", "--", "--json"], { cwd: root, timeout: 20000 }, (err, out) => { if (err) console.error("reader reports unavailable: reported jobs not filtered out"); ok(err ? "" : out); }));
-  const adult = /nsfw|adult|onlyfans|findom|erotic|fetish|18\+/i, gone = /filled|closed|\bhired\b/i, rank = { worldwide: 0, restricted: 2 };
+  const gone = /filled|closed|\bhired\b/i, rank = { worldwide: 0, restricted: 2 };
   return rows
     .filter((j) => j.work_mode === "remote" && newest - Date.parse(j.posted_at) < 4 * 864e5 && (j.scam_score ?? 1) < 0.3 && !j.red_flags?.length)
     .filter((j) => /\d/.test(j.pay_raw ?? "") && !/commission/i.test(j.pay_raw) && !used.has(j.id) && !reported.includes(j.id))
-    .filter((j) => { const t = `${j.flair} ${j.reddit_title} ${j.summary}`; return !adult.test(t) && !gone.test(`${j.flair} ${j.reddit_title}`); })
+    .filter((j) => { const t = `${j.flair} ${j.reddit_title} ${j.summary}`; return !isAdultText(t) && !gone.test(`${j.flair} ${j.reddit_title}`); })
     .sort((a, b) => (rank[a.remote_scope] ?? 1) - (rank[b.remote_scope] ?? 1) || b.posted_at.localeCompare(a.posted_at))
     .slice(0, 30)
     .map((j) => ({ id: j.id, posted: j.posted_at.slice(0, 10), sub: j.subreddit, title: j.reddit_title, pay: j.pay_raw, who: j.remote_scope === "worldwide" ? "worldwide" : j.remote_scope === "restricted" ? `only ${(j.remote_regions ?? []).join(", ")}` : "countries not stated", summary: j.summary, url: j.reddit_url }));
