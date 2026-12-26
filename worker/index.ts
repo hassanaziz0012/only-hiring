@@ -4,6 +4,7 @@ import { applied } from "./applied";
 import { assetJson } from "./assets";
 import { auth } from "./auth";
 import { channels } from "./channels";
+import { dailyCleanup } from "./cleanup";
 import { accountsDb } from "./db";
 import type { Env } from "./env";
 import { feed } from "./feed";
@@ -103,8 +104,10 @@ export default {
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 
-  // The cron in wrangler.jsonc's triggers (every 30 minutes): new jobs to Telegram and Bluesky. It never throws.
+  // The cron in wrangler.jsonc's triggers (every 30 minutes): new jobs to Telegram and Bluesky, and once a day a
+  // cleanup of expired sign-ins. Neither throws.
   async scheduled(controller, env, ctx): Promise<void> {
+    if (env.DATABASE_URL) await dailyCleanup(accountsDb(env.DATABASE_URL), controller.scheduledTime || Date.now());
     await socialJobFeed(controller, env, ctx);
   },
 } satisfies ExportedHandler<Env>;

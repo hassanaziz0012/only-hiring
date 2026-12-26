@@ -18,7 +18,11 @@ export async function feed(request: Request, env: Env): Promise<Response> {
   const search = feedSearch({ ...filtersFromSearch(url.search), applied: "all" });
   if (!search) {
     const res = await env.ASSETS.fetch(new Request(new URL("/feed-all.xml", url), request));
-    return new Response(res.body, { status: res.status, headers: { "Content-Type": RSS, "Cache-Control": CDN_CACHE } });
+    // The file's own headers too: its ETag is how a feed reader finds out that nothing has changed (a 304).
+    const headers = new Headers(res.headers);
+    headers.set("Content-Type", RSS);
+    headers.set("Cache-Control", CDN_CACHE);
+    return new Response(res.body, { status: res.status, headers });
   }
 
   const board = await assetJson<Board>(env, "/api/board");

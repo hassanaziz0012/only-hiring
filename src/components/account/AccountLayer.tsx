@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { recordPageView, trackActivity } from "@/lib/activity";
 import { openAccountDialog, setSignedOut } from "@/lib/account-dialog";
-import { connectAccount, disconnectAccount } from "@/lib/applied";
+import { connectAccount, disconnectAccount, showSavedMarks } from "@/lib/applied";
 import { authClient } from "@/lib/auth-client";
 import { publishSession, useAccountSession, useSessionEnabled } from "@/lib/session";
 import { AccountDialog } from "./AccountDialog";
@@ -28,7 +28,8 @@ export function AccountLayer({ googleEnabled }: { googleEnabled: boolean }) {
   }, []);
 
   useEffect(() => {
-    // Failed to load: the visitor may well be signed in, so keep the cached marks and don't nudge them to sign up.
+    // Failed to load: the visitor may well be signed in, so show the saved marks and don't nudge them to sign up.
+    if (failed) showSavedMarks();
     if (isPending || failed) return;
     setSignedOut(!userId);
     if (userId) connectAccount(userId);

@@ -2,26 +2,28 @@
 // and so on. Each lists the remote jobs open worldwide plus the ones that name the place, with an answer up top and a
 // short FAQ in the words people search with. The questions are phrased the way people ask them in posts on the job
 // subreddits we read (r/RemoteJobs, r/hiringpakistan, r/remotejs and others), not the way we'd word them. Start from the places the job data names most, and add one only once the
-// ones here get traffic (marketing/growth-plan-1000-a-day.md, section 3).
+// ones here get traffic.
 //
 // Payment advice changes often (PayPal, Wise and the rest add and drop countries), so the answers name the options
 // and tell people to check, rather than promising any one of them works.
 
 import type { CategoryProfile, PlaceProfile } from "./categories";
 
-const SOUTH_ASIA = ["South Asia", "Asia", "APAC", "Asia Pacific", "Asia-Pacific"];
+export const SOUTH_ASIA = ["South Asia", "Asia", "APAC", "Asia Pacific", "Asia-Pacific"];
 
-const AFRICAN_COUNTRIES = [
+export const AFRICAN_COUNTRIES = [
   "Nigeria", "Kenya", "Ghana", "Uganda", "Cameroon", "South Africa", "Egypt", "Morocco", "Ethiopia", "Rwanda",
   "Tanzania", "Zambia", "Zimbabwe", "Senegal", "Tunisia", "Algeria", "Ivory Coast", "Côte d'Ivoire", "Botswana",
   "Namibia", "Malawi", "Mozambique", "Benin", "Togo", "Sierra Leone", "Liberia", "Gambia", "Mauritius",
 ];
-const AFRICA = ["Africa", "Sub-Saharan Africa", "West Africa", "East Africa", "North Africa", "Southern Africa", "Central Africa"];
+export const AFRICA = ["Africa", "Sub-Saharan Africa", "West Africa", "East Africa", "North Africa", "Southern Africa", "Central Africa"];
 
-const LATAM_COUNTRIES = [
+export const LATAM_COUNTRIES = [
   "Mexico", "Brazil", "Argentina", "Colombia", "Peru", "Chile", "Uruguay", "Paraguay", "Bolivia", "Ecuador",
   "Venezuela", "Costa Rica", "Guatemala", "Honduras", "El Salvador", "Nicaragua", "Panama", "Dominican Republic",
 ];
+
+export const LATAM = ["Latin America", "LATAM", "LatAm", "South America", "Central America", "Americas"];
 
 /** The FAQ entry every hub has: what we count, so the number at the top can be trusted. */
 const whatCounts = (place: string, wider: string) => ({
@@ -208,7 +210,7 @@ export const COUNTRIES: CategoryProfile[] = [
     slug: "latin-america",
     place: {
       name: "Latin America",
-      regions: ["Latin America", "LATAM", "LatAm", "South America", "Central America", "Americas", ...LATAM_COUNTRIES],
+      regions: [...LATAM, ...LATAM_COUNTRIES],
       faq: [
         {
           q: "Why do so many US companies hire remote from Latin America?",

@@ -94,10 +94,11 @@ create index user_activity_day_idx on user_activity (day);
 -- addresses are emailed once, when that country's channel opens (scripts/channels.mjs), and the leave link in every
 -- email deletes the row. notified_at and notified_country: when that email went, and for which country, so a send
 -- that stopped partway carries on where it left off, and a vote moved elsewhere is emailed for its new country.
--- There are no migrations; on a database made before these two columns, run once:
---   ALTER TABLE channel_signup ADD COLUMN IF NOT EXISTS notified_at timestamptz, ADD COLUMN IF NOT EXISTS notified_country text;
+-- inbox: the address without "+anything" or Gmail's dots (inboxKey() in src/lib/newsletter.ts), so one person can't vote
+-- many times from one inbox.
 create table channel_signup (
   email text not null primary key,
+  inbox text not null unique,
   country text not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -109,10 +110,12 @@ create index channel_signup_country_idx on channel_signup (country);
 
 -- Countries that reached the signup threshold, one row each, written by the confirm that got there. The Worker emails
 -- REMOVAL_EMAIL once, when the row is written, so the channel can be opened. notified_at: when the people who signed
--- up were told it's open (scripts/channels.mjs --notify).
+-- up were told it's open (scripts/channels.mjs --notify). notify_started_at: when that send began, so a rerun after a
+-- failure sends to the same people in the same batches.
 create table channel_milestone (
   country text not null primary key,
   reached_at timestamptz not null default now(),
+  notify_started_at timestamptz,
   notified_at timestamptz
 );
 

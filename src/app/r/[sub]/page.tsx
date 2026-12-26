@@ -27,7 +27,11 @@ import {
   type SubredditStats,
 } from "@/lib/subreddits";
 
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  // The pipeline can start reading a subreddit before anyone writes its profile. Its jobs are listed, but it gets no page.
+  const stats = await getSubredditStats();
+  const missing = stats.ok ? stats.subs.filter((s) => !subredditProfile(s.subreddit)).map((s) => s.subreddit) : [];
+  if (missing.length) console.warn(`No profile in src/lib/subreddits.ts, so no page: ${missing.join(", ")}`);
   return SUBREDDITS.map((s) => ({ sub: s.slug }));
 }
 

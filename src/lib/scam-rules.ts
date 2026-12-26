@@ -55,6 +55,7 @@ export const SCAM_BAND_TEXT: Record<ScamBand, { verdict: string; next: string }>
 
 export type ScamSignId =
   | "fee"
+  | "giftCard"
   | "chatOnly"
   | "rentAccount"
   | "crypto"
@@ -102,6 +103,8 @@ export const SCAM_SIGNS: ScamSign[] = [
       /\b(?:registration|sign[- ]?up|joining|activation|training|onboarding|processing|application|membership|security|starter|admin(?:istrative)?|placement|verification|enrol(?:l?ment)?) (?:fee|deposit|kit|charge|payment)s?\b/,
       /\bpay (?:a |an |the |us )?(?:small |one[- ]time |refundable |little )?(?:fee|deposit)\b/,
       /\b(?:refundable|one[- ]time|small) (?:fee|deposit)\b/,
+      // "Pay $30 to get started", but not "we pay $30 to get started".
+      /(?<!\b(?:we|will|i|they|client|can|we'll|i'll) )\bpay (?:us |me )?(?:just |only )?\$\s?\d+(?:\.\d+)? (?:now |upfront |first )?(?:to|and) (?:get started|be activated|join|register|activate|unlock|enrol?l?)\b/,
       /\b(?:buy|purchase|pay for) (?:your own |the |a |our )?(?:equipment|laptop|software|starter kit|materials|training|course|package|certificate)\b.{0,80}\b(?:reimburs|refund|pay you back)/,
       /\bdeposit (?:\$\s?\d+|\d+\s?(?:usdt|usd|\$)|money|funds|usdt|crypto)\b/,
       /\b(?:top[- ]?up|recharge) (?:your |the )?(?:account|balance)\b/,
@@ -135,7 +138,7 @@ export const SCAM_SIGNS: ScamSign[] = [
     weight: 0.6,
     negatable: true,
     patterns: [
-      /\b(?:rent|renting|rental|borrow|borrowing|lend|lending|lease|leasing|sell|selling|share|sharing)\b (?:out )?(?:your|an?|old|aged|verified|existing)\b.{0,30}?\b(?:accounts?|profiles?)\b/,
+      /\b(?:rent|renting|rental|borrow|borrowing|lend|lending|lease|leasing|sell|selling|share|sharing)\b (?:out )?(?:me |us )?(?:out )?(?:your|an?|old|aged|verified|existing)\b.{0,30}?\b(?:accounts?|profiles?)\b/,
       /\baccounts? (?:rental|provision|holders? (?:needed|wanted))\b/,
       /\b(?:log ?in|sign ?in|login) (?:details|credentials|info|information)\b/,
       /\b(?:anydesk|teamviewer|chrome remote desktop|remote access to your)\b/,
@@ -191,6 +194,19 @@ export const SCAM_SIGNS: ScamSign[] = [
     ],
   },
   {
+    id: "giftCard",
+    classic: false,
+    label: "Asks you to buy gift cards",
+    explain:
+      "They ask you to buy gift cards and send the codes, as a \"test task\", for a client, or to be paid back later. A code works like cash: once you've sent it, the money is gone. No real job needs you to buy one.",
+    weight: 0.6,
+    negatable: true,
+    patterns: [
+      /\b(?:buy|buying|purchase|purchasing|pick up)\b.{0,40}\bgift ?cards?\b/,
+      /\bgift ?cards?\b.{0,40}\b(?:codes?|scratch|pins?)\b/,
+    ],
+  },
+  {
     id: "fakeCheque",
     classic: false,
     label: "A cheque you're asked to pass on",
@@ -214,6 +230,9 @@ export const SCAM_SIGNS: ScamSign[] = [
     negatable: true,
     patterns: [
       /(?<!\bwould |'d )\b(?:like|liking|rate|rating|review|reviewing|subscribe|subscribing|follow|following|boost|boosting|optimi[sz]e|optimi[sz]ing)\b (?:youtube |tiktok |amazon |hotel |app |apps |product |movie |the )?(?:videos?|posts?|products?|apps?|hotels?|channels?|movies?|pages?)\b.{0,80}(?:\b(?:earn|paid|pay|commission|per)\b|\b(?:get|receive) \$|\$\s?\d+(?:\.\d+)? ?(?:each\b|apiece\b|(?:\/ ?|a |for (?:each|every) )(?:task|like|video|review|rating|post|follow|click|day\b)|daily\b))/,
+      // Two of them together: "like and subscribe to channels", "like, comment on and share posts".
+      /\b(?:like|follow|subscribe|comment|share)(?:(?: to| on)?(?:, | and |, and | & )(?:like|follow|subscribe|comment|share))+\b(?: to| on)? (?:our |the |some )?(?:youtube |tiktok |instagram |facebook |social media )?(?:videos?|posts?|channels?|pages?|accounts?)\b.{0,60}(?:\b(?:earn|get paid)\b|\$\s?\d+(?:\.\d+)? ?(?:each\b|apiece\b|(?:\/ ?|a |per )(?:task|like|video|follow|click|comment)))/,
+      /\bget paid to (?:like|follow|subscribe|watch|rate|review|comment)\b/,
       /\b(?:commission|paid|pay|earn) (?:per|for each|for every) (?:task|order|like|review|rating|video)\b/,
       /\b(?:prepaid|combo|merge|lucky|premium) (?:tasks?|orders?)\b/,
       /\bcomplete \d+ (?:tasks|orders|sets)\b/,
@@ -229,6 +248,7 @@ export const SCAM_SIGNS: ScamSign[] = [
     negatable: true,
     patterns: [
       /\b(?:send|share|provide|upload|submit|need|require|give)\w* (?:us |me )?(?:a |the )?(?:copy of |photo of |picture of |scan of )?(?:your )?(?:passport|national id|id card|driver'?s licen[cs]e|ssn|social security(?: number)?|bank (?:account )?(?:details|info|information|statement|login)|card (?:details|number)|credit card|debit card|cvv|online banking)\b/,
+      /\b(?:send|share|provide|upload|submit|need|require|give)\w* (?:us |me )?(?:(?:a |the )?(?:clear )?(?:copy|photo|picture|scan|selfie) (?:of|with) )?your (?:government |photo )?id\b/,
     ],
   },
   {
@@ -324,7 +344,7 @@ export const CLASSIC_COUNT = CLASSIC_SIGNS.length;
 
 /** Words that name an actual task. A short offer with none of them gets the "vague" sign. */
 const TASK_WORDS =
-  /\b(?:design|designer|develop|developer|code|coding|program|website|web ?site|app|logo|illustrat|animat|edit|editor|editing|video|photo|write|writer|writing|article|blog|copy|translat|transcri|tutor|teach|research|seo|marketing|sales|bookkeep|accounting|excel|spreadsheet|data entry|virtual assistant|customer (?:service|support)|moderat|voice|record|3d|model|cad|wordpress|shopify|react|python|javascript|figma|deliverable)/;
+  /\b(?:design(?:s|ers?|ing)?|develop(?:ers?|ing|ment)?|cod(?:e|er|ers|ing)|program(?:s|mers?|ming)?|web ?sites?|apps?|logos?|illustrat(?:e|es|ing|ions?|ors?)|animat(?:e|es|ed|ing|ions?|ors?)|draw(?:n|ing|ings)?|edit(?:s|ors?|ing)?|videos?|photos?|photograph\w*|writ(?:e|ers?|ing)|articles?|blogs?|copy(?:writ\w+)?|translat\w+|transcri\w+|tutor(?:s|ing)?|teach(?:ers?|ing)?|research(?:ers?|ing)?|seo|marketing|sales|bookkeep\w+|accounting|excel|spreadsheets?|data entry|virtual assistants?|customer (?:service|support)|moderat\w+|voice\w*|record(?:s|ing|ings)?|3d|model(?:s|l?ing|l?ers?)?|cad|wordpress|shopify|react|python|javascript|figma|deliverables?)\b/;
 
 /** A short offer with no task named is vague whatever its wording. */
 const SHORT_OFFER_WORDS = 60;
@@ -334,10 +354,16 @@ const VERB_NEGATION = /\b(?:never|(?:don'?t|do not|won'?t|will not)(?! (?:worry|
 /** "No fees", "not a scam", "without …": reaches to the end of its clause. */
 const NEGATION = /\b(?:not(?! (?:worry|wait|miss|hesitate)\b)|no|without|nobody|zero|isn'?t|aren'?t)\b/;
 /** Where any negation's reach ends: the sentence, or a word that turns to something else. */
-const SCOPE_END = /[.!?;:\n]|\b(?:but|just|simply)\b/;
+const SCOPE_END = /[.!?;:\n]|\b(?:but|just|only|simply)\b/;
 /** A new instruction after a comma ("not a scam, send us…"). */
 const INSTRUCTION =
   /^\s*(?:(?:so|and|then|now) )?(?:please|kindly|send|pay|share|provide|upload|submit|give|deposit|message|text|contact|dm|you (?:only|will|must|need|have))\b/;
+
+/**
+ * An instruction after a "no" or "without" with no comma between ("without delay pay the fee"). Not when it's part of
+ * what's being denied: "no need to pay", "nobody will send", "without having to share".
+ */
+const RUN_ON = /(?<!\b(?:to|will|ever|you|we|they|i|or|and|no|not|never|nobody|must|should|can) )\b(?:pay|send|provide|upload|submit|buy) (?:a|an|the|us|me|your|our|small|\$)/;
 
 export type FoundSign = {
   sign: ScamSign;
@@ -376,6 +402,9 @@ function negated(text: string, index: number): boolean {
     if (reach === "clause" && INSTRUCTION.test(parts.slice(i).join(",") + match)) reach = null;
     if (VERB_NEGATION.test(part)) reach = "list";
     else if (NEGATION.test(part)) reach ??= "clause";
+    // Only what comes after the negation: the match itself is part of the last clause.
+    const after = (i === parts.length - 1 ? part + match : part).split(NEGATION).at(-1) ?? "";
+    if (reach === "clause" && RUN_ON.test(after)) reach = null;
   }
   return reach !== null;
 }

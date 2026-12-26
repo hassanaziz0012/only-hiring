@@ -16,6 +16,8 @@ import { track } from "@/lib/track";
 import { enableSession, endSession, markSignInStarted, useAccountSession } from "@/lib/session";
 import { countLabel } from "@/lib/format";
 import { useBackdropClose } from "../backdrop";
+import { CloseButton } from "../CloseButton";
+import { autofocusField, openModal } from "../focus";
 import { showFilteredBoard } from "../board/hooks";
 
 /** An auth call rejects, rather than returning an error, when the request never gets an answer. */
@@ -30,7 +32,9 @@ export function AccountDialog({ googleEnabled }: { googleEnabled: boolean }) {
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (view && !dialog.open) dialog.showModal();
+    if (view && !dialog.open) openModal(dialog);
+    // From one view to another: what had the focus is gone, so the new title takes it.
+    else if (view && !dialog.contains(document.activeElement)) dialog.querySelector<HTMLElement>("#account-title")?.focus();
     if (!view && dialog.open) dialog.close();
   }, [view]);
 
@@ -89,10 +93,10 @@ function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "
   return (
     <>
       <div className="flex items-start justify-between gap-4">
-        <h2 id="account-title" className="text-lead font-bold tracking-tight">
+        <h2 id="account-title" tabIndex={-1} className="outline-none text-lead font-bold tracking-tight">
           {title}
         </h2>
-        <CloseButton />
+        <CloseButton onClose={closeAccountDialog} />
       </div>
       {view === "prompt" ? (
         <p className="mt-2">
@@ -128,7 +132,7 @@ function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "
             required
             autoComplete="email"
             spellCheck={false}
-            autoFocus={view !== "prompt" && !googleEnabled}
+            {...(view !== "prompt" && !googleEnabled && autofocusField)}
             className="field mt-1.5 min-h-12 px-3"
           />
         </label>
@@ -187,10 +191,10 @@ function AccountSummary() {
   if (!session) {
     return (
       <div className="flex items-start justify-between gap-4">
-        <p id="account-title" className="text-lead font-bold">
+        <p id="account-title" tabIndex={-1} className="outline-none text-lead font-bold">
           {failed ? "Couldn't load your account. Check your connection and reload the page." : "Loading your account…"}
         </p>
-        <CloseButton />
+        <CloseButton onClose={closeAccountDialog} />
       </div>
     );
   }
@@ -258,10 +262,10 @@ function AccountSummary() {
   return (
     <>
       <div className="flex items-start justify-between gap-4">
-        <h2 id="account-title" className="text-lead font-bold tracking-tight">
+        <h2 id="account-title" tabIndex={-1} className="outline-none text-lead font-bold tracking-tight">
           Your account
         </h2>
-        <CloseButton />
+        <CloseButton onClose={closeAccountDialog} />
       </div>
       <p className="mt-2 break-words text-muted">Signed in as {session.user.email}</p>
 
@@ -379,14 +383,6 @@ function GoogleButton({ disabled }: { disabled: boolean }) {
         </p>
       )}
     </>
-  );
-}
-
-function CloseButton() {
-  return (
-    <button type="button" className="btn btn-quiet -mt-1 -mr-2 text-small" onClick={() => closeAccountDialog()}>
-      Close
-    </button>
   );
 }
 

@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { CHANNEL_THRESHOLD, type ChannelCountry } from "@/lib/channels";
 import { track } from "@/lib/track";
+import { useFocusWhenShown } from "../focus";
 
 /**
  * Pick a country (or have it picked) and an email, posting to /api/channels/join. The vote counts only once its owner
@@ -24,6 +25,7 @@ export function ChannelSignup({
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<{ email: string; country: ChannelCountry } | null>(null);
   const ids = useId();
+  const sentRef = useFocusWhenShown<HTMLParagraphElement>(status === "sent");
   const only = countries.length === 1 ? countries[0] : null;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -56,7 +58,7 @@ export function ChannelSignup({
 
   if (status === "sent" && sent) {
     return (
-      <p role="status" className="mt-4">
+      <p ref={sentRef} tabIndex={-1} role="status" className="mt-4 outline-none">
         <strong>One more step.</strong> We sent a link to <span className="break-words font-bold">{sent.email}</span>.
         Click it and your vote for {sent.country.name} counts toward the {CHANNEL_THRESHOLD}.
       </p>

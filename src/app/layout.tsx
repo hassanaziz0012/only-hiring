@@ -90,11 +90,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {GA_ID && (
           // Google Analytics 4. Its default "enhanced measurement" also counts client-side navigations as page views
           // and records clicks on outbound links (the Reddit posts).
+          //
+          // The queue is there from the start, so an event sent before Google's script has loaded (a confirm link's
+          // landing page sends one at once) waits for it instead of getting lost.
           <>
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${GA_ID}");`,
+              }}
+            />
             <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="lazyOnload" />
-            <Script id="ga-init" strategy="lazyOnload">
-              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${GA_ID}");`}
-            </Script>
           </>
         )}
         <JsonLd data={siteGraph()} />

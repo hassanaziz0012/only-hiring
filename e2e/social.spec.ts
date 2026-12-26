@@ -349,3 +349,21 @@ test("refused credentials stop a channel at its first job, and nothing is writte
   for (const path of [SEND, CREATE]) expect(batch.filter((c) => c.path === path).map((c) => c.status)).toEqual([401]);
   for (const channel of ["telegram", "bluesky"]) expect((await rows(channel)).map((r) => r.job_id)).toEqual(["e2eseed"]);
 });
+
+test("once a day, expired sign-ins are deleted with their IP addresses", async ({ request }) => {
+  const id = `cleanup-${Date.now()}`;
+  await sql(`INSERT INTO "user" (id, name, email, "emailVerified") VALUES ($1, 'e2e', $2, false)`, [id, `${id}@example.com`]);
+  for (const [name, days] of [["old", -1], ["current", 30]] as const) {
+    await sql(
+      `INSERT INTO session (id, token, "userId", "ipAddress", "expiresAt", "updatedAt") VALUES ($1, $1, $2, '10.0.0.1', now() + make_interval(days => $3::int), now())`,
+      [`${id}-${name}`, id, days],
+    );
+  }
+  const left = async () => (await sql<{ id: string }>(`SELECT id FROM session WHERE "userId" = $1 ORDER BY id`, [id])).map((row) => row.id);
+  // The real time's date, so that nothing newer than now counts as expired.
+  const at = (hour: number) => new Date(new Date().setUTCHours(hour, 0, 0, 0)).getTime();
+  await runCron(request, at(5));
+  expect(await left()).toEqual([`${id}-current`, `${id}-old`]);
+  await runCron(request, at(4));
+  expect(await left()).toEqual([`${id}-current`]);
+});

@@ -24,6 +24,14 @@ function allowedHosts(env: Env): string[] {
 
 export const googleEnabled = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
+/** better-auth takes a name and picture address of any length, so one account could fill the database. */
+function shortened(user: { name?: string; image?: string | null }) {
+  return {
+    ...(user.name !== undefined && { name: user.name.slice(0, 200) }),
+    ...(user.image && user.image.length > 2000 && { image: null }),
+  };
+}
+
 function createAuth(env: Env) {
   return betterAuth({
     // No transactions over HTTP. better-auth only needs them on MySQL.
@@ -54,11 +62,13 @@ function createAuth(env: Env) {
       // oh_utm session cookie reaches the sign-up request and Google's callback alike (worker/visit.ts).
       user: {
         create: {
+          before: async (user) => ({ data: { ...user, ...shortened(user) } }),
           after: async (_user, context) => {
             const headers = context?.request?.headers ?? context?.headers;
             if (headers) await recordSignup(accountsDb(env.DATABASE_URL), headers, "accounts");
           },
         },
+        update: { before: async (user) => ({ data: { ...user, ...shortened(user) } }) },
       },
       session: {
         create: {

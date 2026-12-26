@@ -6,12 +6,12 @@
 //   npm run channels -- --notify kenya --telegram https://t.me/... --whatsapp https://whatsapp.com/channel/...
 //                                                       # dry run: prints who would get the "it's open" email
 //   npm run channels -- --notify kenya --telegram ... --send
-//                                                       # sends it (Resend batch API), once per country
+//                                                       # sends it (Resend batch API), once per voter
 //
 // Before --notify, add the channel to OPEN_CHANNELS in src/lib/channels.ts and deploy, so the link in the email shows
 // the channel. --send marks each batch of voters (channel_signup.notified_at) as Resend accepts it, so after a failure
-// the same command sends only to the rest. Once all are sent it records notified_at in channel_milestone and refuses
-// to send again (--force to send to everyone anyway).
+// the same command sends only to the rest. Run it again later to email whoever voted since. --force sends to everyone
+// again.
 //
 // Reads DATABASE_URL, RESEND_API_KEY, NEWSLETTER_SECRET (it signs the leave links, as the Worker does) and
 // NEWSLETTER_FROM from the environment or .env.local.
@@ -19,7 +19,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { neon } from "@neondatabase/serverless";
+import { neon, neonConfig } from "@neondatabase/serverless";
 import { withUtm } from "../src/lib/utm.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -53,6 +53,8 @@ function fail(message) {
 
 const url = env("DATABASE_URL");
 if (!url) fail("Set DATABASE_URL, or put it in .env.local.");
+// The e2e tests' database, as in worker/db.ts.
+if (new URL(url).hostname === "db.localtest.me") neonConfig.fetchEndpoint = "http://db.localtest.me:4444/sql";
 const sql = neon(url);
 
 const slug = arg("--notify");
@@ -82,39 +84,37 @@ if (!slug) {
 const telegram = arg("--telegram");
 const whatsapp = arg("--whatsapp");
 if (!telegram && !whatsapp) fail("Give the channel's link: --telegram <url> and/or --whatsapp <url>.");
+// Checked before anything is sent: this is the only email each voter gets.
+for (const [name, link, start] of [["--telegram", telegram, "https://t.me/"], ["--whatsapp", whatsapp, "https://whatsapp.com/channel/"]]) {
+  if (flag(name) && !(link?.startsWith(start) && link.length > start.length)) fail(`${name} needs the channel's link, starting with ${start}`);
+}
 const send = flag("--send");
 const secret = env("NEWSLETTER_SECRET");
 if (!secret) fail("Set NEWSLETTER_SECRET (it signs the leave links), or put it in .env.local.");
 
-const [milestone] = await sql.query("SELECT notified_at FROM channel_milestone WHERE country = $1", [slug]);
-if (milestone?.notified_at && !flag("--force")) fail(`${slug}'s voters were emailed on ${milestone.notified_at.toISOString?.() ?? milestone.notified_at}. --force to send again.`);
-
-// Kept in step with the comment on channel_signup in db/schema.sql.
-const MIGRATION = "ALTER TABLE channel_signup ADD COLUMN IF NOT EXISTS notified_at timestamptz, ADD COLUMN IF NOT EXISTS notified_country text;";
 const force = flag("--force");
-let rows;
-try {
-  // By updated_at, so that votes arriving after a failed send join the end and leave the earlier batches as they were.
-  rows = await sql.query(
-    `SELECT email, updated_at, (notified_at IS NOT NULL AND notified_country = country) AS told
-       FROM channel_signup WHERE country = $1 ORDER BY updated_at, email`,
-    [slug],
-  );
-} catch (error) {
-  if (error.code !== "42703") throw error; // undefined_column
-  fail(`channel_signup is missing a column. Run this on the accounts database, then run this again:\n  ${MIGRATION}`);
-}
+const [milestone] = await sql.query("SELECT notify_started_at, notified_at FROM channel_milestone WHERE country = $1", [slug]);
+// A send that began and didn't finish goes on with the voters it had then, so that every batch, and with it the
+// Idempotency-Key, is the same as the first time. Whoever voted since is emailed by the next run.
+const unfinished = milestone?.notify_started_at && (!milestone.notified_at || milestone.notified_at < milestone.notify_started_at);
+// The database's clock, like the votes' own times.
+const cutoff = new Date(unfinished ? milestone.notify_started_at : (await sql.query("SELECT now() AS now"))[0].now);
+const rows = await sql.query(
+  `SELECT email, updated_at, (notified_at IS NOT NULL AND notified_country = country) AS told
+     FROM channel_signup WHERE country = $1 AND updated_at <= $2 ORDER BY updated_at, email`,
+  [slug, cutoff.toISOString()],
+);
 if (rows.length === 0) fail(`No confirmed votes for "${slug}". Check the slug against src/lib/channels.ts.`);
 const voters = force ? rows : rows.filter((r) => !r.told);
-const recordMilestone = () =>
+const recordMilestone = (column) =>
   sql.query(
-    `INSERT INTO channel_milestone (country, notified_at) VALUES ($1, now())
-     ON CONFLICT (country) DO UPDATE SET notified_at = now()`,
+    `INSERT INTO channel_milestone (country, ${column}) VALUES ($1, now())
+     ON CONFLICT (country) DO UPDATE SET ${column} = now()`,
     [slug],
   );
 if (voters.length === 0) {
   // A send that stopped after its last batch, before the country was recorded.
-  if (send) await recordMilestone();
+  if (send && unfinished) await recordMilestone("notified_at");
   console.log(`All ${rows.length} voters for ${slug} have been emailed already, so nothing was sent.`);
   process.exit(0);
 }
@@ -197,6 +197,15 @@ async function sendBatch(chunk) {
   }
 }
 
+if (!unfinished) {
+  // The cutoff itself, not now(): a vote in between would otherwise join a rerun.
+  await sql.query(
+    `INSERT INTO channel_milestone (country, notify_started_at) VALUES ($1, $2)
+     ON CONFLICT (country) DO UPDATE SET notify_started_at = excluded.notify_started_at`,
+    [slug, cutoff.toISOString()],
+  );
+}
+
 let sent = 0;
 for (let i = 0; i < voters.length; i += BATCH) {
   const chunk = voters.slice(i, i + BATCH);
@@ -206,5 +215,5 @@ for (let i = 0; i < voters.length; i += BATCH) {
   sent += chunk.length;
   await new Promise((r) => setTimeout(r, 500));
 }
-await recordMilestone();
+await recordMilestone("notified_at");
 console.log(`Sent to ${sent} voters for ${slug}.`);

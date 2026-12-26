@@ -2,6 +2,7 @@ import { cleanUtm, utmFromCookieHeader, type Utm } from "@/lib/utm";
 import type { Db } from "./db";
 import type { Env } from "./env";
 import { ipHash } from "./ip";
+import { jsonBody } from "./json-body";
 
 // Which channel sent visitors and signups: the traffic_source table (db/schema.sql), counts per UTC day and UTM tag
 // set. Only tagged visits are counted, so an ordinary page view never reaches the database (and never wakes the Neon
@@ -33,12 +34,8 @@ export async function recordSignup(db: Db, headers: Headers, kind: SignupKind): 
 /** POST /api/visit */
 export async function visit(request: Request, env: Env, db: Db): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-  let body: { source?: unknown; medium?: unknown; campaign?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400 });
-  }
+  const body = await jsonBody(request);
+  if (body instanceof Response) return body;
   const utm = cleanUtm(body);
   if (!utm) return Response.json({ error: "No utm_source" }, { status: 400 });
 

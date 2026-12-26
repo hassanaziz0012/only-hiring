@@ -164,6 +164,27 @@ test.describe("email and password", () => {
 });
 
 test.describe("Google", () => {
+  test("signing in works with the site open in another tab", async ({ page, context }) => {
+    const other = await context.newPage();
+    await other.goto("/");
+    await expect(other.getByText("Show older posts")).toBeVisible();
+    // While this tab is at Google, the other one mustn't ask who's signed in: "nobody" would undo the sign-in.
+    const asked: string[] = [];
+    other.on("request", (request) => request.url().includes("/api/auth/get-session") && asked.push(request.url()));
+    let askedMeanwhile = -1;
+    page.on("request", async (request) => {
+      if (!request.url().startsWith("https://accounts.google.com")) return;
+      await other.evaluate(() => fetch("/robots.txt"));
+      askedMeanwhile = asked.length;
+    });
+
+    const user = googleUser("google-two-tabs");
+    await continueWithGoogle(page, user);
+    await expect(headerButton(page, "Account")).toBeVisible();
+    await expect(headerButton(other, "Account")).toBeVisible();
+    expect(askedMeanwhile).toBe(0);
+  });
+
   test("sign up with Google, then sign in again to the same account", async ({ page }) => {
     const user = googleUser("google");
     await continueWithGoogle(page, user);
@@ -253,6 +274,22 @@ test.describe("when the server can't be reached", () => {
     await page.reload();
     await openDialog(page, "Account");
     await expectSignedInAs(page, email);
+  });
+
+  test("the account's ticks stay while the session can't be loaded", async ({ page }) => {
+    await signedUp(page, "ticks-503");
+    await page.goto("/");
+    await expect(page.getByText("Show older posts")).toBeVisible();
+    const card = page.getByRole("article").first();
+    const saved = page.waitForResponse("**/api/applied");
+    await card.getByText("Applied", { exact: false }).last().click();
+    await saved;
+    await expect(card.getByRole("checkbox")).toBeChecked();
+
+    await page.route(GET_SESSION, (route) => route.fulfill({ status: 503, body: "Service Unavailable" }));
+    await page.reload();
+    await expect(page.getByText("Show older posts")).toBeVisible();
+    await expect(card.getByRole("checkbox")).toBeChecked();
   });
 
   test("a session the server refuses is signed out", async ({ page }) => {

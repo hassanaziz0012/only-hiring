@@ -7,6 +7,7 @@ import type { ApiJob, ApiJobDetail, ApiJobList } from "./api";
 import { countLabel, dayKey, relativeTime } from "./format";
 import { EMPLOYMENT_LABELS, labelFor, LANGUAGE_LEVEL_LABELS, PAY_TYPE_LABELS, ROLE_LABELS, SENIORITY_LABELS, TEST_TASK_LABELS, WORK_MODE_LABELS } from "./labels";
 import { markdownText } from "./markdown";
+import { regionNames } from "./regions";
 import { EXPIRY_DAYS, LIST_WINDOW_DAYS, SCAM_HIDE_THRESHOLD, SCAM_WARN_THRESHOLD, SITE_NAME } from "./site";
 import { SUBREDDITS, subredditPath } from "./subreddits";
 
@@ -75,6 +76,13 @@ function hasWord(text: string | null, term: string, prefix = false): boolean {
   return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(term)}${prefix ? "" : "($|[^\\p{L}\\p{N}])"}`, "iu").test(text);
 }
 
+/** Whether a job's region ("US", "Lahore, Pakistan", "Outside the US") takes in the one asked for. */
+function regionOpen(value: string, asked: string, { names, wider }: ReturnType<typeof regionNames>): boolean {
+  const named = names.some((name) => hasWord(value, name)) || hasWord(asked, value);
+  if (/^(?:outside|not|anywhere (?:but|except))\b/i.test(value.trim())) return !named;
+  return named || wider.some((region) => region.toLowerCase() === value.trim().toLowerCase());
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The jobs matching every filter, newest first. Adult and filled posts are never returned. */
@@ -83,6 +91,7 @@ export function searchJobs(jobs: ApiJob[], input: SearchInput, now: number): Api
   const skills = (input.skills ?? []).map((s) => s.trim()).filter(Boolean);
   const sub = input.subreddit?.trim().replace(/^\/?r\//i, "").toLowerCase();
   const region = input.region?.trim();
+  const wanted = region ? regionNames(region) : null;
   const currency = input.currency.toUpperCase();
   const since = now - input.posted_within_days * DAY_MS;
 
@@ -100,11 +109,11 @@ export function searchJobs(jobs: ApiJob[], input: SearchInput, now: number): Api
       if (top == null || top < input.min_pay || job.pay.currency !== currency) return false;
     }
     if (skills.length && !skills.every((s) => job.skills.some((js) => hasWord(js, s)))) return false;
-    if (region) {
+    if (region && wanted) {
       const open =
         (job.workMode === "remote" && job.remoteScope === "worldwide") ||
-        job.remoteRegions.some((r) => hasWord(r, region) || hasWord(region, r)) ||
-        hasWord(job.location, region);
+        job.remoteRegions.some((r) => regionOpen(r, region, wanted)) ||
+        wanted.names.some((name) => hasWord(job.location, name));
       if (!open) return false;
     }
     if (words.length) {

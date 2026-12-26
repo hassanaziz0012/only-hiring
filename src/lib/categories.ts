@@ -138,7 +138,7 @@ export const ROLES: CategoryProfile[] = [
     blurb:
       "Paid art commissions and game art jobs from r/HungryArtists and r/gameDevClassifieds: character art, pixel art, concept art and 3D.",
     about: [
-      "Almost all of Reddit's paid art work comes from two subreddits. r/HungryArtists is for commissions: someone wants a character drawn, a portrait, a book cover or a set of emotes. r/gameDevClassifieds is for indie game work: pixel art, sprites, Steam capsule art, environments and 3D models.",
+      "Most of Reddit's paid art work comes from a few subreddits. r/HungryArtists and r/artcommissions are for commissions: someone wants a character drawn, a portrait, a book cover or a set of emotes. r/gameDevClassifieds is for indie game work: pixel art, sprites, Steam capsule art, environments and 3D models.",
       "Nearly every post is a fixed-price freelance project. On r/HungryArtists almost every post names a budget; on r/gameDevClassifieds few do, so expect to quote. Stated budgets are mostly small, from tens of dollars to a few hundred, so read the scope against the price before you reply. Character illustration, character design, pixel art and concept art are the most requested.",
       "Scam warnings are rare on these posts. The risks here are underpricing and spec work more than outright scams: \"art tests\" that are really the commission, and contests where only the winner gets paid.",
     ],
@@ -242,7 +242,7 @@ export const ROLES: CategoryProfile[] = [
     blurb:
       "Video editing, motion graphics and animation jobs from r/DoneDirtCheap, r/forhire, r/slavelabour and r/gameDevClassifieds: short-form edits, YouTube and 2D animation.",
     about: [
-      "Video work comes from a wider spread of subreddits than most kinds of work. r/hiringpakistan is the largest source, then r/DoneDirtCheap, r/gameDevClassifieds, r/forhire and r/slavelabour. The game board brings animators, trailer editors and Roblox work; the small-gig boards bring editors wanted for TikTok, Reels and YouTube.",
+      "Video work comes from a wider spread of subreddits than most kinds of work. r/hiringpakistan and r/HireAnEditor are the largest sources, then r/gameDevClassifieds, r/DoneDirtCheap, r/forhire and r/slavelabour. The game board brings animators, trailer editors and Roblox work; the small-gig boards bring editors wanted for TikTok, Reels and YouTube.",
       "Most posts are freelance projects, and these are the posts most likely to price work per video or per clip, rather than per hour or per month. Video editing is the most requested skill by a wide margin, then TikTok and Reels formats, motion graphics, 2D animation, CapCut and After Effects. A few posts are for on-camera hosts and presenters rather than editors.",
       "The common problems are budgets, not scams: a per-video price that doesn't match the length or the number of videos, a request for dozens of videos for a small total, and a request to join a Discord to apply.",
     ],

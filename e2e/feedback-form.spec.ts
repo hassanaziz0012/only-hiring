@@ -43,12 +43,13 @@ test("a message with a reply address is thanked, saved and emailed once", async 
   const message = uniqueMessage();
   const reply = uniqueEmail("feedback");
   await openFeedback(page);
+  await expect(messageBox(page)).toBeFocused();
 
   await messageBox(page).fill(message);
   await emailBox(page).fill(reply);
   await sendButton(page).click();
 
-  await expect(thanks(page)).toBeVisible();
+  await expect(thanks(page)).toBeFocused();
   // The Worker answers only after saving and emailing, so both are there once the thank-you is.
   expect(await rows(message)).toEqual([{ message, reply_email: reply, emailed: true }]);
   const sent = emails(message);
@@ -131,4 +132,11 @@ test("the dialog doesn't open by itself after feedback was sent", async ({ page 
   // Well past the active time it waits for.
   await page.clock.runFor(60_000);
   await expect(dialog(page)).toBeHidden();
+});
+
+test("messages sent all at once don't get past the limit", async ({ request }) => {
+  const message = uniqueMessage();
+  const answers = await Promise.all(Array.from({ length: 30 }, () => request.post("/api/feedback", { data: { message }, headers: { "cf-connecting-ip": visitorIp(14, 255, 255) } })));
+  expect(answers.filter((res) => res.status() === 429).length).toBeGreaterThanOrEqual(20);
+  expect((await rows(message)).length).toBeLessThanOrEqual(10);
 });

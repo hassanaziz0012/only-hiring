@@ -14,10 +14,10 @@ export function WrappedStory({ slides, labels }: { slides: React.ReactNode[]; la
 
   const goTo = useCallback((i: number) => {
     const el = track.current;
-    if (!el) return;
+    if (!el || i < 0 || i > last) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({ left: Math.max(0, i) * el.clientWidth, behavior: reduce ? "auto" : "smooth" });
-  }, []);
+    el.scrollTo({ left: i * el.clientWidth, behavior: reduce ? "auto" : "smooth" });
+  }, [last]);
 
   useEffect(() => {
     const el = track.current;
@@ -70,13 +70,13 @@ export function WrappedStory({ slides, labels }: { slides: React.ReactNode[]; la
         ))}
       </div>
       <div className="mt-4 flex items-center justify-between gap-3">
-        <button type="button" className="btn btn-quiet" onClick={() => goTo(current - 1)} disabled={current === 0}>
+        <button type="button" className="btn btn-quiet" onClick={() => goTo(current - 1)} aria-disabled={current === 0}>
           Back
         </button>
         <span className="text-small text-muted tabular-nums" aria-live="polite">
           {current + 1} / {slides.length}
         </span>
-        <button type="button" className="btn" onClick={() => goTo(current + 1)} disabled={current === last}>
+        <button type="button" className="btn" onClick={() => goTo(current + 1)} aria-disabled={current === last}>
           Next
         </button>
       </div>
