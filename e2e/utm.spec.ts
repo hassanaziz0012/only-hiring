@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { quietNewsletterPrompt, sql, uniqueEmail, visitorIp } from "./env";
 import { headerButton } from "./helpers";
+import { SAMPLE_JOBS } from "./sample-jobs";
 
 let counter = 0;
 
@@ -86,4 +87,22 @@ test("share buttons share tagged links", async ({ page }) => {
   const x = await page.getByRole("link", { name: /^X/ }).first().getAttribute("href");
   expect(new URL(x!).searchParams.get("url")).toMatch(/\/wrapped\/2026\/safest-subreddit\?utm_source=x&utm_medium=share&utm_campaign=wrapped-2026$/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/wrapped\/2026\/safest-subreddit$/);
+});
+
+test("a job's share buttons share tagged links, except on a filled job", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const path = `/jobs/${SAMPLE_JOBS.safeRemote.id}`;
+  await page.goto(path);
+  const share = page.getByRole("region", { name: "Know someone who'd fit?" });
+  const whatsapp = await share.getByRole("link", { name: /WhatsApp/ }).getAttribute("href");
+  expect(new URL(whatsapp!).searchParams.get("text")).toContain(`${path}?utm_source=whatsapp&utm_medium=share&utm_campaign=job`);
+  const telegram = await share.getByRole("link", { name: /Telegram/ }).getAttribute("href");
+  expect(new URL(telegram!).searchParams.get("url")).toContain(`${path}?utm_source=telegram&utm_medium=share&utm_campaign=job`);
+  await share.getByRole("button", { name: "Copy link" }).click();
+  await expect(share.getByRole("status")).toHaveText("Link copied.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`${path}?utm_source=copy&utm_medium=share&utm_campaign=job`);
+
+  await page.goto(`/jobs/${SAMPLE_JOBS.filled.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(share).toHaveCount(0);
 });

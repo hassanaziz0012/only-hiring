@@ -17,6 +17,8 @@ import {
 } from "@/lib/labels";
 import { AppliedToggle } from "./AppliedToggle";
 import { JobReport } from "./JobReport";
+import { JobShare } from "./JobShare";
+import { NewsletterBox } from "./newsletter/NewsletterBox";
 import { RedditLink } from "./RedditLink";
 import { ScamScore, scoreText } from "./ScamScore";
 import { ExactTime, RelativeTime } from "./RelativeTime";
@@ -178,6 +180,8 @@ export function JobDetail({ job, fetchedAt }: { job: Job; fetchedAt: string }) {
                   <AppliedToggle id={job.id} title={job.jobTitle} size="large" />
                 </div>
               </div>
+              {/* Not for a post that's probably a scam or filled: nobody should be sent to those. */}
+              {!warning && !isExpired(job, Date.parse(fetchedAt)) && <JobShare jobId={job.id} title={job.jobTitle} />}
               <JobReport jobId={job.id} />
             </div>
           </aside>
@@ -255,6 +259,8 @@ export function JobDetail({ job, fetchedAt }: { job: Job; fetchedAt: string }) {
                 {job.flair && <>, flaired &ldquo;{job.flair}&rdquo;</>}.
               </p>
             </section>
+
+            <NewsletterBox source="job" className="mt-16" />
           </div>
         </article>
       </div>

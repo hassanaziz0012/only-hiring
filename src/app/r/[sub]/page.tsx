@@ -5,6 +5,7 @@ import { DataError } from "@/components/DataError";
 import { ProseSection } from "@/components/ProseSection";
 import { JobRow, StatTile as Tile } from "@/components/JobRow";
 import { ExactTime } from "@/components/RelativeTime";
+import { NewsletterBox } from "@/components/newsletter/NewsletterBox";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getJobs, getSubredditStats } from "@/lib/data";
 import { countLabel, percent, workModeText } from "@/lib/format";
@@ -163,6 +164,8 @@ export default async function SubredditPage({ params }: PageProps<"/r/[sub]">) {
             </>
           )}
         </section>
+
+        <NewsletterBox source="subreddit" className="mt-14 md:mt-20" />
 
         <div className="mt-24 space-y-14 md:mt-32">
           <ProseSection id="about" title={`About ${name}`}>

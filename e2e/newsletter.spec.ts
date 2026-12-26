@@ -22,6 +22,7 @@ import {
   uniqueEmail as anyEmail,
   unsubscribeInResend,
 } from "./env";
+import { SAMPLE_JOBS } from "./sample-jobs";
 
 // The popup's tests pin the browser clock to a fixed time. The board's signup box uses the real clock: the sample
 // jobs (e2e/sample-jobs.ts) are dated relative to when setup ran, so the board always has current jobs.
@@ -258,6 +259,20 @@ test.describe("signing up on the site", () => {
     await page.getByRole("contentinfo").getByRole("link", { name: "Weekly email" }).click();
     await expect(page).toHaveURL(/\/newsletter\/?$/);
     await expect(page.getByRole("heading", { name: "weekly email", level: 1 })).toBeVisible();
+  });
+
+  test("someone can sign up from a job, a role and a subreddit page", async ({ page }) => {
+    for (const path of [`/jobs/${SAMPLE_JOBS.safeRemote.id}`, "/roles/web-development", "/r/forhire"]) {
+      const email = uniqueEmail("inline");
+      await page.goto(path);
+      const box = page.getByRole("region", { name: "The best new jobs, once a week" });
+      await box.getByLabel("Email").fill(email);
+      await box.getByRole("button", { name: "Get the weekly email" }).click();
+      await expect(box.getByRole("status")).toContainText(`We sent a link to ${email}`);
+      expect(sentEmails(email)).toHaveLength(1);
+      // Otherwise the next page shows the note for someone who signed up already.
+      await page.evaluate(() => localStorage.clear());
+    }
   });
 
   test("a confirm link that doesn't work says so, and offers the form", async ({ page }) => {

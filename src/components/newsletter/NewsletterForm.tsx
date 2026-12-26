@@ -5,7 +5,7 @@ import { markSubscribed } from "@/lib/newsletter-prompt";
 import { track } from "@/lib/track";
 import { useFocusWhenShown } from "../focus";
 
-export type SignupSource = "popup" | "board" | "remote" | "page";
+export type SignupSource = "popup" | "board" | "remote" | "role" | "subreddit" | "job" | "page";
 
 type Signup = { status: "editing" | "sending" | "sent"; error: string | null; sentTo: string };
 type Draft = { email: string; focused: boolean };

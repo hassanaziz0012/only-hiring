@@ -287,8 +287,10 @@ export async function CategoryPage({ cat }: { cat: CategoryProfile }) {
         </section>
 
         {/* The weekly email leads with remote jobs open worldwide, so it's offered where people look for them. */}
-        {cat.role === null && (
+        {cat.role === null ? (
           <NewsletterBox source="remote" title="Remote jobs open worldwide, once a week" className="mt-14 md:mt-20" />
+        ) : (
+          <NewsletterBox source="role" className="mt-14 md:mt-20" />
         )}
 
         {cat.place && <ChannelBox hubSlug={cat.slug} place={cat.place.name} />}

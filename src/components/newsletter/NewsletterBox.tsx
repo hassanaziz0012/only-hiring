@@ -5,7 +5,7 @@ import { NEWSLETTER_PATH, NEWSLETTER_PITCH } from "@/lib/newsletter";
 import { useSubscribedAtLoad } from "@/lib/newsletter-prompt";
 import { NewsletterForm, type SignupMemory, type SignupSource } from "./NewsletterForm";
 
-/** The signup box on the home board and /remote. A browser that had signed up already sees a one-line note instead. */
+/** The signup box on the home board and the job, role, remote and subreddit pages. A browser that had signed up already sees a one-line note instead. */
 export function NewsletterBox({
   source,
   title = "The best new jobs, once a week",
