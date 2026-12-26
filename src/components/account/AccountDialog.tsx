@@ -98,7 +98,7 @@ function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "
   return (
     <>
       <div className="flex items-start justify-between gap-4">
-        <h2 id="account-title" tabIndex={-1} className="outline-none text-lead font-bold tracking-tight">
+        <h2 id="account-title" tabIndex={-1} className="text-lead font-bold tracking-tight">
           {title}
         </h2>
         <CloseButton onClose={closeAccountDialog} />
@@ -203,7 +203,7 @@ function AccountSummary() {
   if (!session) {
     return (
       <div className="flex items-start justify-between gap-4">
-        <p id="account-title" tabIndex={-1} className="outline-none text-lead font-bold">
+        <p id="account-title" tabIndex={-1} className="text-lead font-bold">
           {failed ? "Couldn't load your account. Check your connection and reload the page." : "Loading your account…"}
         </p>
         <CloseButton onClose={closeAccountDialog} />
@@ -274,7 +274,7 @@ function AccountSummary() {
   return (
     <>
       <div className="flex items-start justify-between gap-4">
-        <h2 id="account-title" tabIndex={-1} className="outline-none text-lead font-bold tracking-tight">
+        <h2 id="account-title" tabIndex={-1} className="text-lead font-bold tracking-tight">
           Your account
         </h2>
         <CloseButton onClose={closeAccountDialog} />

@@ -50,6 +50,8 @@ test("a message with a reply address is thanked, saved and emailed once", async 
   await sendButton(page).click();
 
   await expect(thanks(page)).toBeFocused();
+  // Focused for screen readers and the keyboard, without the ring that marks something to press.
+  await expect(thanks(page)).toHaveCSS("outline-style", "none");
   // The Worker answers only after saving and emailing, so both are there once the thank-you is.
   expect(await rows(message)).toEqual([{ message, reply_email: reply, emailed: true }]);
   const sent = emails(message);

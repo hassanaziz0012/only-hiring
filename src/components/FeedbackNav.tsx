@@ -178,7 +178,7 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
     return (
       <>
         <div className="flex items-start justify-between gap-4">
-          <h2 ref={thanks} tabIndex={-1} id="feedback-title" className="text-lead font-bold tracking-tight outline-none">
+          <h2 ref={thanks} tabIndex={-1} id="feedback-title" className="text-lead font-bold tracking-tight">
             Thanks, that&apos;s sent
           </h2>
           <CloseButton onClose={onClose} />

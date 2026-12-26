@@ -58,7 +58,7 @@ export function ChannelSignup({
 
   if (status === "sent" && sent) {
     return (
-      <p ref={sentRef} tabIndex={-1} role="status" className="mt-4 outline-none">
+      <p ref={sentRef} tabIndex={-1} role="status" className="mt-4">
         <strong>One more step.</strong> We sent a link to <span className="break-words font-bold">{sent.email}</span>.
         Click it and your vote for {sent.country.name} counts toward the {CHANNEL_THRESHOLD}.
       </p>
