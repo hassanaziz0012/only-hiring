@@ -10,7 +10,39 @@ const eslintConfig = defineConfig([
   {
     files: ["e2e/**/*.spec.ts"],
     plugins: { playwright },
-    rules: { "playwright/no-wait-for-timeout": "error", "playwright/no-focused-test": "error" },
+    rules: {
+      "playwright/no-wait-for-timeout": "error",
+      "playwright/no-focused-test": "error",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "NewExpression[callee.name='Promise'] CallExpression[callee.name='setTimeout']",
+          message: "No fixed sleeps: wait with expect(...) or expect.poll(...).",
+        },
+      ],
+    },
+  },
+  // The text sizes are the tokens in globals.css (README.md, "Design direction"). The ignored files hold the one-off
+  // display sizes: the Wrapped cards, two page titles, the footer's name and the stats.
+  {
+    files: ["src/**/*.tsx"],
+    ignores: [
+      "src/components/wrapped/WrappedCardView.tsx",
+      "src/app/wrapped/*/page.tsx",
+      "src/app/guides/safest-job-subreddits/page.tsx",
+      "src/components/SiteFooter.tsx",
+      "src/components/JobRow.tsx",
+      "src/app/stats/**",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...["Literal[value=/\\btext-\\[(\\d|clamp)/]", "TemplateElement[value.raw=/\\btext-\\[(\\d|clamp)/]"].map((selector) => ({
+          selector,
+          message: "Use a text size from globals.css (text-small, text-body, text-lead, head, display).",
+        })),
+      ],
+    },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

@@ -19,7 +19,7 @@ About three in four posts on subreddits like r/forhire, r/slavelabour or r/Desig
 [this repo, on Cloudflare]  Next.js builds every page from data/ as static files; a small Worker does the rest
 ```
 
-- **Collect.** On a schedule, the pipeline reads the newest posts from about 19 hiring subreddits. Posts tagged `[For Hire]` or `[Offer]` are skipped.
+- **Collect.** On a schedule, the pipeline reads the newest posts from about 20 hiring subreddits. Posts tagged `[For Hire]` or `[Offer]` are skipped.
 - **Grade.** A language model decides whether each post is hiring, writes a summary, extracts pay, skills and location, and gives it a scam score from 0 to 1.
 - **Publish.** Only hiring posts are written to `data/jobs.json`. Of each post's body, only the opening lines (about 320 characters) are stored; the site shows its own summary and links to Reddit for the rest. Jobs whose Reddit post was deleted or removed are taken off the board.
 
@@ -66,7 +66,7 @@ The jobs come from `data/jobs.json` and `data/subreddit-stats.json`, which the p
 
 `npm run dev` serves the pages. The routes that need a server (sign-in, applied marks, feedback, `/mcp`, filtered feeds, `/api/jobs/<id>`) are in the Worker: run `npm run build` once, then `npm run dev:worker` alongside, and `next dev` hands those routes to it. The Worker reads its settings from `.dev.vars` (the same keys as below, plus `EXTRA_HOSTS="localhost:*"`). `npm run preview` builds the site and serves all of it from the Worker, as Cloudflare would.
 
-`DATABASE_URL` is a Postgres database for accounts and their applied marks, feedback and job reports, the only thing that uses a database (the weekly email's subscribers are kept in Resend instead); create its tables with `db/schema.sql`. `BETTER_AUTH_SECRET` signs session cookies (`openssl rand -base64 32`).
+`DATABASE_URL` is a Postgres database for everything the site stores: accounts, applied marks and activity, feedback, job reports, channel votes, traffic counts and the record of social posts (the weekly email's subscribers are kept in Resend instead); create its tables with `db/schema.sql`. `BETTER_AUTH_SECRET` signs session cookies (`openssl rand -base64 32`).
 
 `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are optional and turn on "Continue with Google". They come from an OAuth client of type "Web application" in Google Cloud Console, with `https://<your domain>/api/auth/callback/google` as an authorized redirect URI (add `http://localhost:3000/...` for local use). The button is shown only when both are set at build time.
 
@@ -80,8 +80,8 @@ A free email, once a week, with the best new jobs. Visitors sign up on `/newslet
 
 The subscribers are kept in Resend, not in our database: each is a [contact](https://resend.com/docs/dashboard/contacts/introduction) (its email address and whether it's subscribed) in one [segment](https://resend.com/docs/dashboard/segments/introduction), "Only Hiring weekly jobs digest", whose ID is `RESEND_NEWSLETTER_SEGMENT_ID`. (Segments replaced Resend's audiences, which are deprecated.) No topics: a contact's own `unsubscribed` flag is the only preference.
 
-- **Signup, double opt-in** (`worker/newsletter.ts`). `POST /api/subscribe` stores nothing. It emails the address a confirm link through Resend, `/api/subscribe/confirm?token=…`, where the token is the address and an expiry 7 days on, signed with `NEWSLETTER_SECRET` (HMAC-SHA256). The confirm link checks the signature and the expiry and shows a page with a button (mail scanners open links, so opening one changes nothing). The button creates the contact in Resend, or sets it subscribed again if it exists (it unsubscribed before, say), adds it to the segment, and lands on `/newsletter?status=confirmed`. The answer to a signup is the same whether or not the address is subscribed already, and nothing asks Resend, so the form can't be used to find out who is. A filled-in honeypot field answers "ok" and sends nothing.
-- **Limits, without a database.** Each IP can sign up 5 addresses a minute: the `NEWSLETTER_SIGNUP_LIMIT` [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) in `wrangler.jsonc`, keyed on a salted hash of the IP. Its counts are kept separately in each Cloudflare location and are approximate, and its period can only be 10 or 60 seconds. An address gets a confirmation email at most every 15 minutes, however often it's entered, marked in the Cache API (also per location). `namespace_id` `1001` must not be used by another rate limiter in the Cloudflare account.
+- **Signup, double opt-in** (`worker/newsletter.ts`, which explains the tokens and limits). `POST /api/subscribe` stores nothing. It emails the address a confirm link through Resend, `/api/subscribe/confirm?token=…`, good for 7 days, which opens a page with a button. The button creates the contact in Resend, or sets it subscribed again if it exists (it unsubscribed before, say), adds it to the segment, and lands on `/newsletter?status=confirmed`.
+- **Limits, without a database.** Each IP can sign up 5 addresses a minute: the `NEWSLETTER_SIGNUP_LIMIT` [rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) in `wrangler.jsonc`. An address gets a confirmation email at most every 15 minutes. Both are counted per Cloudflare location. No other rate limiter in the Cloudflare account may use the same `namespace_id`.
 - **Unsubscribe.** Every digest is a Resend broadcast with Resend's own unsubscribe link (`{{{RESEND_UNSUBSCRIBE_URL}}}`) in its footer, and Resend adds the `List-Unsubscribe` and one-click `List-Unsubscribe-Post` headers, so mail apps can show their own Unsubscribe button. Either marks the contact unsubscribed in Resend, which leaves it out of later broadcasts; the Worker isn't involved. `/newsletter/unsubscribe` is a page that explains this, linked from `/newsletter` and from test copies of the email. To delete an address outright, delete the contact in Resend.
 - **The digest** (`scripts/newsletter.mjs`). It takes the substantive jobs (`isSubstantive()`) posted in the last 7 days from `data/jobs.json`, minus adult posts: remote jobs open worldwide first, then the best paid of the rest (hourly to yearly US-dollar rates, compared per hour), then counts by role and a link to `/stats`. Every job links to its page on the site. HTML and plain text.
 
@@ -99,7 +99,7 @@ The subscribers are kept in Resend, not in our database: each is a [contact](htt
 "Which country gets its own daily remote jobs channel next?". On `/channels` and on each country's page, `/channels/<slug>`, people vote for their country with their email; `/remote/<country>` hubs have the same vote box. The board ranks the countries live, and a country's channel opens at 200 votes (`CHANNEL_THRESHOLD` in `src/lib/channels.ts`, which also lists the countries and the open channels). The country pages are what people share ("Help Kenya get its own remote jobs channel"), with WhatsApp, Telegram and copy buttons and their own link preview image.
 
 - **Search engines.** A country's page is `noindex, follow` and left out of the sitemap until its channel opens (it's in `OPEN_CHANNELS`): before that the pages differ only by the country's name. `/channels` itself is indexable.
-- **Votes are double opt-in** (`worker/channels.ts`). `POST /api/channels/join` stores nothing: it emails a confirm link signed with `NEWSLETTER_SECRET` under its own purpose (`worker/token.ts`, shared with the newsletter). The link opens a page with a button, so a mail scanner that opens every link can't vote or leave; the button writes the vote to `channel_signup` in the accounts database and lands on `/channels/<slug>?status=confirmed`. So every vote is a real inbox, and nobody can stuff the board with made-up addresses. One vote per address: voting for another country moves it.
+- **Votes are double opt-in** (`worker/channels.ts`). `POST /api/channels/join` stores nothing: it emails a confirm link signed with `NEWSLETTER_SECRET` (`worker/token.ts`, shared with the newsletter), and the button on the page it opens writes the vote to `channel_signup` in the accounts database and lands on `/channels/<slug>?status=confirmed`. So every vote is a real inbox, and nobody can stuff the board with made-up addresses. One vote per address: voting for another country moves it.
 - **Limits**: 5 signups a minute per IP (`CHANNEL_SIGNUP_LIMIT`, `namespace_id` `1002`), and one confirmation email per address and country every 15 minutes (Cache API), like the newsletter.
 - **The board**: `GET /api/channels/leaderboard` counts the votes per country, cached a minute in each Cloudflare location (a confirm or leave clears it there).
 - **Reaching 200**: the confirm that gets a country there writes a row to `channel_milestone` and emails `REMOVAL_EMAIL` once. Then make the channels, add them to `OPEN_CHANNELS` in `src/lib/channels.ts`, deploy, and email the voters: `npm run channels -- --notify <slug> --telegram <url> --whatsapp <url>` (a dry run; `--send` sends, once). `npm run channels` prints the votes.
@@ -119,6 +119,8 @@ npm run newsletter -- --monthly            # dry run of the monthly email
 npm run newsletter -- --monthly --send     # sends it to the newsletter's segment, once per month
 npm run monthly-report -- --announce       # then commit and deploy: the Worker posts it to Telegram and Bluesky
 ```
+
+`--announce` leaves the published figures as they are; `--recount` counts the month again from today's data.
 
 The social post goes out in the 15:00 UTC run, once per channel, and only while the month ended less than 45 days ago.
 
@@ -147,11 +149,9 @@ Few people write feedback, so the site also learns from what they do:
 
 - **Job reports.** Each job page has three one-tap buttons under the apply box: "Already filled", "Not really hiring" and "Looks like a scam". The Worker (`/api/report`, `worker/report.ts`) stores them in the accounts database's `job_report` table: job ID, reason, a salted IP hash and the time, no account. A visitor has one report per job and can send 30 an hour: picking another reason replaces their earlier one, and tapping the marked report again takes it back (`DELETE /api/report`). Both delete the old row, so `npm run reports` stops counting it. `npm run reports` prints the last 30 days, most-reported jobs first (`-- --days 7`, `-- --json`).
 - **Board events, in Google Analytics** (`src/components/board/tracking.ts`): `search` (`search_term`, `results`) for each search once typing settles, `board_no_results` (`search_term`, `filters`, `older_matches`, `hidden_scams`) when a search or filter finds nothing, `filter_change` (`filter`, `value`), `filters_clear`, `rss_click`, `older_posts_open`, `new_jobs_toggle`, `job_report` (`reason`, and `replaced` when it replaces an earlier report) and `job_report_undo` (`reason`). The site stores none of these itself. To see the parameters in GA's reports, register them as event-scoped custom dimensions (Admin, Custom definitions); `search_term` is built in.
-- **Signed-in activity.** For each signed-in user, one row per UTC day in the accounts database's `user_activity` table: sign-ins (counted by a better-auth hook on every new session, `worker/auth.ts`), visits (a page after 30 minutes away), page views, and active seconds (the tab visible and touched in the last minute). The browser batches the last three in localStorage (`src/lib/activity.ts`) and posts them to `/api/activity` (`worker/activity.ts`) when the tab is hidden, at most once a minute, or every 15 minutes of use. Anonymous visitors send nothing. `npm run activity` prints each user's last sign-in and last visit, and their counts today and over the last 7 and 30 days (`-- --user EMAIL` adds a day-by-day table, `-- --all` includes users not seen in 30 days, `-- --json`).
+- **Signed-in activity.** For each signed-in user, one row per UTC day in the accounts database's `user_activity` table: sign-ins (counted by a better-auth hook on every new session, `worker/auth.ts`), visits (a page after 30 minutes away), page views, and active seconds (the tab visible and touched in the last minute). The browser batches them (`src/lib/activity.ts`) and posts them to `/api/activity` (`worker/activity.ts`). Anonymous visitors send nothing. `npm run activity` prints each user's last sign-in and last visit, and their counts today and over the last 7 and 30 days (`-- --user EMAIL` adds a day-by-day table, `-- --all` includes users not seen in 30 days, `-- --json`).
 - **Which channel sent them (UTM tags).** Links the site and its scripts send out carry `utm_source`, `utm_medium` and `utm_campaign` (`withUtm()` in `src/lib/utm.ts`; the values per channel are in `marketing/utm-conventions.md`): the Telegram and Bluesky posts, the weekly and monthly emails, the channel-open email, the share buttons and the RSS items. Canonical URLs and the sitemap stay clean. Google Analytics reads the tags itself. The site also counts them: the first page of a tagged visit posts its tags to `/api/visit` (`src/components/UtmCapture.tsx`, `worker/visit.ts`) once per browser session, and keeps them in the `oh_utm` session cookie so the accounts, newsletter signups and channel votes that follow are credited too. Counts per UTC day and tag set go in `traffic_source`; untagged visits never reach the database. `npm run sources` prints them (`-- --campaigns`, `-- --daily`, `-- --days 7`, `-- --json`), and `npm run activity` shows the 30-day totals above its users.
 - **New since your last visit.** The board marks jobs that weren't there at the browser's last visit, and can show them alone. It's kept only in `localStorage` (`src/lib/new-since.ts`): a visit starts after 30 minutes away.
-
-In production the Worker reads these as secrets (see [Hosting on Cloudflare](#hosting-on-cloudflare)), and the build reads `REMOVAL_EMAIL` and the Google pair from `.env.local`.
 
 ### Job alerts on Telegram and Bluesky
 
@@ -196,70 +196,23 @@ Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`.
 
 `npm run test:e2e` tests the whole app in a real browser (Playwright): the board, job pages, accounts, the weekly email, country channels, feeds, the API and MCP server, the cron's social posts and more, one `e2e/*.spec.ts` per area. How to write one: [`e2e/README.md`](e2e/README.md). Resend is faked: the Worker's emails are written down for the tests instead of sent, its contacts are kept in a file, and the script talks to a fake server (`RESEND_API_URL`). It needs Docker, and Chromium once (`npx playwright install chromium`). It never touches the real accounts database: `e2e/setup.ts` starts a fresh Postgres with `db/schema.sql` behind Neon's HTTP API in Docker, builds the working tree with made-up jobs (`e2e/fixtures/`) in `.e2e-build/`, and runs the Worker with wrangler on http://localhost:8788. Google is faked: an automated browser can't sign in to a real Google account, so the tests stand in for Google's sign-in page and token endpoint, and check what the site sends them. About a minute; `E2E_KEEP_BUILD=1` reuses the pages built last time.
 
-They run on GitHub Actions for every push to `main` and every pull request (`.github/workflows/e2e.yml`), next to lint and type checks,, and `npm run deploy` runs them first when anything in `src`, `public`, `scripts`, `worker`, `e2e` or the build config changed since they last passed.
+They run on GitHub Actions for every push to `main` and every pull request (`.github/workflows/e2e.yml`), next to lint and type checks, and `npm run deploy` runs them first when anything in `src`, `public`, `scripts`, `worker`, `e2e` or the build config changed since they last passed.
 
 `npm run dev` and `npm run build` first run `scripts/fetch-fonts.mjs`, which downloads the Pilcrow Rounded font files from Fontshare into `src/app/fonts/`. That folder is gitignored on purpose; see [License](#license).
 
 ### Code map
 
-```
-src/
-  app/
-    page.tsx              home: masthead + job board (server component)
-    jobs/[id]/page.tsx    job detail, prerendered for every job
-    about/page.tsx        how it works, scam scores, limits, removal requests
-    scam-checker/         the free job offer scam checker; [count]/ is a shared result (count of classic signs only)
-    robots.ts, sitemap.ts, opengraph-image.tsx, icon.svg
-  components/
-    account/              sign-in dialog, header link, session sync
-    FeedbackNav.tsx       header Feedback link and dialog (posts to /api/feedback, in the Worker)
-    newsletter/           the weekly email's signup form, inline box, popup, and /newsletter's status messages
-    channels/             the country channels' vote form, leaderboard and share buttons
-    scam-checker/         the checker's form, result and share buttons (client-side: pasted text is never sent)
-    JobReport.tsx         the job page's one-tap reports (posts to /api/report)
-    board/                client-side filters, search, sorting, grouping
-    JobItem.tsx           one job in the list
-    JobDetail.tsx         the detail view
-  lib/
-    data.ts               reads the job data from data/*.json (server-only)
-    jobs.ts               job type, defensive parsing, expiry and scam rules
-    scam-rules.ts         scam bands shared by the board and the checker, and the checker's deterministic rules
-    labels.ts             human labels for enum-like columns
-    format.ts             pay, date and time formatting
-    applied.ts            the "applied" store: localStorage, or the account when signed in
-    activity.ts           counts a signed-in user's visits, page views and active time
-    utm.ts                withUtm() and the UTM tag rules, shared with the Worker and the Node scripts
-    newsletter.ts         the weekly email's paths and shared rules; newsletter-prompt.ts, what the browser remembers
-    visit-prompt.ts       one unasked prompt per visit (account nudge, newsletter popup, feedback question)
-    google-sign-in.ts     whether Google sign-in is set up, read at build time
-    hubs.ts               the homepage's links to the role, remote and subreddit pages
-    site.ts               site name, thresholds, removal contact
-worker/
-  index.ts                the Cloudflare Worker: routes the few requests that aren't static files
-  social.ts               the cron: new jobs to Telegram and Bluesky, and a daily summary
-  auth.ts                 better-auth config
-  db.ts                   the accounts database over Neon's HTTP API
-  visit.ts                tagged visits and the signups after them (traffic_source)
-  activity.ts, applied.ts, channels.ts, feedback.ts, newsletter.ts, report.ts, mcp.ts, feed.ts
-  token.ts                signed links (newsletter and channel confirm and leave links)
-mcp-stdio/                the same MCP tools over stdio, reading the public JSON API (see "MCP server")
-scripts/
-  cloudflare-assets.mjs   after the build: writes out/_headers, trims out/ to fit the free plan
-  deploy.mjs              builds and deploys to Cloudflare
-  deploy.sh               ships a change: checks, rebase, push, deploy, smoke check, screenshots
-  ship-check.mjs          the live smoke check and screenshots after a deploy (deploy.sh)
-  reports.mjs             prints the job reports (npm run reports)
-  activity.mjs            prints signed-in users' activity (npm run activity)
-  sources.mjs             prints visits and signups per UTM source (npm run sources)
-  newsletter.mjs          builds and sends the weekly email (npm run newsletter)
-  channels.mjs            prints the country channel votes, emails a country's voters (npm run channels)
-```
+`src/app/` holds the pages, `src/components/` and `src/lib/` what they share, `worker/` the Cloudflare Worker (one file per route, `social.ts` for the cron), and `scripts/` the commands in `package.json`. Each file starts with a comment that says what it does. Less obvious:
+
+- `src/lib/scam-rules.ts`: the scam bands the board uses, and the scam checker's own rules.
+- `src/lib/*.ts` files that say "pure" are also imported by the Worker and by Node scripts, so they can't use `@/` imports or browser APIs.
+- `src/app/%5Fredirects/route.ts` writes `out/_redirects`; `scripts/cloudflare-assets.mjs` writes `out/_headers`.
 
 The site is a static export (`output: "export"` in `next.config.ts`): `next build` writes every page to `out/`, and nothing renders per request. A static export ignores `headers()`, `redirects()` and `rewrites()`, so `out/_headers` comes from `scripts/cloudflare-assets.mjs` and `out/_redirects` from `src/app/%5Fredirects`.
 
 ### Deploying
 
-`npm run deploy` (`scripts/deploy.mjs`) builds the committed `main` branch plus `data/` in a temporary folder and deploys it to Cloudflare with wrangler. The pipeline runs it after every export, so uncommitted work is never deployed, and anything committed to `main` goes live with the next run. If the app code changed since the [e2e tests](#e2e-tests) last passed, it runs them first and stops if they fail (`--skip-auth-tests` to deploy anyway). It then checks that the live site has the new data and announces new jobs, and sitemap pages it has not announced before (such as a role page that just became indexable), to IndexNow; the first run only records the existing pages (`.wrangler/announced-pages.json`). Wrangler must be signed in (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN` set.
+`npm run deploy` (`scripts/deploy.mjs`) builds the committed `main` branch (`origin/main` when local `main` is behind it; it stops if they diverged) plus `data/` in a folder under `~/.cache/onlyhiring` and deploys it to Cloudflare with wrangler. The pipeline runs it after every export, so uncommitted work is never deployed, and anything committed to `main` goes live with the next run. If the app code changed since the [e2e tests](#e2e-tests) last passed, it runs that commit's own tests first (`scripts/e2e-at.mjs`) and stops if they fail (`--skip-auth-tests` to deploy anyway). It then checks that the live site has the new data and announces new jobs, and sitemap pages it has not announced before (such as a role page that just became indexable), to IndexNow; the first run only records the existing pages (`.wrangler/announced-pages.json`). Wrangler must be signed in (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN` set.
 
 `npm run deploy -- --test --ref <branch>` deploys a branch to a separate Worker, `onlyhiring-test` (`env.test` in `wrangler.jsonc`), at https://onlyhiring-test.hassanaziz0012.workers.dev, with `X-Robots-Tag: noindex`, no crons and no IndexNow. Production isn't touched. The test Worker has its own secrets (`npx wrangler secret put <NAME> --env test`): until they're set, sign-ins and signups there answer with errors. Never give it the production `DATABASE_URL`.
 
@@ -273,8 +226,9 @@ Everything is a static file except what's listed in `run_worker_first` in `wrang
 
 | Path | Served by | CPU per request |
 | --- | --- | --- |
-| Pages, Open Graph images, `/feed.xml` without filters, `/api/jobs`, `/api/board`, sitemap, `llms.txt`, 404s | static files | none |
+| Pages, Open Graph images, `/api/jobs`, `/api/board`, sitemap, `llms.txt`, 404s | static files | none |
 | `/api/jobs/<id>` | Worker, from one of 64 shard files | about 1 ms |
+| `/feed.xml` without filters | Worker, passing on a static file | under 1 ms |
 | `/feed.xml?…` with filters, `/mcp` | Worker, from the static JSON | 4–7 ms; 15–25 ms on a cold instance |
 | `/api/auth/get-session`, `/api/applied` | Worker, Neon over HTTP | 2–4 ms; 15–30 ms on a cold instance |
 | `/api/subscribe`, `/api/subscribe/confirm` | Worker, Resend's API | a few ms of CPU; the wait for Resend isn't CPU time |
@@ -301,19 +255,19 @@ The Worker runs in AWS us-east-1 (`placement` in `wrangler.jsonc`), next to the 
 **One motif: the square bracket.** People on hiring subreddits mark a real job by starting the title with `[Hiring]`. That bracket is the site's only shape, and it appears in four places:
 
 - The name, `only [hiring]`.
-- The headline, which gets "tagged" by two large brackets when the page loads. This is the only animation on the page that runs without a click.
+- The headline, which gets "tagged" by two large brackets when the page loads. Apart from the short fade-in of the text beside it, nothing else moves without a click.
 - The age of every job, shown in a bracket tag in the left gutter, like `[3h]`.
 - Selected filters, which get bracketed like a post title.
 
 **Colour.** One pair, each colour with one meaning. Mint is what we kept (the masthead, selected filters, the apply panel). Pink is what we flagged: scam warnings, the hidden-scams note, and the footer, which reminds you to check posts before you apply. Deep green is used only for actions. Everything else is near-white ground and near-black ink, with surfaces separated by tone instead of lines or shadows. Dark mode uses the same roles in a deep green-black, and follows `prefers-color-scheme`.
 
-**Type.** One family, [Pilcrow Rounded](https://www.fontshare.com/fonts/pilcrow-rounded) by the Indian Type Foundry, self-hosted. It is set bold, tight and lowercase for display, with regular weight for reading. There are five sizes and no more: small, body, lead, head and display.
+**Type.** One family, [Pilcrow Rounded](https://www.fontshare.com/fonts/pilcrow-rounded) by the Indian Type Foundry, self-hosted. It is set bold, tight and lowercase for display, with regular weight for reading. There are five sizes: small, body, lead, head and display. Lint refuses any other, apart from a few one-off display sizes listed in `eslint.config.mjs`.
 
 **Layout.** The list reads like a menu: day headings with counts, job titles on the left and pay right-aligned on the same line, like prices. There are no cards, borders or shadows. On desktop, filters sit in a sticky rail. On phones, they open in a bottom sheet from a sticky search bar.
 
 **Motion.** It answers what the visitor does: toggles, the filter sheet, bracket marks on selection. All of it respects `prefers-reduced-motion`.
 
-The art direction was chosen with the `frontend-design` and `taste-skill` design skills. Keep new work inside these rules. Don't add a second shape, a third colour, a second typeface or decorative motion.
+Keep new work inside these rules. Don't add a second shape, a third colour, a second typeface or decorative motion.
 
 ## Known limitations
 

@@ -16,5 +16,6 @@ lint and e2e, pushes to `main`, deploys, checks the live site, and saves desktop
 
 If you changed a shared component, name the pages it shows on with `--pages /a,/b`. For anything else, such as
 skipping a step, a test deploy of a branch, or only screenshots of what's live, see `scripts/deploy.sh --help` before
-doing it another way. It needs `data/`, wrangler signed in and Docker, so it runs only on the machine with the
-pipeline; elsewhere use `--no-deploy` or `--skip-e2e`.
+doing it another way. It needs `data/`, wrangler signed in and Docker, so it deploys only from the machine with
+the pipeline. Elsewhere add `--no-deploy` (it still pushes to `main`, and the pipeline then ships it), plus `--skip-e2e`
+without Docker.

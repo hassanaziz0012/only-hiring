@@ -52,13 +52,13 @@ next-env.d.ts
 # Fetched from Fontshare by scripts/fetch-fonts.mjs before dev and build.
 /src/app/fonts/
 
-# Internal notes: local paths, owner setup and contact details. Never publish.
-/PLAN.md
-/HANDOFF.md
-/1K_MARKETING_HANDOFF.md
-/PROMO_SUBREDDITS.md
-/DRAFTS.md
+# Internal notes: local paths, owner setup, contact details and audits. Never publish. Every Markdown file at the root is
+# taken for one, so a new note can't slip out; e2e/config.spec.ts checks.
+/*.md
+!/README.md
+!/AGENTS.md
 /brag-output
+.claude/settings.local.json
 
 # SEO audit notes (kept local)
 /docs/seo-audit/
@@ -75,8 +75,6 @@ next-env.d.ts
 /marketing/*
 !/marketing/utm-conventions.md
 /seo-report/
-/POSTS.md
-/CLOUDFLARE_MIGRATION_HANDOFF.md
 
 # The weekly email's dry runs (npm run newsletter)
 /.newsletter/

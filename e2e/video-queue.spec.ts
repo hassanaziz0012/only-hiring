@@ -79,7 +79,7 @@ class Fixture {
     const url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
     const env = { ...process.env, ONLYHIRING_ROOT: this.root, BUFFER_API_KEY: "e2e-key", BUFFER_API_URL: url, BUFFER_UPLOAD_URL: `${url}/uploads` };
     return new Promise<{ code: number; out: string }>((done) => {
-      execFile("node", ["scripts/video/mascot.mjs", ...args], { env }, (err, stdout, stderr) => done({ code: err ? Number(err.code) : 0, out: stdout + stderr }));
+      execFile("node", ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/video/mascot.mjs", ...args], { env }, (err, stdout, stderr) => done({ code: err ? Number(err.code) : 0, out: stdout + stderr }));
     });
   }
 
@@ -104,6 +104,8 @@ class Fixture {
       const page = { edges: found.slice(from, from + 4).map((node) => ({ node })), pageInfo: { hasNextPage: found.length > from + 4, endCursor: String(from + 4) } };
       return [200, { data: { posts: page } }];
     }
+    // The fake server being slow, not a test waiting.
+    // eslint-disable-next-line no-restricted-syntax
     await new Promise((done) => setTimeout(done, this.delay));
     const { channelId, dueAt, text } = variables.i;
     const reply = this.replies[text.split("\n")[0]];

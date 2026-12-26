@@ -217,7 +217,8 @@ test("the logo clears the filters and a search still being typed", async ({ page
 
   await expect(searchBox(page)).toHaveValue("");
   await expect(jobLink(page, safeHybrid.job_title)).toBeVisible();
-  // Longer than the search box waits before writing.
+  // Longer than the search box waits before writing: nothing may happen, so there is nothing to wait for.
+  // eslint-disable-next-line no-restricted-syntax
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
   await expect(page).toHaveURL(`${BASE_URL}/`);
   await expect(searchBox(page)).toHaveValue("");

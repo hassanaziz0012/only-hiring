@@ -145,6 +145,8 @@ step() {
   printf '\n=== %s: %s\n' "$name" "$*" >>"$LOG"
   local rc
   if $VERBOSE; then "$@" 2>&1 | tee -a "$LOG"; rc=${PIPESTATUS[0]}; else "$@" >>"$LOG" 2>&1; rc=$?; fi
+  # deploy.mjs exits 3 when it uploaded the site but couldn't confirm that it's live.
+  [[ "$name" == deploy && $rc == 3 ]] && DONE+=(deployed)
   ((rc == 0)) || fail "$name" "exit $rc"
 }
 
@@ -182,6 +184,10 @@ fi
 # --- 1. preflight --------------------------------------------------------------------------------------------------
 BRANCH=$(git symbolic-ref --short -q HEAD || echo "")
 [[ -n "$BRANCH" ]] || fail "preflight" "HEAD is detached; check out a branch"
+# --test pushes the branch it's on, and whatever is on main gets deployed to production by the pipeline.
+if $TEST && $PUSH && [[ "$BRANCH" == main ]]; then
+  fail "preflight" "--test would push main, which the pipeline deploys to production; make a branch first (git switch -c NAME), or pass --no-push"
+fi
 [[ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]] || [[ -n "$COMMIT_MSG" ]] || $ALLOW_DIRTY ||
   fail "preflight" "uncommitted changes ($(git status --porcelain --untracked-files=no | wc -l | tr -d ' ') changed files); commit them, or pass --commit MSG (or --allow-dirty to ship without them)"
 UNTRACKED=$(git ls-files --others --exclude-standard)
@@ -254,7 +260,8 @@ if $E2E; then
     step "e2e" "${e2e_env[@]}" npx playwright test --trace off --grep "$E2E_GREP"
   else
     step "e2e" "${e2e_env[@]}" npx playwright test --trace off
-    E2E_FULL=true
+    # A reused build may be of other code, so it doesn't count as this commit having passed.
+    $E2E_KEEP || E2E_FULL=true
   fi
   E2E_TIME=$(elapsed $((SECONDS - t)))
   RESULTS+=("e2e ok${E2E_GREP:+ (grep $E2E_GREP)} ($E2E_TIME)")
