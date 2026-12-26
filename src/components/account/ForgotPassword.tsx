@@ -34,14 +34,14 @@ export function ForgotPassword() {
   return (
     <>
       <div className="flex items-start justify-between gap-4">
-        <h2 id="account-title" tabIndex={-1} className="text-lead font-bold tracking-tight outline-none">
+        <h2 id="account-title" tabIndex={-1} className="text-lead font-bold tracking-tight">
           Forgot your password?
         </h2>
         <CloseButton onClose={closeAccountDialog} />
       </div>
       {sentTo ? (
         // The same whether or not there's an account, so the form can't be used to find out.
-        <p ref={sentRef} tabIndex={-1} role="status" className="mt-2 outline-none">
+        <p ref={sentRef} tabIndex={-1} role="status" className="mt-2">
           If there&apos;s an account for <span className="font-bold break-words">{sentTo}</span>, a link to choose a new
           password is on its way. It works for an hour.
         </p>

@@ -126,6 +126,10 @@ body {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
+/* Titles and messages that only a script focuses (src/components/focus.ts): read out, but nothing to press. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 
 @layer components {
   /* The page's one shape: the square bracket from "[Hiring]" post titles. */

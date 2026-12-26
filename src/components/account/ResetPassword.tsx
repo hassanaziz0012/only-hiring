@@ -54,7 +54,7 @@ export function ResetPassword() {
   if (state === "done" || state === "invalid") {
     return (
       <>
-        <p ref={messageRef} tabIndex={-1} role="status" className="mt-8 max-w-[44ch] text-lead outline-none md:mt-10">
+        <p ref={messageRef} tabIndex={-1} role="status" className="mt-8 max-w-[44ch] text-lead md:mt-10">
           {state === "done"
             ? "Your password is changed, and every device is signed out. Sign in with the new one."
             : "This link doesn't work. It may have been used already, or be more than an hour old."}
