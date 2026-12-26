@@ -13,6 +13,9 @@ export function removalEmail(): string | null {
   return process.env.REMOVAL_EMAIL?.trim() || null;
 }
 
+/** Where to ask for a post to be taken down. The footer links here rather than showing the address. */
+export const REMOVAL_PATH = "/removal";
+
 /** Public source repository. Set to null if the repo goes private: that hides every source link and note. */
 export const SOURCE_URL: string | null = "https://github.com/hassanaziz0012/only-hiring";
 

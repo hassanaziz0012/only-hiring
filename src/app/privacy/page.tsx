@@ -5,7 +5,7 @@ import { JsonLd, pageGraph } from "@/lib/jsonld";
 import { CHANNELS_PATH } from "@/lib/channels";
 import { CONFIRM_LINK_DAYS } from "@/lib/newsletter";
 import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
-import { MAKER, removalEmail, SITE_NAME } from "@/lib/site";
+import { MAKER, REMOVAL_PATH, removalEmail, SITE_NAME } from "@/lib/site";
 
 const description = `What ${SITE_NAME} stores about you, who processes it, and how to delete it.`;
 
@@ -227,7 +227,7 @@ export default function PrivacyPage() {
             <p>
               Listings come from public Reddit posts. We keep the title, the poster&apos;s username, the opening lines
               of the post and a link to it. If you wrote one and want it gone, see{" "}
-              <Link href="/about" className="link font-bold">
+              <Link href={REMOVAL_PATH} className="link font-bold">
                 removal requests
               </Link>
               .

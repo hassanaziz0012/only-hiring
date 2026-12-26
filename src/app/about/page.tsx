@@ -7,10 +7,11 @@ import { countLabel } from "@/lib/format";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { BEST_SUBS_PATH, subredditPath, subredditProfile } from "@/lib/subreddits";
-import { hasRemovalContact, RemovalContact } from "@/components/RemovalContact";
+import { hasRemovalContact } from "@/components/RemovalContact";
 import {
   EXPIRY_DAYS,
   MAKER,
+  REMOVAL_PATH,
   removalEmail,
   SCAM_HIDE_THRESHOLD,
   SCAM_WARN_THRESHOLD,
@@ -305,7 +306,13 @@ export default async function AboutPage() {
               {hasRemovalContact() && (
                 <div>
                   <h3 className="text-lead font-bold">Removal requests</h3>
-                  <RemovalContact lead="Wrote one of these posts and want it gone?" />
+                  <p className="mt-2">
+                    Wrote one of these posts and want it gone?{" "}
+                    <Link href={REMOVAL_PATH} className="link font-bold">
+                      Request removal
+                    </Link>
+                    .
+                  </p>
                 </div>
               )}
               {SOURCE_URL && (

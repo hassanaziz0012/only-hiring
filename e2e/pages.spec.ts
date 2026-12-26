@@ -3,7 +3,7 @@
 // live site's addresses, so only their paths are used: nothing here visits production.
 
 import { expect, test } from "@playwright/test";
-import { BASE_URL, quietNewsletterPrompt, visitorIp } from "./env";
+import { BASE_URL, quietNewsletterPrompt, REMOVAL_EMAIL, visitorIp } from "./env";
 import { SAMPLE_JOBS } from "./sample-jobs";
 
 let counter = 0;
@@ -42,6 +42,7 @@ const PAGES: { kind: string; path: string; heading: string | RegExp }[] = [
   { kind: "press", path: "/press", heading: /press/i },
   { kind: "about", path: "/about", heading: /how it works/i },
   { kind: "privacy", path: "/privacy", heading: /privacy/i },
+  { kind: "removal", path: "/removal", heading: /request removal/i },
 ];
 
 for (const { kind, path, heading } of PAGES) {
@@ -97,6 +98,16 @@ test("the launch directories' badges are on the homepage and the press page only
   }
   await page.goto("/about");
   await expect(page.getByRole("img", { name: /Featured on|PeerPush|Startups Lab|dropyoururl/ })).toHaveCount(0);
+});
+
+// Applicants took an address on a job page for the employer's, and sent it their CVs.
+test("a job page shows no contact address, only a link to the removal page that has it", async ({ page }) => {
+  await page.goto(`/jobs/${SAMPLE_JOBS.safeRemote.id}`);
+  expect(await page.content()).not.toContain(REMOVAL_EMAIL);
+  await page.getByRole("contentinfo").getByRole("link", { name: "Request removal" }).click();
+  await expect(page).toHaveURL(/\/removal$/);
+  await expect(page.getByRole("heading", { name: /not the employer/i })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: REMOVAL_EMAIL })).toBeVisible();
 });
 
 test("every other page in the sitemap returns 200", async ({ request }) => {

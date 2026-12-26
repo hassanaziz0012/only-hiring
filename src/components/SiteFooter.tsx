@@ -7,11 +7,11 @@ import { PRESS_PATH } from "@/lib/press";
 import { SAFEST_PATH } from "@/lib/safest-subreddits";
 import { SCAM_GUIDE_PATH } from "@/lib/scam-report";
 import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
-import { SITE_NAME, SOURCE_URL } from "@/lib/site";
+import { REMOVAL_PATH, SITE_NAME, SOURCE_URL } from "@/lib/site";
 import { STATS_PATH } from "@/lib/stats";
 import { BEST_SUBS_PATH } from "@/lib/subreddits";
 import { HomeLink } from "./HomeLink";
-import { hasRemovalContact, RemovalContact } from "./RemovalContact";
+import { hasRemovalContact } from "./RemovalContact";
 import { Wordmark } from "./Wordmark";
 
 export function SiteFooter() {
@@ -37,10 +37,10 @@ export function SiteFooter() {
               <h2 id="footer-removal" className="text-lead font-bold tracking-tight">
                 Removal requests
               </h2>
-              <RemovalContact
-                lead="Wrote one of these posts and want it taken down?"
-                className="mt-2 max-w-[40ch]"
-              />
+              <p className="mt-2 max-w-[40ch]">Wrote one of these posts and want it taken down?</p>
+              <Link href={REMOVAL_PATH} className="btn mt-4">
+                Request removal
+              </Link>
             </section>
           )}
           <nav className="md:col-span-3 md:col-start-10" aria-label="Footer">
