@@ -2,7 +2,7 @@
 // local copy of the accounts database. setup.ts starts them. Google itself is faked (see fakeGoogle below).
 
 import { expect, test, type Page } from "@playwright/test";
-import { BASE_URL, GOOGLE_CLIENT_ID, googleCode, quietNewsletterPrompt, sql, uniqueEmail, visitorIp, type GoogleUser } from "./env";
+import { BASE_URL, GOOGLE_CLIENT_ID, googleCode, quietNewsletterPrompt, sentEmails, sql, uniqueEmail, visitorIp, type GoogleUser } from "./env";
 import { PASSWORD, dialog, headerButton, submitCredentials } from "./helpers";
 
 let counter = 0;
@@ -160,6 +160,79 @@ test.describe("email and password", () => {
     const response = await page.request.post("/api/auth/sign-up/email", { data: { email, password: "short", name: "Short" }, headers: { Origin: BASE_URL } });
     expect(response.status()).toBe(400);
     expect(await accountsFor(email)).toHaveLength(0);
+  });
+});
+
+test.describe("a forgotten password", () => {
+  const RESET_LINK = /https?:\/\/\S+\/reset-password#token=[\w-]+/;
+  const links = (email: string) => sentEmails(email).map((mail) => mail.text?.match(RESET_LINK)?.[0] ?? "");
+
+  async function askForLink(page: Page, email: string) {
+    await page.goto("/");
+    await openDialog(page, "Sign in");
+    await dialog(page).getByRole("button", { name: "Forgot your password?" }).click();
+    await dialog(page).getByLabel("Email").fill(email);
+    await dialog(page).getByRole("button", { name: "Send the link" }).click();
+    await expect(dialog(page).getByRole("status")).toContainText("If there's an account for");
+  }
+
+  test("is replaced through the emailed link, which works once and signs out other devices", async ({ page, browser }) => {
+    const email = uniqueEmail("forgot");
+    await signUpWithEmail(page, email);
+    await expectSignedInAs(page, email);
+
+    const context = await browser.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { "cf-connecting-ip": visitorIp(1, 200, 1) } });
+    await quietNewsletterPrompt(context);
+    const other = await context.newPage();
+    await askForLink(other, email.toUpperCase());
+    await expect.poll(() => links(email).length).toBe(1);
+    const [link] = links(email);
+
+    await other.goto(link);
+    await expect(other).toHaveURL(`${BASE_URL}/reset-password`);
+    await other.getByLabel("New password").fill("a brand new password");
+    await other.getByRole("button", { name: "Save password" }).click();
+    await expect(other.getByRole("status")).toContainText("Your password is changed");
+    expect(await sql(`select 1 from session s join "user" u on u.id = s."userId" where u.email = $1`, [email])).toHaveLength(0);
+
+    await other.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+    await submitCredentials(other, email, "Sign in");
+    await expect(dialog(other).getByRole("alert")).toContainText("don't match an account");
+    await submitCredentials(other, email, "Sign in", "a brand new password");
+    await expectSignedInAs(other, email);
+
+    await page.goto(link);
+    await page.getByLabel("New password").fill("yet another password");
+    await page.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByRole("status")).toContainText("This link doesn't work");
+    await context.close();
+  });
+
+  test("an address without an account gets the same answer and no email", async ({ page }) => {
+    const email = uniqueEmail("forgot-nobody");
+    await askForLink(page, email);
+    expect(sentEmails(email)).toHaveLength(0);
+  });
+
+  test("the page without a link offers a new one", async ({ page }) => {
+    await page.goto("/reset-password");
+    await expect(page.getByRole("status")).toContainText("This link doesn't work");
+    await page.getByRole("button", { name: "Send a new link" }).click();
+    await expect(dialog(page).getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
+  });
+
+  test("one account gets at most three links in a while", async ({ page }) => {
+    const email = uniqueEmail("forgot-flood");
+    await signUpWithEmail(page, email);
+    await expectSignedInAs(page, email);
+    for (let i = 0; i < 5; i++) {
+      const res = await page.request.post("/api/auth/request-password-reset", {
+        data: { email },
+        headers: { Origin: BASE_URL, "cf-connecting-ip": visitorIp(1, 201, i) },
+      });
+      expect(res.status()).toBe(200);
+    }
+    await expect.poll(() => sentEmails(email).length).toBe(3);
   });
 });
 

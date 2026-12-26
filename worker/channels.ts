@@ -13,6 +13,7 @@ import {
 import { DEFAULT_NEWSLETTER_FROM, inboxKey, normalizeEmail } from "@/lib/newsletter";
 import { buttonPage, escapeHtml } from "./button-page";
 import type { Db } from "./db";
+import { emailHtml } from "./email";
 import type { Env } from "./env";
 import { ipHash } from "./ip";
 import { jsonBody } from "./json-body";
@@ -60,16 +61,6 @@ const leaderboardKey = (env: Env) => new Request(siteLink(env, "/__channels-lead
 
 export function leaveLink(env: Env, email: string): Promise<string> {
   return signToken(env.NEWSLETTER_SECRET!, LEAVE_PURPOSE, { e: email }, LEAVE_LINK_DAYS).then((t) => siteLink(env, `/api/channels/leave?token=${t}`));
-}
-
-function emailHtml(paragraphs: string[], button: { href: string; label: string } | null, small: string[]): string {
-  const p = (html: string) => `<p style="margin:0 0 16px">${html}</p>`;
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f8f8f8;color:#0a0a0a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">
-<div style="max-width:560px;margin:0 auto">
-${paragraphs.map((x, i) => (i === 0 ? `<p style="margin:0 0 16px;font-size:20px;font-weight:700">${x}</p>` : p(x))).join("\n")}
-${button ? `<p style="margin:8px 0 24px"><a href="${escapeHtml(button.href)}" style="display:inline-block;background:#1f6b3a;color:#ffffff;font-weight:700;text-decoration:none;padding:12px 20px">${escapeHtml(button.label)}</a></p>` : ""}
-${small.map((x) => `<p style="margin:0 0 8px;color:#565656;font-size:14px">${x}</p>`).join("\n")}
-</div></body></html>`;
 }
 
 async function sendConfirmation(env: Env, email: string, country: ChannelCountry): Promise<boolean> {
