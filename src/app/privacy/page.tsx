@@ -27,8 +27,8 @@ export const metadata: Metadata = {
 };
 
 // Update both when the policy's substance changes.
-const UPDATED = "24 December 2026";
-const UPDATED_ISO = "2026-12-24";
+const UPDATED = "26 December 2026";
+const UPDATED_ISO = "2026-12-26";
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -197,7 +197,7 @@ export default function PrivacyPage() {
               <li>Neon hosts the accounts database, in the US.</li>
               <li>
                 Resend keeps the weekly email&apos;s list of subscribers and delivers the weekly email and its
-                confirmation, feedback messages to my inbox, and any emails I send you.
+                confirmation, password reset links, feedback messages to my inbox, and any emails I send you.
               </li>
               <li>Google runs Google Analytics, and handles sign-in if you choose it.</li>
               <li>Sentry receives error reports.</li>

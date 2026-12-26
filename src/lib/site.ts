@@ -61,3 +61,6 @@ export function siteUrl(): URL {
   if (explicit) return new URL(explicit);
   return new URL(process.env.NODE_ENV === "production" ? PRODUCTION_URL : "http://localhost:3000");
 }
+
+/** Where the link in a password reset email lands. */
+export const RESET_PASSWORD_PATH = "/reset-password";

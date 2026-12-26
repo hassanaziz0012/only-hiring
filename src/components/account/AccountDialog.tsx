@@ -19,9 +19,8 @@ import { useBackdropClose } from "../backdrop";
 import { CloseButton } from "../CloseButton";
 import { autofocusField, openModal } from "../focus";
 import { showFilteredBoard } from "../board/hooks";
-
-/** An auth call rejects, rather than returning an error, when the request never gets an answer. */
-const OFFLINE = "Couldn't reach the server. Check your connection and try again.";
+import { ForgotPassword } from "./ForgotPassword";
+import { credentialsError, OFFLINE } from "./messages";
 
 /** Sign up, sign in and the signed-in account summary, in one modal dialog. */
 export function AccountDialog({ googleEnabled }: { googleEnabled: boolean }) {
@@ -48,14 +47,20 @@ export function AccountDialog({ googleEnabled }: { googleEnabled: boolean }) {
     >
       {view && (
         <div className="p-6 md:p-8">
-          {view === "account" ? <AccountSummary /> : <CredentialsForm key={view} view={view} googleEnabled={googleEnabled} />}
+          {view === "account" ? (
+            <AccountSummary />
+          ) : view === "forgot" ? (
+            <ForgotPassword />
+          ) : (
+            <CredentialsForm key={view} view={view} googleEnabled={googleEnabled} />
+          )}
         </div>
       )}
     </dialog>
   );
 }
 
-function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "account">; googleEnabled: boolean }) {
+function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "account" | "forgot">; googleEnabled: boolean }) {
   const signingUp = view !== "signin";
   const localCount = useAppliedIds().size;
   const notice = useAccountNotice();
@@ -150,6 +155,13 @@ function CredentialsForm({ view, googleEnabled }: { view: Exclude<AccountView, "
             className="field mt-1.5 min-h-12 px-3"
           />
         </label>
+        {!signingUp && (
+          <p>
+            <button type="button" className="link text-small text-muted" onClick={() => openAccountDialog("forgot")}>
+              Forgot your password?
+            </button>
+          </p>
+        )}
         <p role="alert" className={error ? "bg-pink p-3 text-pink-ink" : "sr-only"}>
           {error}
         </p>
@@ -391,7 +403,8 @@ function errorMessage(
   signingUp: boolean,
   googleEnabled: boolean,
 ): string {
-  if (error.status === 429) return "Too many attempts. Wait a minute and try again.";
+  const common = credentialsError(error);
+  if (common) return common;
   switch (error.code) {
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
@@ -402,12 +415,6 @@ function errorMessage(
       return "That email and password don't match an account.";
     case "INVALID_PASSWORD":
       return "That password isn't right.";
-    case "INVALID_EMAIL":
-      return "That doesn't look like an email address.";
-    case "PASSWORD_TOO_SHORT":
-      return "Use a password of at least 8 characters.";
-    case "PASSWORD_TOO_LONG":
-      return "Use a password of at most 128 characters.";
   }
   return error.message || (signingUp ? "Couldn't create the account. Try again." : "Couldn't sign in. Try again.");
 }

@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { claimVisitPrompt } from "./visit-prompt";
 
-export type AccountView = "prompt" | "signup" | "signin" | "account";
+export type AccountView = "prompt" | "signup" | "signin" | "forgot" | "account";
 
 const PROMPT_KEY = "only-hiring:signup-prompt-dismissed";
 const PROMPT_SNOOZE_DAYS = 14;

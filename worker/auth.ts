@@ -1,13 +1,15 @@
+import { waitUntil } from "cloudflare:workers";
 import { betterAuth } from "better-auth";
 import { recordSignIn } from "./activity";
 import { accountsDb, NeonHttpDialect } from "./db";
 import type { Env } from "./env";
+import { RESET_LINK_SECONDS, sendPasswordReset } from "./password-reset";
 import { recordSignup } from "./visit";
 
 // Optional accounts, so "applied" marks survive cleared browser data and follow the visitor
 // across devices. Email and password, plus Google when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET
-// are set. Accounts send no email, so there's no verification or password reset (the weekly email,
-// worker/newsletter.ts, is separate). Users and their
+// are set. The only email accounts send is the password reset (worker/password-reset.ts); addresses
+// aren't verified at sign-up. Users and their
 // marks live in the accounts database (DATABASE_URL). Schema: db/schema.sql.
 //
 // Password accounts are never email-verified, so better-auth refuses to link a Google sign-in to
@@ -43,6 +45,10 @@ function createAuth(env: Env) {
       minPasswordLength: 8,
       maxPasswordLength: 128,
       autoSignIn: true,
+      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+      sendResetPassword: ({ user, token }) => sendPasswordReset(env, accountsDb(env.DATABASE_URL), user, token),
+      // Whoever else knew the old password is signed out too (within a week: see cookieCache below).
+      revokeSessionsOnPasswordReset: true,
     },
     socialProviders: googleEnabled(env)
       ? {
@@ -93,6 +99,8 @@ function createAuth(env: Env) {
     // every signed-in page view does and which can't be abused: that would add two queries to each.
     rateLimit: { enabled: true, storage: "database", customRules: { "/get-session": false } },
     advanced: {
+      // The reset email goes out after the answer, which would otherwise take longer for an address with an account.
+      backgroundTasks: { handler: waitUntil },
       // On by default, and it inspects the whole schema when the instance is created, which would wake the Neon
       // compute on every request. After changing the options above, compare the tables with db/schema.sql by hand.
       database: { validateSchema: false },
