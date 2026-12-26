@@ -4,6 +4,7 @@ import { assetJson } from "./assets";
 import type { Db } from "./db";
 import type { Env } from "./env";
 import { ipHash } from "./ip";
+import { jsonBody } from "./json-body";
 
 // /api/report: the one-tap reports on a job page ("Already filled", "Not really hiring", "Looks like a scam").
 // Stored in the accounts database's job_report table, anonymously; scripts/reports.mjs prints them. A visitor
@@ -20,15 +21,11 @@ export async function report(request: Request, env: Env, db: Db): Promise<Respon
   if (request.method !== "POST" && request.method !== "DELETE") {
     return new Response(null, { status: 405, headers: { Allow: "POST, DELETE" } });
   }
-  let body: { jobId?: unknown; reason?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400 });
-  }
+  const body = await jsonBody(request);
+  if (body instanceof Response) return body;
 
-  const jobId = typeof body?.jobId === "string" && /^[a-z0-9]{1,16}$/.test(body.jobId) ? body.jobId : null;
-  if (!jobId || !isReportReason(body?.reason)) return Response.json({ error: "Invalid report." }, { status: 400 });
+  const jobId = typeof body.jobId === "string" && /^[a-z0-9]{1,16}$/.test(body.jobId) ? body.jobId : null;
+  if (!jobId || !isReportReason(body.reason)) return Response.json({ error: "Invalid report." }, { status: 400 });
   const reason: ReportReason = body.reason;
   const hash = ipHash(env, request.headers);
 

@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { SITE_NAME } from "@/lib/site";
 import { claimVisitPrompt } from "@/lib/visit-prompt";
 import { useBackdropClose } from "./backdrop";
+import { CloseButton } from "./CloseButton";
+import { autofocusField, openModal, useFocusWhenShown } from "./focus";
 
 type Status = "editing" | "sending" | "sent";
 
@@ -120,7 +122,7 @@ export function FeedbackDialog() {
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) openModal(dialog);
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
@@ -145,6 +147,7 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
   const [status, setStatus] = useState<Status>("editing");
   const [error, setError] = useState<string | null>(null);
   const ids = useId();
+  const thanks = useFocusWhenShown<HTMLHeadingElement>(status === "sent");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -175,7 +178,7 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
     return (
       <>
         <div className="flex items-start justify-between gap-4">
-          <h2 id="feedback-title" className="text-lead font-bold tracking-tight">
+          <h2 ref={thanks} tabIndex={-1} id="feedback-title" className="text-lead font-bold tracking-tight outline-none">
             Thanks, that&apos;s sent
           </h2>
           <CloseButton onClose={onClose} />
@@ -206,7 +209,7 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
             required
             maxLength={4000}
             rows={5}
-            autoFocus={!auto}
+            {...(!auto && autofocusField)}
             className="field mt-1.5 block resize-y p-3"
           />
         </label>
@@ -242,13 +245,5 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
         )}
       </form>
     </>
-  );
-}
-
-function CloseButton({ onClose }: { onClose: () => void }) {
-  return (
-    <button type="button" className="btn btn-quiet -mt-1 -mr-2 text-small" onClick={onClose}>
-      Close
-    </button>
   );
 }

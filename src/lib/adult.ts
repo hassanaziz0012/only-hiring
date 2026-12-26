@@ -17,9 +17,12 @@ const ADULT =
  */
 const OVER_18 = /\b18\+ ((\w+ ){0,2}(web)?comics?|content|material|games?|art|(visual )?novels?|social media)\b(?! (creator|tester|player)s?\b)/i;
 
+/** "No NSFW", "non-NSFW", "not NSFW": says the job isn't. */
+const NOT_NSFW = /\b(?:no|non|not|without|never)(?: any)?[- ]nsfw\b/gi;
+
 const YOUNG_ADULT = /\byoung[- ]adult/gi;
 
 export function isAdultText(text: string): boolean {
   // Taken out rather than excluded with a lookbehind, which would break the board's script on Safari before 16.4.
-  return WORDS.test(text) || ADULT.test(text.replace(YOUNG_ADULT, "")) || OVER_18.test(text);
+  return WORDS.test(text.replace(NOT_NSFW, "")) || ADULT.test(text.replace(YOUNG_ADULT, "")) || OVER_18.test(text);
 }

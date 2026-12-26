@@ -7,6 +7,7 @@ import { countVisitPage, dismissNewsletterPrompt, newsletterPromptAllowed } from
 import { track } from "@/lib/track";
 import { claimVisitPrompt, visitPromptShown } from "@/lib/visit-prompt";
 import { useBackdropClose } from "../backdrop";
+import { CloseButton } from "../CloseButton";
 import { NewsletterForm } from "./NewsletterForm";
 
 // The newsletter popup. Mounted once in the root layout. It asks once, and only someone who's looking around:
@@ -111,9 +112,7 @@ export function NewsletterPrompt() {
             <h2 id="newsletter-title" className="text-lead font-bold tracking-tight">
               Get the best new jobs by email
             </h2>
-            <button type="button" className="btn btn-quiet -mt-1 -mr-2 text-small" onClick={close}>
-              Close
-            </button>
+            <CloseButton onClose={close} />
           </div>
           <p className="mt-2">{NEWSLETTER_PITCH}</p>
           <NewsletterForm source="popup" onSent={() => setSent(true)} />

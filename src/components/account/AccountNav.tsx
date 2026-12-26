@@ -2,20 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { openAccountDialog } from "@/lib/account-dialog";
-import { SESSION_HINT_KEY, useAccountSession } from "@/lib/session";
-
-// Whether this browser was signed in last time the session loaded. The label shows straight away
-// from this guess instead of waiting about half a second for the session request, which painted
-// the header late and held back Speed Index on every page.
-const HINT_KEY = SESSION_HINT_KEY;
-
-function readHint(): boolean {
-  try {
-    return window.localStorage.getItem(HINT_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
+import { signedInHint, useAccountSession } from "@/lib/session";
 
 const noSubscribe = () => () => {};
 
@@ -30,7 +17,9 @@ export function AccountNav({
 }) {
   const { data: session, isPending, failed } = useAccountSession();
   // False during server render and hydration, so the first client render matches the HTML.
-  const hint = useSyncExternalStore(noSubscribe, readHint, () => false);
+  // The label shows straight away from this guess instead of waiting about half a second for the session request, which
+  // painted the header late and held back Speed Index on every page.
+  const hint = useSyncExternalStore(noSubscribe, signedInHint, () => false);
   const signedIn = isPending || failed ? hint : Boolean(session);
 
   return (

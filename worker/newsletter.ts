@@ -1,9 +1,10 @@
-import { CONFIRM_LINK_DAYS, DEFAULT_NEWSLETTER_FROM, NEWSLETTER_PATH, normalizeEmail, type ConfirmStatus } from "@/lib/newsletter";
+import { CONFIRM_LINK_DAYS, DEFAULT_NEWSLETTER_FROM, inboxKey, NEWSLETTER_PATH, normalizeEmail, type ConfirmStatus } from "@/lib/newsletter";
 import { SITE_NAME } from "@/lib/site";
 import { buttonPage, escapeHtml } from "./button-page";
 import type { Env } from "./env";
 import { accountsDb } from "./db";
 import { ipHash } from "./ip";
+import { jsonBody } from "./json-body";
 import { recordSignup } from "./visit";
 import { sha256Hex, signToken, verifyToken } from "./token";
 
@@ -27,7 +28,7 @@ import { sha256Hex, signToken, verifyToken } from "./token";
 //
 // Without RESEND_API_KEY, NEWSLETTER_SECRET or RESEND_NEWSLETTER_SEGMENT_ID, signups answer 503 and nothing is sent.
 
-/** One address gets a confirmation email at most this often, however many times it's entered. */
+/** One inbox gets a confirmation email at most this often, however many times it's entered. */
 const COOLDOWN_SECONDS = 15 * 60;
 /** Mixed into what's signed, so a token can't be mistaken for any other signature made with the same secret. */
 const TOKEN_PURPOSE = "onlyhiring-newsletter-confirm-v1";
@@ -135,23 +136,19 @@ async function addToList(env: Env, email: string): Promise<boolean> {
 // ---------------------------------------------------------------------------------------------------------------
 // The routes
 
-/** The Cache API key that marks an address as sent a confirmation in the last COOLDOWN_SECONDS (in this location). */
+/** The Cache API key that marks an inbox as sent a confirmation in the last COOLDOWN_SECONDS (in this location). */
 async function cooldownKey(env: Env, email: string): Promise<Request> {
-  return new Request(siteLink(env, `/__newsletter-cooldown/${await sha256Hex(`${env.NEWSLETTER_SECRET}:${email}`)}`));
+  return new Request(siteLink(env, `/__newsletter-cooldown/${await sha256Hex(`${env.NEWSLETTER_SECRET}:${inboxKey(email)}`)}`));
 }
 
 /** POST /api/subscribe, body { email: string, website?: string (honeypot) }. */
 async function subscribe(request: Request, env: Env): Promise<Response> {
-  let body: { email?: unknown; website?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400 });
-  }
+  const body = await jsonBody(request);
+  if (body instanceof Response) return body;
   // Hidden from people, so only bots fill it in. Pretend it worked.
-  if (body?.website) return Response.json({ ok: true });
+  if (body.website) return Response.json({ ok: true });
 
-  const email = normalizeEmail(body?.email);
+  const email = normalizeEmail(body.email);
   if (!email) return Response.json({ error: "That doesn't look like an email address." }, { status: 400 });
 
   if (env.NEWSLETTER_SIGNUP_LIMIT) {

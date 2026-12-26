@@ -4,16 +4,18 @@ import {
   CHANNELS_PATH,
   channelCountry,
   channelPath,
+  OPEN_CHANNELS,
   placeName,
   type ChannelCountry,
   type ChannelStatus,
   type LeaderboardResponse,
 } from "@/lib/channels";
-import { DEFAULT_NEWSLETTER_FROM, normalizeEmail } from "@/lib/newsletter";
+import { DEFAULT_NEWSLETTER_FROM, inboxKey, normalizeEmail } from "@/lib/newsletter";
 import { buttonPage, escapeHtml } from "./button-page";
 import type { Db } from "./db";
 import type { Env } from "./env";
 import { ipHash } from "./ip";
+import { jsonBody } from "./json-body";
 import { resend } from "./newsletter";
 import { sha256Hex, signToken, verifyToken } from "./token";
 import { recordSignup } from "./visit";
@@ -23,7 +25,7 @@ import { recordSignup } from "./visit";
 //   POST /api/channels/join          body { email, country, website? (honeypot) }: emails a confirm link (Resend).
 //                                    Nothing is stored until it's clicked, as with the newsletter.
 //   GET  /api/channels/confirm       the confirm link: checks the token and shows a page with a button.
-//   POST /api/channels/confirm       that button: saves the signup (one country per address; a new one moves the
+//   POST /api/channels/confirm       that button: saves the signup (one country per inbox; a new one moves the
 //                                    vote), and redirects to /channels/<country>?status=confirmed. The confirm that
 //                                    takes a country to CHANNEL_THRESHOLD emails REMOVAL_EMAIL, once.
 //   GET  /api/channels/leave         the leave link in every email: a page with a button, like confirm's.
@@ -42,6 +44,8 @@ const LEAVE_PURPOSE = "onlyhiring-channel-leave-v1";
 /** Leave links go in emails people keep, so they work for years. */
 const LEAVE_LINK_DAYS = 5 * 365;
 const COOLDOWN_SECONDS = 15 * 60;
+/** ...and one inbox at most this many in that time, whichever countries they're for. */
+const MAX_PER_INBOX = 3;
 const LEADERBOARD_SECONDS = 60;
 
 function siteLink(env: Env, path: string): string {
@@ -132,17 +136,16 @@ async function announceMilestone(env: Env, country: ChannelCountry, count: numbe
 
 /** POST /api/channels/join */
 async function join(request: Request, env: Env, db: Db): Promise<Response> {
-  let body: { email?: unknown; country?: unknown; website?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-  if (body?.website) return Response.json({ ok: true });
+  const body = await jsonBody(request);
+  if (body instanceof Response) return body;
+  if (body.website) return Response.json({ ok: true });
 
-  const country = channelCountry(body?.country);
+  const country = channelCountry(body.country);
   if (!country) return Response.json({ error: "Pick a country from the list." }, { status: 400 });
-  const email = normalizeEmail(body?.email);
+  if (OPEN_CHANNELS[country.slug]) {
+    return Response.json({ error: `${placeName(country)}'s channel is open already. Join it at ${siteLink(env, channelPath(country.slug))}` }, { status: 409 });
+  }
+  const email = normalizeEmail(body.email);
   if (!email) return Response.json({ error: "That doesn't look like an email address." }, { status: 400 });
 
   if (env.CHANNEL_SIGNUP_LIMIT) {
@@ -154,10 +157,22 @@ async function join(request: Request, env: Env, db: Db): Promise<Response> {
   const cache = caches.default;
   const key = new Request(siteLink(env, `/__channel-cooldown/${await sha256Hex(`${env.NEWSLETTER_SECRET}:${country.slug}:${email}`)}`));
   if (await cache.match(key)) return Response.json({ ok: true });
+  // The countries' emails together, so the form can't be used to flood someone's inbox. Kept with its own end time, since
+  // each email writes it again.
+  const inbox = inboxKey(email);
+  const inboxSent = new Request(siteLink(env, `/__channel-inbox/${await sha256Hex(`${env.NEWSLETTER_SECRET}:${inbox}`)}`));
+  const now = Date.now();
+  const earlier = (await (await cache.match(inboxSent))?.json().catch(() => null)) as { count: number; until: number } | null | undefined;
+  const sent = earlier && earlier.until > now ? earlier : { count: 0, until: now + COOLDOWN_SECONDS * 1000 };
+  if (sent.count >= MAX_PER_INBOX) return Response.json({ ok: true });
   if (!(await sendConfirmation(env, email, country))) {
     return Response.json({ error: "Couldn't send the confirmation email. Try again in a few minutes." }, { status: 502 });
   }
   await cache.put(key, new Response("sent", { headers: { "Cache-Control": `max-age=${COOLDOWN_SECONDS}` } }));
+  await cache.put(
+    inboxSent,
+    Response.json({ ...sent, count: sent.count + 1 }, { headers: { "Cache-Control": `max-age=${Math.ceil((sent.until - now) / 1000)}` } }),
+  );
   // Credited to the tagged link that brought the visitor, if one did (worker/visit.ts).
   await recordSignup(db, request.headers, "channel_signups");
   return Response.json({ ok: true });
@@ -179,10 +194,10 @@ async function confirm(request: Request, env: Env, db: Db): Promise<Response> {
 
   try {
     await db.query(
-      `INSERT INTO channel_signup (email, country) VALUES ($1, $2)
-       ON CONFLICT (email) DO UPDATE SET country = excluded.country, updated_at = now()
+      `INSERT INTO channel_signup (email, inbox, country) VALUES ($1, $2, $3)
+       ON CONFLICT (inbox) DO UPDATE SET email = excluded.email, country = excluded.country, updated_at = now()
        WHERE channel_signup.country <> excluded.country`,
-      [email, country.slug],
+      [email, inboxKey(email), country.slug],
     );
     const { rows } = await db.query<{ count: string }>("SELECT count(*) FROM channel_signup WHERE country = $1", [country.slug]);
     const count = Number(rows[0]?.count ?? 0);
@@ -226,7 +241,7 @@ async function leave(request: Request, env: Env, db: Db): Promise<Response> {
   const answer = (status: ChannelStatus, code: number) => (oneClick ? new Response(null, { status: code }) : redirect(env, CHANNELS_PATH, status));
   if (!email) return answer("invalid", 400);
   try {
-    await db.query("DELETE FROM channel_signup WHERE email = $1", [email]);
+    await db.query("DELETE FROM channel_signup WHERE inbox = $1", [inboxKey(email)]);
   } catch (error) {
     console.error("Channel signup couldn't be deleted", error);
     return answer("error", 503);

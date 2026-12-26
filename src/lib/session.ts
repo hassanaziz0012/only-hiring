@@ -9,7 +9,9 @@
 import { useSyncExternalStore } from "react";
 import { authClient } from "./auth-client";
 
-export const SESSION_HINT_KEY = "only-hiring:signed-in";
+const SESSION_HINT_KEY = "only-hiring:signed-in";
+/** The hint while the visitor is away signing in with Google (see markSignInStarted). */
+const PENDING = "pending";
 
 type AuthSession = ReturnType<typeof authClient.useSession>;
 /** `failed`: the session couldn't be fetched, so whether this browser is signed in isn't known. */
@@ -29,9 +31,11 @@ function notify() {
   listeners.forEach((listener) => listener());
 }
 
-function readHint(): boolean {
+/** Whether this browser was signed in last time the session loaded, or is on its way back from signing in. */
+export function signedInHint(): boolean {
   try {
-    return window.localStorage.getItem(SESSION_HINT_KEY) === "1";
+    const hint = window.localStorage.getItem(SESSION_HINT_KEY);
+    return hint === "1" || hint === PENDING;
   } catch {
     return false;
   }
@@ -39,7 +43,7 @@ function readHint(): boolean {
 
 /** Whether the session is being fetched. Starts from the signed-in hint. */
 export function sessionEnabled(): boolean {
-  if (enabled === null) enabled = readHint();
+  if (enabled === null) enabled = signedInHint();
   return enabled;
 }
 
@@ -57,11 +61,11 @@ export function enableSession() {
 /**
  * Remember, before leaving for Google, that the next page load should fetch the session. Only the hint is
  * set: fetching now would find no session, clear the hint, and the page after the redirect would skip the
- * fetch and look signed out.
+ * fetch and look signed out. For the same reason it isn't "1", which other open tabs take as signed in (see subscribe).
  */
 export function markSignInStarted() {
   try {
-    window.localStorage.setItem(SESSION_HINT_KEY, "1");
+    window.localStorage.setItem(SESSION_HINT_KEY, PENDING);
   } catch {}
 }
 

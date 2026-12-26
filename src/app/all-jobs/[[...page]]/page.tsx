@@ -27,7 +27,7 @@ const pageCount = (n: number) => Math.max(1, Math.ceil(n / ARCHIVE_PAGE_SIZE));
 /** [] is page 1; ["2"] is page 2. Anything else, including "1", is not a page. */
 function pageNumber(segments: string[] | undefined, pages: number): number | null {
   if (!segments || segments.length === 0) return 1;
-  if (segments.length > 1 || !/^[2-9]\d*$/.test(segments[0])) return null;
+  if (segments.length > 1 || !/^(?:[2-9]|[1-9]\d+)$/.test(segments[0])) return null;
   const n = Number(segments[0]);
   return n <= pages ? n : null;
 }

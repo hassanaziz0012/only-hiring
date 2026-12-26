@@ -31,6 +31,9 @@ let cachedSet: ReadonlySet<string> = EMPTY;
 /** Set while signed in and the account's marks have loaded. */
 let account: { userId: string; ids: ReadonlySet<string> } | null = null;
 let connecting: string | null = null;
+/** The saved copy of the account's marks, shown while the account itself can't be reached (see showSavedMarks). */
+let saved: ReadonlySet<string> = EMPTY;
+let shownBoth: { local: ReadonlySet<string>; saved: ReadonlySet<string>; ids: ReadonlySet<string> } | null = null;
 
 function notify() {
   listeners.forEach((listener) => listener());
@@ -60,10 +63,11 @@ function writeRaw(raw: string | null) {
 
 type AccountCache = { userId: string; ids: string[]; at: number };
 
-function readAccountCache(userId: string): AccountCache | null {
+/** The copy for `userId`, or whoever's it is when that isn't known. */
+function readAccountCache(userId?: string): AccountCache | null {
   try {
     const value = JSON.parse(window.localStorage.getItem(ACCOUNT_KEY) ?? "null") as AccountCache | null;
-    if (value?.userId !== userId || !Array.isArray(value.ids) || typeof value.at !== "number") return null;
+    if (!value || (userId !== undefined && value.userId !== userId) || !Array.isArray(value.ids) || typeof value.at !== "number") return null;
     return value;
   } catch {
     return null;
@@ -103,30 +107,36 @@ function localSnapshot(): ReadonlySet<string> {
 }
 
 function getSnapshot(): ReadonlySet<string> {
-  return account ? account.ids : localSnapshot();
+  if (account) return account.ids;
+  const local = localSnapshot();
+  if (!saved.size) return local;
+  if (shownBoth?.local !== local || shownBoth.saved !== saved) shownBoth = { local, saved, ids: new Set([...local, ...saved]) };
+  return shownBoth.ids;
 }
 
 function getServerSnapshot(): ReadonlySet<string> {
   return EMPTY;
 }
 
-function subscribe(onChange: () => void) {
-  listeners.add(onChange);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY || event.key === null) onChange();
-    // Marked or unmarked in another tab of the same account.
-    if (event.key === ACCOUNT_KEY && account) {
-      const cache = readAccountCache(account.userId);
-      if (cache) {
-        account = { userId: account.userId, ids: new Set(cache.ids) };
-        notify();
-      }
+function onStorage(event: StorageEvent) {
+  if (event.key === KEY || event.key === null) notify();
+  // Marked or unmarked in another tab of the same account.
+  if (event.key === ACCOUNT_KEY && account) {
+    const cache = readAccountCache(account.userId);
+    if (cache) {
+      account = { userId: account.userId, ids: new Set(cache.ids) };
+      notify();
     }
-  };
-  window.addEventListener("storage", onStorage);
+  }
+}
+
+// Every card on the board subscribes, so they share one storage listener.
+function subscribe(onChange: () => void) {
+  if (!listeners.size) window.addEventListener("storage", onStorage);
+  listeners.add(onChange);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener("storage", onStorage);
+    if (!listeners.size) window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -187,9 +197,18 @@ export function setApplied(id: string, applied: boolean) {
     return;
   }
 
-  writeRaw(JSON.stringify([...next]));
+  // `next` minus what only the account has: those marks aren't this browser's, and would be merged back into the account.
+  writeRaw(JSON.stringify([...next].filter((mark) => mark === id || localSnapshot().has(mark))));
+  if (!applied && saved.has(id)) saved = new Set([...saved].filter((mark) => mark !== id));
   notify();
   if (applied) promptSignUp();
+}
+
+/** When the session or the account can't be loaded: show the marks as last saved, next to any made meanwhile. */
+export function showSavedMarks() {
+  if (account) return;
+  saved = new Set(readAccountCache()?.ids);
+  notify();
 }
 
 /** Switch to the account's marks, first merging in the ones saved in this browser. */
@@ -213,8 +232,9 @@ export async function connectAccount(userId: string) {
     if (late.length) postAccountApplied(userId, { add: late }).catch(console.error);
     notify();
   } catch (error) {
-    // Keep using this browser's marks; the next session change tries again.
+    // Keep using this browser's marks, and the account's saved ones; the next session change tries again.
     console.error(error);
+    showSavedMarks();
   } finally {
     if (connecting === userId) connecting = null;
   }
@@ -224,7 +244,8 @@ export async function connectAccount(userId: string) {
 export function disconnectAccount() {
   connecting = null;
   clearAccountCache();
-  if (!account) return;
+  if (!account && !saved.size) return;
   account = null;
+  saved = EMPTY;
   notify();
 }

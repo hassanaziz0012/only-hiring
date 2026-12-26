@@ -5,9 +5,11 @@ import { expect, test } from "@playwright/test";
 import { toApiJob, toApiJobDetail } from "../src/lib/api";
 import { regionIncludes } from "../src/lib/categories";
 import { COUNTRIES } from "../src/lib/countries";
+import { isAdultText } from "../src/lib/adult";
 import { buildFeed } from "../src/lib/feed";
 import { parseJobRow, type Job } from "../src/lib/jobs";
 import { renderJob, renderSearch, searchInput, searchJobs } from "../src/lib/mcp";
+import { inboxKey, normalizeEmail } from "../src/lib/newsletter";
 import { checkOffer, type ScamSignId } from "../src/lib/scam-rules";
 import { sampleJobs, SAMPLE_JOBS } from "./sample-jobs";
 
@@ -21,6 +23,9 @@ for (const text of [
   "We will never, ever ask you to pay a fee.",
   "We never ask you to share logins, pay a deposit or buy crypto.",
   "We don't ask for a passport, bank details or card number.",
+  "No need to pay a registration fee.",
+  "Paid weekly, without having to send your passport.",
+  "There is no fee and nobody will ask for your bank details.",
 ]) {
   test(`negated: ${text}`, () => {
     for (const id of ["fee", "idUpfront", "rentAccount"] as ScamSignId[]) expect(signs(text)).not.toContain(id);
@@ -35,6 +40,16 @@ for (const [text, id] of [
   ["Like youtube videos and get $5 each", "taskScam"],
   ["Rate hotels, $2 per review", "taskScam"],
   ["$500 daily", "tooGood"],
+  ["Buy an Apple gift card and send us the code", "giftCard"],
+  ["Send us a photo of your ID", "idUpfront"],
+  ["Send your ID and bank details", "idUpfront"],
+  ["Rent me your LinkedIn account for $50 a week", "rentAccount"],
+  ["Like and subscribe to YouTube channels and get paid $2 per like", "taskScam"],
+  ["Get paid to like and comment on posts, $5 each", "taskScam"],
+  ["Pay $30 to get started", "fee"],
+  ["No experience needed and only a $10 registration fee", "fee"],
+  ["Without delay pay the registration fee", "fee"],
+  ["Hiring now. Apply today, spots open.", "vague"],
 ] as const) {
   test(`flagged as ${id}: ${text}`, () => expect(signs(text)).toContain(id));
 }
@@ -46,10 +61,15 @@ for (const text of [
   "We'd like videos edited for our cooking channel, $50 each.",
   "Manage Google Ads with a $500 daily budget.",
   "Follow our pages, then redesign them. Prepaid through Upwork.",
+  "Social media manager to like and comment on posts as our brand, paid $400 a month.",
+  "We pay $30 to get started on the logo.",
+  "Design a gift card for our shop, $40.",
 ]) {
   test(`ordinary job: ${text}`, () => {
     expect(signs(text)).not.toContain("taskScam");
     expect(signs(text)).not.toContain("tooGood");
+    expect(signs(text)).not.toContain("fee");
+    expect(signs(text)).not.toContain("giftCard");
   });
 }
 
@@ -105,4 +125,31 @@ test("the feed lists no expired job and no character XML forbids", () => {
 test("the Philippines page takes jobs that name the country without \"the\"", () => {
   const place = COUNTRIES.find((c) => c.slug === "philippines")!.place!;
   for (const region of ["Manila, Philippines", "Philippines only", "the Philippines"]) expect(regionIncludes(place, region), region).toBe(true);
+});
+
+test("a post that rules out NSFW work isn't adult, one that includes it is", () => {
+  for (const text of ["SFW only, no NSFW", "A non-NSFW comic", "with no NSFW content"]) expect(isAdultText(text), text).toBe(false);
+  for (const text of ["NSFW commission", "SFW and NSFW versions", "No NSFW on the cover, but the comic is NSFW"]) expect(isAdultText(text), text).toBe(true);
+});
+
+test("an assistant's region search knows a country's other names and wider regions", () => {
+  const open = (asked: string, ...regions: string[]) => {
+    const listed = toApiJob(job({ work_mode: "remote", remote_scope: "restricted", remote_regions: regions, location: null }), NOW.getTime(), BASE);
+    return searchJobs([listed], searchInput.parse({ region: asked }), NOW.getTime()).length === 1;
+  };
+  for (const [asked, region] of [
+    ["United States", "US"], ["usa", "US"], ["United Kingdom", "UK"], ["Germany", "EU"], ["Germany", "Europe"], ["Pakistan", "APAC"],
+    ["Pakistan", "Lahore, Pakistan"], ["Brazil", "Latin America"], ["EU", "EU"], ["Germany", "Outside the US"], ["Japan", "Japan"],
+  ]) expect(open(asked, region), `${asked} in ${region}`).toBe(true);
+  for (const [asked, region] of [
+    ["United States", "Outside the US"], ["United States", "Latin America"], ["United Kingdom", "EU"], ["US", "Australia"], ["India", "EU"],
+  ]) expect(open(asked, region), `${asked} in ${region}`).toBe(false);
+});
+
+test("spellings of one inbox are told apart from other people's", () => {
+  expect(inboxKey("me+1@gmail.com")).toBe("me@gmail.com");
+  expect(inboxKey("m.e+x@googlemail.com")).toBe("me@gmail.com");
+  expect(inboxKey("m.e+x@example.com")).toBe("m.e@example.com");
+  for (const text of ["<v@x.com>", "a<v@x.com>", "a,b@x.com"]) expect(normalizeEmail(text), text).toBeNull();
+  expect(normalizeEmail(" O'Neil+jobs@X.com ")).toBe("o'neil+jobs@x.com");
 });

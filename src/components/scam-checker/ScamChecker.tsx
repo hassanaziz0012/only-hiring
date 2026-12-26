@@ -216,6 +216,8 @@ function Result({ result }: { result: CheckResult }) {
 export function ScamChecker({ autoFocus = false }: { autoFocus?: boolean }) {
   const [text, setText] = useState("");
   const [result, setResult] = useState<CheckResult | null>(null);
+  // One per check, so a new result starts without the last one's "Link copied".
+  const [checks, setChecks] = useState(0);
   const [error, setError] = useState("");
   const resultRef = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -229,6 +231,7 @@ export function ScamChecker({ autoFocus = false }: { autoFocus?: boolean }) {
     setError("");
     const checked = checkOffer(value);
     setResult(checked);
+    setChecks((n) => n + 1);
     track("scam_check", { score: checked.score, signs: checked.found.length, classic: checked.classic });
     requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
@@ -298,7 +301,7 @@ export function ScamChecker({ autoFocus = false }: { autoFocus?: boolean }) {
         </div>
       </form>
       <div ref={resultRef} aria-live="polite" className="scroll-mt-6">
-        {result && <Result result={result} />}
+        {result && <Result key={checks} result={result} />}
       </div>
     </div>
   );

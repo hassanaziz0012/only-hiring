@@ -1,6 +1,7 @@
 import { sessionUserId } from "./auth";
 import type { Db } from "./db";
 import type { Env } from "./env";
+import { jsonBody } from "./json-body";
 
 // /api/activity: how a signed-in user uses the site, added to their row in user_activity for the day (db/schema.sql).
 // The browser batches the counts (src/lib/activity.ts) and sends them when the tab is hidden, and at most every few
@@ -46,15 +47,11 @@ export async function activity(request: Request, env: Env, db: Db): Promise<Resp
   const userId = await sessionUserId(env, request.headers);
   if (!userId) return Response.json({ error: "Not signed in" }, { status: 401 });
 
-  let body: { day?: unknown; seconds?: unknown; views?: unknown; visits?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-  const seconds = count(body?.seconds, MAX_SECONDS);
-  const views = count(body?.views, MAX_VIEWS);
-  const visits = count(body?.visits, MAX_VISITS);
+  const body = await jsonBody(request);
+  if (body instanceof Response) return body;
+  const seconds = count(body.seconds, MAX_SECONDS);
+  const views = count(body.views, MAX_VIEWS);
+  const visits = count(body.visits, MAX_VISITS);
   if (!seconds && !views && !visits) return new Response(null, { status: 204 });
 
   try {
@@ -66,7 +63,7 @@ export async function activity(request: Request, env: Env, db: Db): Promise<Resp
              page_views = user_activity.page_views + excluded.page_views,
              active_seconds = least(user_activity.active_seconds + excluded.active_seconds, ${DAY_SECONDS}),
              last_seen_at = now()`,
-      [userId, activityDay(body?.day), visits, views, seconds],
+      [userId, activityDay(body.day), visits, views, seconds],
     );
   } catch (error) {
     // The session cookie can outlive the account (deleted on another device). foreign_key_violation.

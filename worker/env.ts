@@ -20,6 +20,8 @@ export interface Env {
   CHANNEL_SIGNUP_LIMIT?: RateLimit;
   /** Tagged visits (/api/visit, worker/visit.ts) counted per IP, per minute. Missing in tests that don't configure it. */
   VISIT_LIMIT?: RateLimit;
+  /** Feedback messages (worker/feedback.ts) per IP, per minute, on top of its hourly limit. */
+  FEEDBACK_LIMIT?: RateLimit;
 
   // Secrets
   /** Accounts database (users, sessions, applied marks, activity, feedback, job reports, country channel signups). Newsletter subscribers aren't in it: they're Resend contacts. Tables in db/schema.sql. */

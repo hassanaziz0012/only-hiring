@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { markSubscribed } from "@/lib/newsletter-prompt";
 import { track } from "@/lib/track";
+import { useFocusWhenShown } from "../focus";
 
 export type SignupSource = "popup" | "board" | "remote" | "page";
 
@@ -45,6 +46,7 @@ export function NewsletterForm({
   const { signup, setSignup, draft } = memory ?? own;
   const { status, error, sentTo } = signup;
   const ids = useId();
+  const sentRef = useFocusWhenShown<HTMLParagraphElement>(status === "sent");
   const emailRef = useRef<HTMLInputElement>(null);
 
   // Hand the email over from the form being removed to the one replacing it. Both happen in the same commit, so the
@@ -93,7 +95,7 @@ export function NewsletterForm({
 
   if (status === "sent") {
     return (
-      <p role="status" className="mt-4">
+      <p ref={sentRef} tabIndex={-1} role="status" className="mt-4 outline-none">
         <strong>Almost done.</strong> We sent a link to <span className="break-words font-bold">{sentTo}</span>. Click it
         to confirm, and the weekly email starts with the next one.
       </p>

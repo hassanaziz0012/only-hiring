@@ -62,6 +62,7 @@ export function JobReport({ jobId }: { jobId: string }) {
 
   // A tap on the marked report withdraws it; a tap on another one replaces it (the Worker drops the old row).
   async function toggle(reason: ReportReason) {
+    if (sending) return;
     const withdraw = reported === reason;
     const replaced = withdraw ? null : reported;
     setSending(reason);
@@ -101,9 +102,10 @@ export function JobReport({ jobId }: { jobId: string }) {
               key={reason}
               type="button"
               aria-pressed={done}
-              disabled={sending !== null}
+              // Not disabled, which would take the keyboard focus away.
+              aria-disabled={sending !== null}
               onClick={() => toggle(reason)}
-              className={`inline-flex min-h-11 items-center gap-1.5 px-3 text-small font-bold transition-colors duration-150 disabled:cursor-wait disabled:opacity-60 ${
+              className={`inline-flex min-h-11 items-center gap-1.5 px-3 text-small font-bold transition-colors duration-150 aria-disabled:cursor-wait aria-disabled:opacity-60 ${
                 done ? "bg-ink text-ground hover:opacity-85" : "shadow-[inset_0_0_0_2px_currentColor] hover:bg-surface"
               }`}
             >

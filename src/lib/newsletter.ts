@@ -25,9 +25,24 @@ export const NEWSLETTER_PITCH =
 /** How long a confirm link works. Nothing is stored until it's clicked, so an old link simply stops working. */
 export const CONFIRM_LINK_DAYS = 7;
 
-/** Trimmed and lowercased, or null when it isn't shaped like an email address. */
+/**
+ * Trimmed and lowercased, or null when it isn't shaped like an email address. The punctuation it refuses is only used in
+ * "Name <a@b.c>" and in lists, which would be more ways to write one address.
+ */
 export function normalizeEmail(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const email = value.trim().toLowerCase();
-  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+  return email.length <= 254 && /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/.test(email) ? email : null;
+}
+
+/**
+ * The inbox a normalized address is delivered to, to tell one person's spellings of it apart from other people: without
+ * "+anything", and for Gmail without the dots. Only for comparing; emails go to the address as it was given.
+ */
+export function inboxKey(email: string): string {
+  const at = email.lastIndexOf("@");
+  const domain = email.slice(at + 1);
+  const gmail = domain === "gmail.com" || domain === "googlemail.com";
+  const name = email.slice(0, at).replace(/(?!^)\+.*$/, "");
+  return gmail ? `${name.replaceAll(".", "")}@gmail.com` : `${name}@${domain}`;
 }

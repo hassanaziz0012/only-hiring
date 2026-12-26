@@ -205,11 +205,13 @@ export function JobBoard({ preview, fetchedAt, hubs }: { preview: BoardPreview; 
   const listed = showingNew ? newVisible : view.visible;
   const groups = useMemo(() => groupJobs(listed, filters.sort, now, timeZone), [listed, filters.sort, now, timeZone]);
   // How many cards are drawn. Back to the first page whenever the filters or sort change.
-  const [paging, setPaging] = useState({ filters, size: PAGE_SIZE });
-  const size = paging.filters === filters ? paging.size : PAGE_SIZE;
+  // Never fewer than the page came with, and "more" adds to what's drawn.
+  const firstPage = Math.max(PAGE_SIZE, preview.jobs.length);
+  const [paging, setPaging] = useState({ filters, size: firstPage });
+  const size = paging.filters === filters ? paging.size : firstPage;
   const showMore = () => startTransition(() => setPaging({ filters, size: size + PAGE_SIZE }));
   const shown = useMemo(() => {
-    let left = Math.max(size, preview.jobs.length);
+    let left = size;
     const out: typeof groups = [];
     for (const group of groups) {
       if (left <= 0) break;
@@ -217,7 +219,7 @@ export function JobBoard({ preview, fetchedAt, hubs }: { preview: BoardPreview; 
       left -= group.jobs.length;
     }
     return out;
-  }, [groups, size, preview.jobs.length]);
+  }, [groups, size]);
   const newsletter = useSignupMemory();
   // The newsletter box goes after the fifth job drawn (or the last, on a shorter list): [group, job] index.
   const boxAt = useMemo(() => {

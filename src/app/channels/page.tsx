@@ -6,7 +6,7 @@ import { Leaderboard } from "@/components/channels/Leaderboard";
 import { ProseSection } from "@/components/ProseSection";
 import { SiteHeader } from "@/components/SiteHeader";
 import { REMOTE } from "@/lib/categories";
-import { CHANNEL_COUNTRIES, CHANNEL_THRESHOLD, CHANNELS_PATH } from "@/lib/channels";
+import { CHANNEL_COUNTRIES, CHANNEL_THRESHOLD, CHANNELS_PATH, OPEN_CHANNELS } from "@/lib/channels";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
 import { SITE_NAME } from "@/lib/site";
 
@@ -37,7 +37,7 @@ export default function ChannelsPage() {
           <h2 id="vote-title" className="text-lead font-bold tracking-tight">
             Vote for your country
           </h2>
-          <ChannelSignup countries={CHANNEL_COUNTRIES} source="channels" fieldClassName="bg-ground" />
+          <ChannelSignup countries={CHANNEL_COUNTRIES.filter((c) => !OPEN_CHANNELS[c.slug])} source="channels" fieldClassName="bg-ground" />
         </section>
 
         <section className="mt-14 md:mt-20" aria-labelledby="board-title">

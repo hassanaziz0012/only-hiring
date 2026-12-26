@@ -235,7 +235,7 @@ const PROFILES: Omit<SubredditProfile, "slug">[] = [
     group: "tech",
     blurb: "A small developer board with web and software jobs from many countries, often local rather than remote.",
     about: [
-      "r/devjobs is small but focused: nearly every post we read was hiring. Posts are flaired Hiring and range from freelance web builds to full-time roles.",
+      "r/devjobs is small but focused: most posts we read were hiring. Posts are flaired Hiring and range from freelance web builds to full-time roles.",
       "It's more international than most: the posts we read were for jobs in India, Japan and Nigeria as well as remote work, with pay in rupees, taka and dollars. Several ask you to apply by email.",
     ],
     tips: [
@@ -400,6 +400,64 @@ const PROFILES: Omit<SubredditProfile, "slug">[] = [
       "Agree on how many concepts and revisions the budget covers.",
     ],
     related: ["HungryArtists", "gameDevClassifieds", "forhire"],
+  },
+  {
+    name: "artcommissions",
+    group: "creative",
+    blurb: "Paid art commissions, mostly characters and original designs, usually with the budget in the title.",
+    about: [
+      "r/artcommissions is a commissions board much like r/HungryArtists: people post what they want drawn, and artists reply. Hiring posts are tagged [Hiring] and flaired Patron, and most put a budget in the title.",
+      "Original characters are the most common request, then fan art, fantasy pieces, comics and the odd logo or short animation. Nearly every post is a fixed-price project, from about $20 for a small piece to a few hundred dollars.",
+    ],
+    tips: [
+      "Reply with two or three pieces in the style the post asks for. Many posts link a reference.",
+      "Budgets are often a range. Say what you'd do at each end of it before you start.",
+      "Ask for part of the payment up front, and agree on the number of revisions.",
+    ],
+    related: ["HungryArtists", "Artistsforhire", "DesignJobs"],
+  },
+  {
+    name: "Artistsforhire",
+    group: "creative",
+    blurb: "A small art board: commissions, portraits, logos and design. Few posts, but most are real requests.",
+    about: [
+      "r/Artistsforhire is quiet, but most of the posts we read were people looking for an artist, tagged [Hiring].",
+      "The requests are mixed: character art, family and pet portraits, logos and posters, interface design and some physical work like resin pieces. About half name a budget.",
+    ],
+    tips: [
+      "Many posts leave out the budget, so ask for it, or send a quote, before you sketch anything.",
+      "Posts flaired Position Filled are closed.",
+    ],
+    related: ["artcommissions", "HungryArtists", "DesignJobs"],
+  },
+  {
+    name: "HireAnEditor",
+    group: "creative",
+    blurb: "Video editing work: reels, YouTube and long-form. Many posts are editors looking for clients.",
+    about: [
+      "r/HireAnEditor is for video editors and the people who need one. Most posts are editors advertising themselves, which we skip.",
+      "The hiring posts are mostly for short-form clips and reels, then YouTube videos, gaming edits, ads and travel videos. Pay is often per video or a monthly retainer, and a fair share of posts name no figure.",
+    ],
+    tips: [
+      "Work out the pay per finished minute before you accept a per-video price.",
+      "Be careful with pay that depends on views or on commission. You carry the risk if the videos don't perform.",
+      "Ask who provides the raw footage, the music and the captions, and how many revisions are included.",
+    ],
+    related: ["gameDevClassifieds", "forhire", "slavelabour"],
+  },
+  {
+    name: "VoiceActing",
+    group: "creative",
+    blurb: "Mostly voice actors talking shop, with a few paid roles for games, animation and audiobooks.",
+    about: [
+      "r/VoiceActing is a community for voice actors first. Most posts are questions, demos and advice, and only a few are paid work, often tagged [PAID].",
+      "The paid roles we read were for indie games, animated series, audiobooks and short clips, priced per project or per word. Most ask for a certain accent, age or type of voice.",
+    ],
+    tips: [
+      "Send a short demo in the voice the post asks for, not a general reel.",
+      "Ask where the recording will be used and for how long. An advert is worth more than a small game.",
+    ],
+    related: ["gameDevClassifieds", "slavelabour", "forhire"],
   },
 ];
 

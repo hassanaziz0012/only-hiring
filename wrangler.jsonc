@@ -25,11 +25,13 @@
   // location, and approximate, which is fine for keeping a bot from mailing confirm links to a list of addresses.
   // namespace_id is any number not used by another rate limiter in the account.
   // CHANNEL_SIGNUP_LIMIT is the same for the country channels' signups (worker/channels.ts). VISIT_LIMIT caps the
-  // tagged visits one address can count (worker/visit.ts); a browser sends one per visit.
+  // tagged visits one address can count (worker/visit.ts); a browser sends one per visit. FEEDBACK_LIMIT stops a burst
+  // of feedback that its own hourly count would miss (worker/feedback.ts).
   "ratelimits": [
     { "name": "NEWSLETTER_SIGNUP_LIMIT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
     { "name": "CHANNEL_SIGNUP_LIMIT", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } },
     { "name": "VISIT_LIMIT", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
+    { "name": "FEEDBACK_LIMIT", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } },
   ],
   "vars": {
     "SITE_URL": "https://onlyhiring.hassandev.me",
@@ -58,6 +60,7 @@
         { "name": "NEWSLETTER_SIGNUP_LIMIT", "namespace_id": "2001", "simple": { "limit": 5, "period": 60 } },
         { "name": "CHANNEL_SIGNUP_LIMIT", "namespace_id": "2002", "simple": { "limit": 5, "period": 60 } },
         { "name": "VISIT_LIMIT", "namespace_id": "2003", "simple": { "limit": 10, "period": 60 } },
+        { "name": "FEEDBACK_LIMIT", "namespace_id": "2004", "simple": { "limit": 10, "period": 60 } },
       ],
       "vars": {
         "SITE_URL": "https://onlyhiring-test.hassanaziz0012.workers.dev",

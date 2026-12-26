@@ -78,7 +78,7 @@ const PICKS = [
   {
     need: "Quick paid tasks",
     subs: ["slavelabour", "DoneDirtCheap"],
-    why: "Jobs that take an hour or two. The pay is low, but nearly every post is a real task.",
+    why: "Jobs that take an hour or two. The pay is low, but most posts are real tasks.",
   },
   {
     need: "Art and illustration",
@@ -205,7 +205,7 @@ export default async function BestSubredditsPage() {
     },
     {
       q: "Where do I find remote developer jobs on Reddit?",
-      a: "r/devjobs, r/remotejs and r/remotepython are small, but most of their posts are real jobs. r/developerjobs and r/softwareengineerjobs are bigger, but most of their posts are questions and career talk rather than hiring. r/MachineLearningJobs has well-paid AI training and evaluation contracts.",
+      a: "r/devjobs, r/remotejs and r/remotepython are small, but a bigger share of their posts are real jobs. r/developerjobs and r/softwareengineerjobs are bigger, but most of their posts are questions and career talk rather than hiring. r/MachineLearningJobs has well-paid AI training and evaluation contracts.",
     },
     {
       q: "Is there a subreddit for remote jobs that hire worldwide?",

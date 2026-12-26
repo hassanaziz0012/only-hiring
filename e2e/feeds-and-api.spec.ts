@@ -26,6 +26,13 @@ const safeWebHybrid = job(SAMPLE_JOBS.safeWebHybrid.id);
 /** Hybrid design. */
 const safeHybrid = job(SAMPLE_JOBS.safeHybrid.id);
 
+test("a feed reader that has the newest feed is told so", async ({ request }) => {
+  const first = await request.get("/feed.xml");
+  const etag = first.headers().etag;
+  expect(etag).toBeTruthy();
+  expect((await request.get("/feed.xml", { headers: { "If-None-Match": etag } })).status()).toBe(304);
+});
+
 /**
  * Fetches a feed and parses it with the browser's XML parser, which rejects anything malformed. Checks it's RSS 2.0
  * with a titled channel, and returns each item's job path (from its guid) and title.
