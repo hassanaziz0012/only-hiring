@@ -21,7 +21,7 @@ test.beforeEach(async ({ context }, testInfo) => {
 type FeedbackRow = { message: string; reply_email: string | null; emailed: boolean };
 type FeedbackEmail = { text?: string; reply_to?: string };
 
-const messageBox = (page: Page) => dialog(page).getByRole("textbox", { name: "Your feedback" });
+const messageBox = (page: Page) => dialog(page).getByRole("textbox", { name: "What should I fix or improve on the website?" });
 const emailBox = (page: Page) => dialog(page).getByRole("textbox", { name: /^Email/ });
 const sendButton = (page: Page) => dialog(page).getByRole("button", { name: "Send feedback" });
 const thanks = (page: Page) => dialog(page).getByRole("heading", { name: /Thanks/ });
@@ -134,6 +134,27 @@ test("the dialog doesn't open by itself after feedback was sent", async ({ page 
   // Well past the active time it waits for.
   await page.clock.runFor(60_000);
   await expect(dialog(page)).toBeHidden();
+});
+
+test("the dialog says it isn't for applying, and never opens by itself on a job's page", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("oh-feedback-prompted-at"));
+  await page.clock.install();
+  await page.goto("/jobs/e2etest1");
+  // Hydrated once the menu button works, so the timer is running.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Feedback", exact: true }).click();
+    await expect(messageBox(page)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(dialog(page)).toContainText("Don't apply for jobs here.");
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(120_000);
+  await expect(dialog(page)).toBeHidden();
+
+  // The time counted, so another page asks.
+  await page.goto("/about");
+  await page.clock.runFor(5_000);
+  await expect(dialog(page).getByRole("heading", { name: /How's this website working/ })).toBeVisible();
+  await expect(dialog(page)).toContainText("Don't apply for jobs here.");
 });
 
 test("messages sent all at once don't get past the limit", async ({ request }) => {

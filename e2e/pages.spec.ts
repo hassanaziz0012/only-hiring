@@ -59,7 +59,7 @@ for (const { kind, path, heading } of PAGES) {
     await expect(async () => {
       if (await failed.isVisible()) return;
       await page.getByRole("button", { name: "Feedback", exact: true }).click({ timeout: 1000 });
-      await expect(page.getByRole("dialog", { name: "Send feedback" })).toBeVisible({ timeout: 1000 });
+      await expect(page.getByRole("dialog", { name: "Feedback on this website" })).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20_000 });
     await page.keyboard.press("Escape");
 

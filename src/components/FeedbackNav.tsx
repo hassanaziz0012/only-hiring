@@ -38,6 +38,12 @@ function markPrompted() {
   } catch {}
 }
 
+/**
+ * Never asked on a job's page: someone there is about to apply, and takes a message box that opens by itself for the
+ * application form. The time spent there still counts, so the question comes on another page.
+ */
+const onJobPage = () => window.location.pathname.startsWith("/jobs/");
+
 /** Asked, or sent feedback, within the cooldown. Throws if storage is unavailable. */
 function recentlyPrompted(): boolean {
   const last = Number(localStorage.getItem(PROMPTED_KEY));
@@ -101,6 +107,7 @@ export function FeedbackDialog() {
         active += 1000;
       }
       if (!force && active < ACTIVE_THRESHOLD_MS) return;
+      if (onJobPage()) return;
       if (feedbackOpen || document.querySelector("dialog[open]")) return; // retry next tick
       // Checked again: feedback may have been sent since the page loaded, here or in another tab.
       if (!force && recentlyPrompted()) {
@@ -131,6 +138,7 @@ export function FeedbackDialog() {
       ref={dialogRef}
       className="modal"
       aria-labelledby="feedback-title"
+      aria-describedby="feedback-not-applying"
       onClose={() => setFeedbackOpen(false)}
       {...backdrop}
     >
@@ -195,14 +203,21 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
     <>
       <div className="flex items-start justify-between gap-4">
         <h2 id="feedback-title" className="text-lead font-bold tracking-tight">
-          {auto ? `Got a minute? How's ${SITE_NAME} working for you?` : "Send feedback"}
+          {auto ? "Got a minute? How's this website working for you?" : "Feedback on this website"}
         </h2>
         <CloseButton onClose={onClose} />
       </div>
 
+      {/* Applicants have sent their pitch here, taking this for the employer's inbox. */}
+      <p id="feedback-not-applying" className="mt-4 bg-mint p-3 text-mint-ink">
+        <strong>Don&apos;t apply for jobs here.</strong> {SITE_NAME} only lists jobs other people posted on Reddit, and
+        they won&apos;t see this message. To apply, press &ldquo;View on Reddit&rdquo; on the job and contact the poster
+        there.
+      </p>
+
       <form className="mt-6 space-y-4" onSubmit={submit}>
         <label className="block" htmlFor={`${ids}-message`}>
-          <span className="font-bold">Your feedback</span>
+          <span className="font-bold">What should I fix or improve on the website?</span>
           <textarea
             id={`${ids}-message`}
             name="message"
@@ -215,7 +230,7 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
         </label>
         <label className="block" htmlFor={`${ids}-email`}>
           <span className="font-bold">Email</span>
-          <span className="text-small text-muted"> (optional, if you&apos;d like a reply)</span>
+          <span className="text-small text-muted"> (optional, if you&apos;d like a reply about the website)</span>
           <input
             id={`${ids}-email`}
             name="email"
@@ -232,8 +247,8 @@ function FeedbackForm({ onClose, auto }: { onClose: () => void; auto: boolean })
           {error}
         </p>
         <p className="text-small text-muted">
-          This is a new app, and I&apos;m looking for as much honest feedback as possible. Feel free to share
-          any suggestions you have. Thank you so much for using it!
+          This is a new website, and I&apos;m looking for as much honest feedback on it as possible. Thank you so much
+          for using it!
         </p>
         <button type="submit" className="btn w-full" disabled={status === "sending"}>
           {status === "sending" ? "Sending…" : "Send feedback"}
