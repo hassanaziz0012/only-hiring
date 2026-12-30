@@ -1,5 +1,6 @@
 // Queueing finished videos (scripts/video/mascot.mjs fill and post) against a fake Buffer and a throwaway .videos
-// folder. It needs no browser, Worker or real video: any bytes will do.
+// folder. It needs no browser, Worker or real video: any bytes will do. Videos only go to Instagram for now; YouTube
+// stands in for a second platform here, to test posting to more than one.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -52,7 +53,7 @@ class Fixture {
   }
 
   channels(...paused: string[]) {
-    writeFileSync(join(this.root, ".videos/channels.json"), JSON.stringify({ tiktok: "tt", instagram: "ig", paused }));
+    writeFileSync(join(this.root, ".videos/channels.json"), JSON.stringify({ youtube: "yt", instagram: "ig", paused }));
   }
 
   /** An approved video, unless the state says otherwise. */
@@ -94,7 +95,7 @@ class Fixture {
     if (query.includes("organizations")) return [200, { data: { account: { organizations: [{ id: "org", limits: { scheduledPosts: 10 } }] } } }];
     if (query.includes("channels(")) {
       const channel = (id: string, service: string) => ({ id, service, name: "onlyhiringjobs", isDisconnected: false });
-      return [200, { data: { channels: [channel("ig", "instagram"), channel("tt", "tiktok"), channel("other", "instagram")] } }];
+      return [200, { data: { channels: [channel("ig", "instagram"), channel("yt", "youtube"), channel("other", "instagram")] } }];
     }
     if (query.includes("posts(")) {
       const { channelIds, status, createdAt } = variables.i.filter;
@@ -143,10 +144,10 @@ test("fill queues approved videos on both platforms, oldest approval first, two 
 
   const { code, out } = await fx.run("fill");
   expect(code).toBe(0);
-  expect(out).toContain("room left: tiktok 7 of 10, instagram 7 of 10");
-  expect(fx.made("b-first")).toEqual([["tt", one], ["ig", one]]);
-  expect(fx.made("a-second")).toEqual([["tt", two], ["ig", two]]);
-  expect(fx.made("c-third")).toEqual([["tt", three], ["ig", three]]);
+  expect(out).toContain("room left: youtube 7 of 10, instagram 7 of 10");
+  expect(fx.made("b-first")).toEqual([["yt", one], ["ig", one]]);
+  expect(fx.made("a-second")).toEqual([["yt", two], ["ig", two]]);
+  expect(fx.made("c-third")).toEqual([["yt", three], ["ig", three]]);
   expect(fx.made("unapproved")).toEqual([]);
   expect(fx.uploads).toBe(3);
 
@@ -159,22 +160,22 @@ test("fill queues approved videos on both platforms, oldest approval first, two 
 
 test("a full platform doesn't block the other, and room for some queues only those", async ({ fx }) => {
   fx.waiting("ig", 10);
-  fx.waiting("tt", 9);
+  fx.waiting("yt", 9);
   fx.video("one", { videoAt: ago(2 * HOUR) });
   fx.video("two", { videoAt: ago(HOUR) });
   const { code, out } = await fx.run("fill");
   expect(code).toBe(0);
-  expect(fx.made("one").map(([channel]) => channel)).toEqual(["tt"]);
+  expect(fx.made("one").map(([channel]) => channel)).toEqual(["yt"]);
   expect(fx.made("two")).toEqual([]);
   expect(out).toContain("one: no room on instagram");
-  expect(out).toContain("two: no room on tiktok and instagram");
-  expect((await fx.run("status")).out).toMatch(/one +queued for \S+ \(tiktok\); approved, waiting for room in Buffer \(instagram\)/);
+  expect(out).toContain("two: no room on youtube and instagram");
+  expect((await fx.run("status")).out).toMatch(/one +queued for \S+ \(youtube\); approved, waiting for room in Buffer \(instagram\)/);
 
   // Room again: the platform that was full gets the same time as the other one.
   fx.posts = fx.posts.filter((p) => !p.id.startsWith("old-ig"));
   expect((await fx.run("fill")).code).toBe(0);
-  const [[, onTikTok], [, onInstagram]] = fx.made("one");
-  expect(onInstagram).toBe(onTikTok);
+  const [[, onYouTube], [, onInstagram]] = fx.made("one");
+  expect(onInstagram).toBe(onYouTube);
   expect(fx.made("two").map(([channel]) => channel)).toEqual(["ig"]);
 });
 
@@ -183,12 +184,12 @@ test("Buffer saying it's full in the middle of a run is not a failure", async ({
   fx.replies.one = "limit";
   const { code, out } = await fx.run("fill");
   expect(code).toBe(0);
-  expect(out).toContain("one: no room on tiktok and instagram");
+  expect(out).toContain("one: no room on youtube and instagram");
   expect(fx.state("one").trying).toBeUndefined();
 });
 
 test("a paused platform is skipped, and catches up later without moving or sharing a slot", async ({ fx }) => {
-  fx.channels("tiktok");
+  fx.channels("youtube");
   const [one, two, three, four] = slots([17, 23], 4);
   // Queued before each platform had its own time: one has gone out, the other two are waiting on Instagram.
   fx.video("sent", { videoAt: ago(9 * HOUR), posted: { instagram: "x" }, due: ago(5 * HOUR) });
@@ -200,16 +201,16 @@ test("a paused platform is skipped, and catches up later without moving or shari
 
   fx.channels();
   expect((await fx.run("fill")).code).toBe(0);
-  // "sent" takes TikTok's first slot, so "soon" can't have the same time as on Instagram there.
-  expect(fx.made("sent")).toEqual([["tt", one]]);
-  expect(fx.made("soon")).toEqual([["tt", two]]);
-  expect(fx.made("new")).toEqual([["ig", two], ["tt", three]]);
-  expect(fx.state("soon").dues).toEqual({ instagram: one, tiktok: two });
+  // "sent" takes YouTube's first slot, so "soon" can't have the same time as on Instagram there.
+  expect(fx.made("sent")).toEqual([["yt", one]]);
+  expect(fx.made("soon")).toEqual([["yt", two]]);
+  expect(fx.made("new")).toEqual([["ig", two], ["yt", three]]);
+  expect(fx.state("soon").dues).toEqual({ instagram: one, youtube: two });
   expect(fx.state("soon").posted?.instagram).toBe("y");
 
   fx.video("newest");
   expect((await fx.run("fill")).code).toBe(0);
-  expect(fx.made("newest")).toEqual([["tt", four], ["ig", four]]);
+  expect(fx.made("newest")).toEqual([["yt", four], ["ig", four]]);
 });
 
 test("quizzes leave the nearest 17:00 slots to jobs videos in the works, and jobs only use those", async ({ fx }) => {
@@ -218,22 +219,22 @@ test("quizzes leave the nearest 17:00 slots to jobs videos in the works, and job
   fx.video("jobs-unwritten", { kind: "jobs", video: undefined, made: ago(2 * DAY) });
   fx.video("jobs-ready", { kind: "jobs", made: ago(HOUR), open: new Date(Date.parse(first) - HOUR).toISOString(), videoAt: ago(HOUR) });
   fx.video("jobs-abandoned", { kind: "jobs", video: undefined, made: ago(4 * DAY) });
-  fx.video("jobs-posted", { kind: "jobs", made: ago(DAY), posted: { instagram: "x", tiktok: "z" }, due: ago(HOUR) });
+  fx.video("jobs-posted", { kind: "jobs", made: ago(DAY), posted: { instagram: "x", youtube: "z" }, due: ago(HOUR) });
   for (const n of [1, 2, 3, 4]) fx.video(`quiz-${n}`, { videoAt: ago(10 * HOUR - n) });
   const dry = await fx.run("fill", "--dry-run");
   const { code } = await fx.run("fill");
   expect(code).toBe(0);
   for (const n of [1, 2, 3, 4]) {
-    expect(fx.made(`quiz-${n}`)).toEqual([["tt", quizSlots[n - 1]], ["ig", quizSlots[n - 1]]]);
+    expect(fx.made(`quiz-${n}`)).toEqual([["yt", quizSlots[n - 1]], ["ig", quizSlots[n - 1]]]);
     expect(dry.out).toContain(`would queue quiz-${n} for ${quizSlots[n - 1]}`);
   }
   expect([1, 2, 3, 4].map((n) => fx.made(`quiz-${n}`)[0][1])).toContain(third);
-  expect(fx.made("jobs-ready")).toEqual([["tt", first], ["ig", first]]);
+  expect(fx.made("jobs-ready")).toEqual([["yt", first], ["ig", first]]);
 });
 
 test("jobs videos go first, and quizzes leave a place for each one in the works", async ({ fx }) => {
   fx.waiting("ig", 6);
-  fx.waiting("tt", 10);
+  fx.waiting("yt", 10);
   const [first] = slots([17], 1);
   const open = new Date(Date.parse(first) - HOUR).toISOString();
   // Approved last, but it goes first. Instagram then has 3 places, and 2 are for the unfinished and the unchecked one.
@@ -254,9 +255,9 @@ test("jobs videos go first, and quizzes leave a place for each one in the works"
   expect(fx.made("jobs-ready")).toEqual([["ig", first]]);
   expect(fx.made("quiz-1").map(([channel]) => channel)).toEqual(["ig"]);
   expect(fx.made("quiz-2")).toEqual([]);
-  expect(out).toContain("quiz-2: no room on tiktok");
+  expect(out).toContain("quiz-2: no room on youtube");
   expect(out).toContain("quiz-2: the room left on instagram is kept for jobs videos (jobs-stale, jobs-unwritten)");
-  expect(out).toContain("room left: tiktok 0 of 10, instagram 2 of 10");
+  expect(out).toContain("room left: youtube 0 of 10, instagram 2 of 10");
 
   // A jobs video uses its own place, and the last one stays free for the other.
   fx.video("jobs-late", { kind: "jobs", made: ago(5 * DAY), open: new Date(Date.parse(slots([17], 2)[1]) - HOUR).toISOString() });
@@ -265,7 +266,7 @@ test("jobs videos go first, and quizzes leave a place for each one in the works"
   expect(fx.made("quiz-2")).toEqual([]);
 
   // By hand, post takes any place that's left.
-  fx.channels("tiktok");
+  fx.channels("youtube");
   expect((await fx.run("post", "quiz-2")).code).toBe(0);
   expect(fx.made("quiz-2")).toHaveLength(1);
 });
@@ -290,14 +291,14 @@ test("one failure doesn't stop the others, and the run exits with 1", async ({ f
   fx.replies.two = "refuse";
   const { code, out } = await fx.run("fill");
   expect(code).toBe(1);
-  expect(out).toContain("two: tiktok: bad video; instagram: bad video");
+  expect(out).toContain("two: youtube: bad video; instagram: bad video");
   const [first, second] = slots([17, 23], 2);
   expect(fx.made("one")[0][1]).toBe(first);
   expect(fx.made("three")[0][1]).toBe(second);
 });
 
 test("a post Buffer made without answering isn't made twice", async ({ fx }) => {
-  fx.channels("tiktok");
+  fx.channels("youtube");
   fx.video("one");
   fx.replies.one = "drop";
   expect((await fx.run("fill")).code).toBe(1);

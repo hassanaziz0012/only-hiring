@@ -8,7 +8,7 @@
 //   record DIR                 speaks the script and checks the recording word by word
 //   render DIR                 draws the video, checks it, and writes the cover and the caption
 //   open DIR                   jobs only: records that every post was just seen to be still open (needed within 24 h of posting)
-//   post DIR [--dry-run]       queues it on TikTok and Instagram through Buffer, in the next free slot
+//   post DIR [--dry-run]       queues it on Instagram through Buffer, in the next free slot
 //   fill [--dry-run]           does that for every approved video, jobs first, then oldest approval first, as far as Buffer has room (runs daily in maestro)
 //   status                     lists every video and what it's waiting for
 // Videos live in .videos/queue/ of the main checkout. ONLYHIRING_ROOT points somewhere else.
@@ -310,8 +310,8 @@ async function send(dir, todo, dry) {
   const asset = up.status === 201 ? await up.json() : die(`upload failed: ${up.status} ${(await up.text()).slice(0, 300)}`);
   if (asset.status !== "ready") die(`the upload isn't ready: ${asset.status}`);
   const cover = Math.round((s.coverAt ?? 3.5) * 1000);
-  // Her voice and the art are AI-made, and the videos promote our own site: both platforms want to be told.
-  const metadata = { tiktok: { tiktok: { isAiGenerated: true, isBrandOrganic: true } }, instagram: { instagram: { type: "reel", shouldShareToFeed: true, isAiGenerated: true } } };
+  // Her voice and the art are AI-made, and Instagram wants to be told.
+  const metadata = { instagram: { instagram: { type: "reel", shouldShareToFeed: true, isAiGenerated: true } } };
   for (const c of todo) {
     const input = { text, channelId: c.id, schedulingType: "automatic", mode: "customScheduled", dueAt: due, aiAssisted: true, metadata: metadata[c.service], assets: [{ video: { id: asset.id, metadata: { thumbnailOffset: cover } } }] };
     // Written down before asking: if there's no answer, the post may still have been made, so missing() looks for it next time.
@@ -370,8 +370,8 @@ async function account() {
   const all = [];
   for (const o of (await buffer("{account{organizations{id limits{scheduledPosts}}}}")).account.organizations) for (const c of (await buffer("query($i:ChannelsInput!){channels(input:$i){id name service isDisconnected}}", { i: { organizationId: o.id } })).channels) all.push({ ...c, org: o.id, limit: o.limits.scheduledPosts });
   // The account also has channels from other projects, so only the ones named here are ever posted to.
-  // "paused": ["tiktok"] in that file holds a platform back. Once it's removed, fill catches that platform up.
-  const { paused = [], ...mine } = read(join(videos, "channels.json")) ?? die(`write the channels to post to in ${join(videos, "channels.json")}, as {"tiktok": "id", "instagram": "id"}. Found: ${all.map((c) => `${c.service} ${c.name} ${c.id}`).join(", ")}`);
+  // "paused": ["instagram"] in that file holds a platform back. Once it's removed, fill catches that platform up.
+  const { paused = [], ...mine } = read(join(videos, "channels.json")) ?? die(`write the channels to post to in ${join(videos, "channels.json")}, as {"instagram": "id"}. Found: ${all.map((c) => `${c.service} ${c.name} ${c.id}`).join(", ")}`);
   const channels = [], lost = [];
   for (const [service, id] of Object.entries(mine).filter(([service]) => !paused.includes(service))) {
     const c = all.find((c) => c.id === id && c.service === service && !c.isDisconnected);

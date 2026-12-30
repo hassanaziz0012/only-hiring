@@ -126,7 +126,7 @@ The social post goes out in the 15:00 UTC run, once per channel, and only while 
 
 ### Daily videos
 
-`npm run video` makes the vertical videos (1080×1920, about 40 seconds) for TikTok and Instagram: a mascot talks through three remote jobs, or a made-up scam post and its red flags, with captions, and cards showing the pay and the math. Run it without arguments for the list of steps. In short: `new` collects the facts, someone writes `story.json`, `check` looks for mistakes, `record` speaks it, `render` draws it and `post` queues it on both platforms through [Buffer](https://buffer.com), or `fill` queues every approved video as far as Buffer's free plan has room (10 waiting posts per channel). The owner approves the script before it's recorded and the video before it's posted (`approve`), and editing either one cancels the approval.
+`npm run video` makes the vertical videos (1080×1920, about 40 seconds) for Instagram: a mascot talks through three remote jobs, or a made-up scam post and its red flags, with captions, and cards showing the pay and the math. Run it without arguments for the list of steps. In short: `new` collects the facts, someone writes `story.json`, `check` looks for mistakes, `record` speaks it, `render` draws it and `post` queues it on Instagram through [Buffer](https://buffer.com), or `fill` queues every approved video as far as Buffer's free plan has room (10 waiting posts per channel). The owner approves the script before it's recorded and the video before it's posted (`approve`), and editing either one cancels the approval.
 
 Only two parts use AI: writing the script, and the voice (Gemini TTS, `gemini_tts.py`). The rest is plain code in `scripts/video/`:
 
@@ -136,7 +136,7 @@ Only two parts use AI: writing the script, and the voice (Gemini TTS, `gemini_tt
 - **`mascot_cut.py`**: turns new pictures of her into `mascot/*.webp`.
 - **`quiz.json`**: the scam scenarios. Each is used once.
 
-Everything it makes goes in `.videos/queue/` (not committed). Posts are labelled as AI-generated on both platforms. It needs Google Chrome, ffmpeg, the fonts (`npm run fonts`), a Gemini key that owns the voice, and, set up once, Whisper:
+Everything it makes goes in `.videos/queue/` (not committed). Posts are labelled as AI-generated. It needs Google Chrome, ffmpeg, the fonts (`npm run fonts`), a Gemini key that owns the voice, and, set up once, Whisper:
 
 ```bash
 mkdir -p ~/.cache/onlyhiring-video && cd ~/.cache/onlyhiring-video
