@@ -1,28 +1,33 @@
-import { CONFIRM_LINK_DAYS, DEFAULT_NEWSLETTER_FROM, inboxKey, NEWSLETTER_PATH, normalizeEmail, type ConfirmStatus } from "@/lib/newsletter";
+import { CONFIRM_LINK_DAYS, DEFAULT_NEWSLETTER_FROM, inboxKey, NEWSLETTER_PATH, normalizeEmail, REMINDER_DAYS, type ConfirmStatus } from "@/lib/newsletter";
 import { SITE_NAME } from "@/lib/site";
 import { buttonPage, escapeHtml } from "./button-page";
 import type { Env } from "./env";
-import { accountsDb } from "./db";
+import { accountsDb, type Db } from "./db";
+import { emailHtml } from "./email";
 import { ipHash } from "./ip";
 import { jsonBody } from "./json-body";
+import { recordConfirm, recordRequest, sendReminders, type ReminderResult } from "./newsletter-signups";
 import { recordSignup } from "./visit";
 import { sha256Hex, signToken, verifyToken } from "./token";
 
-// The weekly email's signups. Nothing is kept in our database: the subscribers are contacts in Resend, in the segment
+// The weekly email's signups. The subscribers are contacts in Resend, in the segment
 // RESEND_NEWSLETTER_SEGMENT_ID (made once with `npm run newsletter -- --setup`). Double opt-in:
 //
 //   POST /api/subscribe            emails the address a confirm link (Resend). The link carries a signed token, the
-//                                  address and an expiry signed with NEWSLETTER_SECRET (HMAC-SHA256), so nothing has
-//                                  to be stored until it's clicked.
+//                                  address and an expiry signed with NEWSLETTER_SECRET (HMAC-SHA256), so it works
+//                                  whatever our database says.
 //   GET  /api/subscribe/confirm    the confirm link: checks the token and shows a page with a button. It changes
 //                                  nothing, since mail scanners open links.
 //   POST /api/subscribe/confirm    that button: adds the address to Resend as a subscribed contact in the segment, and
 //                                  redirects to /newsletter?status=…
+//   the cron                       reminds whoever hasn't confirmed after REMINDER_DAYS, once (newsletterReminders).
+//
+// Who signed up, was reminded and confirmed is counted in our own database: worker/newsletter-signups.ts.
 //
 // Unsubscribing is Resend's: every weekly email is a Resend broadcast with its unsubscribe link and List-Unsubscribe
 // headers, and Resend marks the contact unsubscribed. scripts/newsletter.mjs sends them.
 //
-// Limits, with no database: each IP gets 5 signups a minute (NEWSLETTER_SIGNUP_LIMIT, a Workers Rate Limiting binding
+// Limits: each IP gets 5 signups a minute (NEWSLETTER_SIGNUP_LIMIT, a Workers Rate Limiting binding
 // in wrangler.jsonc, counted per Cloudflare location), and one address gets a confirmation email at most every
 // 15 minutes (a marker in the Cache API, also per location).
 //
@@ -76,35 +81,59 @@ async function logFailure(what: string, res: Response | null) {
   console.error(what, res?.status, await res?.text().catch(() => ""));
 }
 
-async function sendConfirmation(env: Env, email: string): Promise<boolean> {
+/** The email with the confirm link, or the reminder of it. Resend's answer, or null if it couldn't be reached. */
+async function sendConfirmLink(env: Env, email: string, reminder: boolean): Promise<Response | null> {
   const token = await signConfirmToken(env.NEWSLETTER_SECRET!, email);
   const link = siteLink(env, `/api/subscribe/confirm?token=${token}`);
-  const text = [
-    `Confirm that you'd like the ${SITE_NAME} weekly email:`,
-    "",
-    link,
-    "",
-    "One email a week with the best new jobs from Reddit's hiring subreddits, scam-checked. Free, and every email has a link to unsubscribe.",
-    "",
-    `The link works for ${CONFIRM_LINK_DAYS} days. If you didn't ask for this, ignore this email. You won't hear from us again.`,
-  ].join("\n");
-  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f8f8f8;color:#0a0a0a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">
-<div style="max-width:560px;margin:0 auto">
-<p style="margin:0 0 16px;font-size:20px;font-weight:700">Confirm your ${escapeHtml(SITE_NAME)} weekly email</p>
-<p style="margin:0 0 24px">One email a week with the best new jobs from Reddit's hiring subreddits, scam-checked. Free, and every email has a link to unsubscribe.</p>
-<p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#1f6b3a;color:#ffffff;font-weight:700;text-decoration:none;padding:12px 20px">Confirm my email</a></p>
-<p style="margin:0 0 8px;color:#565656;font-size:14px">Or open this link: <a href="${escapeHtml(link)}" style="color:#1f6b3a">${escapeHtml(link)}</a></p>
-<p style="margin:0;color:#565656;font-size:14px">The link works for ${CONFIRM_LINK_DAYS} days. If you didn't ask for this, ignore this email. You won't hear from us again.</p>
-</div></body></html>`;
+  const pitch = "One email a week with the best new jobs from Reddit's hiring subreddits, scam-checked. Free, and every email has a link to unsubscribe.";
+  const intro = reminder
+    ? `You signed up for the ${SITE_NAME} weekly email ${REMINDER_DAYS} days ago, but haven't confirmed your address yet. It takes one click, and you won't get the weekly email without it.`
+    : `Confirm that you'd like the ${SITE_NAME} weekly email.`;
+  const small = reminder
+    ? `The link works for ${CONFIRM_LINK_DAYS} days. This is the only reminder. If you changed your mind or didn't ask for this, ignore this email and you won't hear from us again.`
+    : `The link works for ${CONFIRM_LINK_DAYS} days. If you didn't ask for this, ignore this email. You'll get one reminder in ${REMINDER_DAYS} days, and nothing after that.`;
   const res = await resend(env, "POST", "/emails", {
     from: env.NEWSLETTER_FROM?.trim() || DEFAULT_NEWSLETTER_FROM,
     to: [email],
-    subject: `Confirm your ${SITE_NAME} weekly email`,
-    text,
-    html,
+    subject: reminder ? `Reminder: confirm your ${SITE_NAME} weekly email` : `Confirm your ${SITE_NAME} weekly email`,
+    text: [intro, "", link, "", pitch, "", small].join("\n"),
+    html: emailHtml(
+      [
+        reminder ? `You haven't confirmed your ${escapeHtml(SITE_NAME)} weekly email yet` : `Confirm your ${escapeHtml(SITE_NAME)} weekly email`,
+        ...(reminder ? [escapeHtml(intro)] : []),
+        escapeHtml(pitch),
+      ],
+      { href: link, label: "Confirm my email" },
+      [`Or open this link: <a href="${escapeHtml(link)}" style="color:#1f6b3a">${escapeHtml(link)}</a>`, escapeHtml(small)],
+    ),
   });
-  if (!res?.ok) await logFailure("Newsletter confirmation email failed", res);
-  return Boolean(res?.ok);
+  if (!res?.ok) await logFailure(`Newsletter ${reminder ? "reminder" : "confirmation"} email failed`, res);
+  return res;
+}
+
+/** Whether the address gets the weekly email already (it signed up a second time, say). */
+async function isSubscribed(env: Env, email: string): Promise<boolean> {
+  const path = `/contacts/${encodeURIComponent(email)}`;
+  const contact = await resend(env, "GET", path);
+  if (!contact?.ok || ((await contact.json().catch(() => null)) as { unsubscribed?: boolean } | null)?.unsubscribed !== false) return false;
+  return inSegment(env, path);
+}
+
+async function inSegment(env: Env, contact: string): Promise<boolean> {
+  const listed = await resend(env, "GET", `${contact}/segments`);
+  const data = listed?.ok ? ((await listed.json().catch(() => null)) as { data?: { id?: string }[] } | null) : null;
+  return Boolean(data?.data?.some((s) => s.id === env.RESEND_NEWSLETTER_SEGMENT_ID!.trim()));
+}
+
+/** The cron's part (worker/index.ts): one reminder to whoever hasn't confirmed after REMINDER_DAYS. Never throws. */
+export async function newsletterReminders(env: Env, db: Db, now: number): Promise<void> {
+  if (!configured(env)) return;
+  await sendReminders(db, now, async (email): Promise<ReminderResult> => {
+    if (await isSubscribed(env, email)) return "subscribed";
+    const res = await sendConfirmLink(env, email, true);
+    // No answer at all: it may have gone out, and a missed reminder is better than two.
+    return !res || res.ok ? "sent" : "failed";
+  });
 }
 
 /**
@@ -126,9 +155,7 @@ async function addToList(env: Env, email: string): Promise<boolean> {
   const added = await resend(env, "POST", `${contact}/segments/${encodeURIComponent(segment)}`);
   if (added?.ok) return true;
   // Resend's docs don't say what adding a contact to a segment it's already in answers, so check.
-  const listed = await resend(env, "GET", `${contact}/segments`);
-  const data = listed?.ok ? ((await listed.json().catch(() => null)) as { data?: { id?: string }[] } | null) : null;
-  if (data?.data?.some((s) => s.id === segment)) return true;
+  if (await inSegment(env, contact)) return true;
   await logFailure("Newsletter contact couldn't be added to the segment", added);
   return false;
 }
@@ -161,12 +188,14 @@ async function subscribe(request: Request, env: Env): Promise<Response> {
   const cache = caches.default;
   const key = await cooldownKey(env, email);
   if (await cache.match(key)) return Response.json({ ok: true });
-  if (!(await sendConfirmation(env, email))) {
+  if (!(await sendConfirmLink(env, email, false))?.ok) {
     return Response.json({ error: "Couldn't send the confirmation email. Try again in a few minutes." }, { status: 502 });
   }
   await cache.put(key, new Response("sent", { headers: { "Cache-Control": `max-age=${COOLDOWN_SECONDS}` } }));
-  // Credited to the tagged link that brought the visitor, if one did (worker/visit.ts). Only then is the database used.
-  await recordSignup(accountsDb(env.DATABASE_URL), request.headers, "newsletter_signups");
+  const db = accountsDb(env.DATABASE_URL);
+  await recordRequest(env, db, email);
+  // Credited to the tagged link that brought the visitor, if one did (worker/visit.ts).
+  await recordSignup(db, request.headers, "newsletter_signups");
   return Response.json({ ok: true });
 }
 
@@ -182,7 +211,9 @@ async function confirm(request: Request, env: Env): Promise<Response> {
       button: "Confirm my email",
     });
   }
-  return landing((await addToList(env, email)) ? "confirmed" : "error");
+  if (!(await addToList(env, email))) return landing("error");
+  await recordConfirm(env, accountsDb(env.DATABASE_URL), email);
+  return landing("confirmed");
 }
 
 function configured(env: Env): boolean {

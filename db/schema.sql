@@ -119,6 +119,19 @@ create table channel_milestone (
   notified_at timestamptz
 );
 
+-- Signups for the weekly email (worker/newsletter-signups.ts), one row per inbox: how many confirm, and who is due the one
+-- reminder. The subscribers themselves are in Resend. key: a hash of the inbox made with NEWSLETTER_SECRET. email: only
+-- until the person confirms, the reminder is sent, or 7 days pass. signed_up_at is the first time, requested_at the
+-- latest. `npm run signups` (scripts/signups.mjs) prints the counts.
+create table newsletter_signup (
+  key text not null primary key,
+  email text,
+  signed_up_at timestamptz not null default now(),
+  requested_at timestamptz not null default now(),
+  reminded_at timestamptz,
+  confirmed_at timestamptz
+);
+
 -- Visits that arrived through a tagged link (utm_source, utm_medium, utm_campaign; src/lib/utm.ts), and the signups
 -- that followed in the same browser session, one row per UTC day and tag set. Counts only: no address, IP or user.
 -- visits: the first page of a tagged visit (src/components/UtmCapture.tsx, through /api/visit, worker/visit.ts).

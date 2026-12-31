@@ -1,9 +1,10 @@
-// The weekly email (worker/newsletter.ts, scripts/newsletter.mjs). Subscribers are kept in Resend, not our database:
-// subscribe, the confirmation email, the confirm link adding the contact to Resend's segment, the limits, the popup's
+// The weekly email (worker/newsletter.ts, scripts/newsletter.mjs). Subscribers are kept in Resend:
+// subscribe, the confirmation email, the confirm link adding the contact to Resend's segment, the one reminder, the limits, the popup's
 // rules, and the weekly send as a Resend broadcast. Resend is faked: setup.ts answers the Worker (each email is written
 // down instead of sent, and contacts are kept in a file), and the script's tests below run their own fake.
 
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ import { promisify } from "node:util";
 import { expect, test as base, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 import {
   BASE_URL,
+  NEWSLETTER_SECRET,
   NEWSLETTER_SEGMENT_ID,
   RESEND_CONTACT_FAILS,
   RESEND_FAILS,
@@ -19,6 +21,7 @@ import {
   quietNewsletterPrompt,
   resendContact,
   sentEmails,
+  sql,
   uniqueEmail as anyEmail,
   unsubscribeInResend,
 } from "./env";
@@ -170,6 +173,92 @@ test.describe("signing up through the API", () => {
   });
 });
 
+test.describe("the reminder", () => {
+  // The tests share the cron and its clock, set a year ahead: every other test's signup is long past its reminder then.
+  test.describe.configure({ mode: "serial" });
+  const DAY = 86_400_000;
+  // 10:15 UTC, when the cron's daily jobs don't run.
+  const NOW = Math.floor(Date.now() / DAY) * DAY + 365 * DAY + 10.25 * 3_600_000;
+  const REMINDER = "Reminder: confirm your Only Hiring weekly email";
+
+  async function runCron(request: APIRequestContext, time = NOW) {
+    const res = await request.get(`/cdn-cgi/local/scheduled?cron=${encodeURIComponent("*/30 * * * *")}&time=${time}&format=json`);
+    expect(res.status(), await res.text()).toBe(200);
+    expect((await res.json()).outcome).toBe("ok");
+  }
+  /** Signs up, as if `days` before the cron's clock. Returns the signup's key. */
+  async function signUp(request: APIRequestContext, email: string, days: number): Promise<string> {
+    expect((await subscribe(request, email)).status()).toBe(200);
+    const [row] = await sql<{ key: string }>("UPDATE newsletter_signup SET requested_at = $2 WHERE email = $1 RETURNING key", [
+      email,
+      new Date(NOW - days * DAY).toISOString(),
+    ]);
+    return row.key;
+  }
+  const signup = async (key: string) =>
+    (await sql<{ email: string | null; reminded: boolean; confirmed: boolean }>(
+      "SELECT email, reminded_at IS NOT NULL AS reminded, confirmed_at IS NOT NULL AS confirmed FROM newsletter_signup WHERE key = $1",
+      [key],
+    ))[0];
+  const subjects = (email: string) => sentEmails(email).map((mail) => mail.subject);
+
+  test("goes out once, 3 days after signing up, and its link confirms", async ({ api: request }) => {
+    const email = uniqueEmail("remind");
+    const early = uniqueEmail("early");
+    const key = await signUp(request, email, 3.01);
+    const earlyKey = await signUp(request, early, 2.9);
+    await runCron(request);
+    expect(subjects(email)).toEqual(["Confirm your Only Hiring weekly email", REMINDER]);
+    expect(subjects(early)).toHaveLength(1);
+    expect(await signup(earlyKey)).toEqual({ email: early, reminded: false, confirmed: false });
+    // The address isn't needed any more.
+    expect(await signup(key)).toEqual({ email: null, reminded: true, confirmed: false });
+
+    // Never a second one, even after asking again.
+    await sql("UPDATE newsletter_signup SET requested_at = $2 WHERE key = $1", [key, new Date(NOW - 4 * DAY).toISOString()]);
+    await runCron(request, NOW + 1_800_000);
+    expect(subjects(email)).toHaveLength(2);
+
+    expect(await confirmStatus(request, confirmLink(email))).toBe("confirmed");
+    expect(resendContact(email)).toMatchObject({ unsubscribed: false, segments: [NEWSLETTER_SEGMENT_ID] });
+    expect(await signup(key)).toEqual({ email: null, reminded: true, confirmed: true });
+  });
+
+  test("isn't sent to someone who confirmed, subscribed before, or signed up over a week ago", async ({ api: request }) => {
+    const confirmed = uniqueEmail("confirmed");
+    const confirmedKey = await signUp(request, confirmed, 4);
+    expect(await confirmStatus(request, confirmLink(confirmed))).toBe("confirmed");
+    expect(await signup(confirmedKey)).toEqual({ email: null, reminded: false, confirmed: true });
+
+    // Subscribed before signups were recorded: only Resend knows.
+    const subscriber = uniqueEmail("subscriber");
+    expect(await confirmStatus(request, `/api/subscribe/confirm?token=${confirmToken(subscriber, new Date(Date.now() + 60_000))}`)).toBe("confirmed");
+    const recorded = createHash("sha256").update(`${NEWSLETTER_SECRET}:newsletter-signup:${subscriber}`).digest("hex");
+    expect(await sql("DELETE FROM newsletter_signup WHERE key = $1 RETURNING key", [recorded])).toHaveLength(1);
+    const subscriberKey = await signUp(request, subscriber, 4);
+
+    const old = uniqueEmail("old");
+    const oldKey = await signUp(request, old, 8);
+
+    await runCron(request);
+    for (const email of [confirmed, subscriber, old]) expect(subjects(email)).not.toContain(REMINDER);
+    for (const key of [subscriberKey, oldKey]) expect(await signup(key)).toEqual({ email: null, reminded: false, confirmed: false });
+  });
+
+  test("is tried again when Resend refuses it", async ({ api: request }) => {
+    const email = uniqueEmail("retry");
+    const key = await signUp(request, email, 4);
+    // The address the cron will use, one the fake Resend refuses.
+    const failing = uniqueEmail(RESEND_FAILS);
+    await sql("UPDATE newsletter_signup SET email = $2 WHERE key = $1", [key, failing]);
+    await runCron(request);
+    expect(await signup(key)).toEqual({ email: failing, reminded: false, confirmed: false });
+    await sql("UPDATE newsletter_signup SET email = $2 WHERE key = $1", [key, email]);
+    await runCron(request, NOW + 1_800_000);
+    expect(subjects(email)).toContain(REMINDER);
+  });
+});
+
 test.describe("signing up on the site", () => {
   test.beforeEach(visitor);
   // The popup has its own tests below.
@@ -184,6 +273,7 @@ test.describe("signing up on the site", () => {
     await box.getByLabel("Email").fill(email);
     await box.getByRole("button", { name: "Get the weekly email" }).click();
     await expect(box.getByRole("status")).toContainText(`We sent a link to ${email}`);
+    await expect(box.getByRole("status")).toContainText("Check your spam folder.");
     expect(await page.evaluate(() => localStorage.getItem("oh-newsletter-subscribed"))).not.toBeNull();
 
     await page.goto(confirmLink(email));

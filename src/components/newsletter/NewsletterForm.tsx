@@ -97,7 +97,7 @@ export function NewsletterForm({
     return (
       <p ref={sentRef} tabIndex={-1} role="status" className="mt-4">
         <strong>Almost done.</strong> We sent a link to <span className="break-words font-bold">{sentTo}</span>. Click it
-        to confirm, and the weekly email starts with the next one.
+        to confirm, and the weekly email starts with the next one. Can&apos;t find it? Check your spam folder.
       </p>
     );
   }

@@ -1,6 +1,8 @@
 "use client";
 
+import Script from "next/script";
 import { useEffect, useSyncExternalStore } from "react";
+import { GA_SCRIPT } from "@/lib/analytics";
 import { CONFIRM_LINK_DAYS, CONFIRM_STATUSES, type ConfirmStatus } from "@/lib/newsletter";
 import { markSubscribed } from "@/lib/newsletter-prompt";
 import { track } from "@/lib/track";
@@ -49,6 +51,9 @@ export function ConfirmNotice({ children }: { children: React.ReactNode }) {
   const message = MESSAGES[status];
   return (
     <>
+      {/* Now, not when the browser is idle as on other pages: people close this one within seconds, and the
+          newsletter_confirm event would go with it. */}
+      {status === "confirmed" && GA_SCRIPT && <Script src={GA_SCRIPT} strategy="afterInteractive" />}
       <div
         role="status"
         className={`mt-10 max-w-[44rem] p-5 md:mt-12 md:p-6 ${status === "confirmed" ? "bg-mint text-mint-ink" : "bg-pink text-pink-ink"}`}

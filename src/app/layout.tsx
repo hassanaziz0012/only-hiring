@@ -7,6 +7,7 @@ import { FeedbackDialog } from "@/components/FeedbackNav";
 import { NewsletterPrompt } from "@/components/newsletter/NewsletterPrompt";
 import { SiteFooter } from "@/components/SiteFooter";
 import { UtmCapture } from "@/components/UtmCapture";
+import { GA_ID, GA_SCRIPT } from "@/lib/analytics";
 import { googleSignInEnabled } from "@/lib/google-sign-in";
 import { JsonLd, siteGraph } from "@/lib/jsonld";
 import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
@@ -24,9 +25,6 @@ const pilcrow = localFont({
 
 // Set at build time by scripts/deploy.mjs. Without it there are no page-view counts.
 const CF_ANALYTICS_TOKEN = process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN;
-// Google Analytics 4 measurement ID ("G-…"), also set at build time. It goes into an inline script, so anything
-// that isn't shaped like an ID is ignored.
-const GA_ID = /^G-[A-Z0-9]+$/.test(process.env.NEXT_PUBLIC_GA_ID ?? "") ? process.env.NEXT_PUBLIC_GA_ID : undefined;
 
 // Leads with the name, so searches for "only hiring" match the site itself, then aims at "reddit job board" and
 // "reddit hiring posts". The slogan stays in the H1.
@@ -87,7 +85,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             data-cf-beacon={JSON.stringify({ token: CF_ANALYTICS_TOKEN })}
           />
         )}
-        {GA_ID && (
+        {GA_ID && GA_SCRIPT && (
           // Google Analytics 4. Its default "enhanced measurement" also counts client-side navigations as page views
           // and records clicks on outbound links (the Reddit posts).
           //
@@ -99,7 +97,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${GA_ID}");`,
               }}
             />
-            <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="lazyOnload" />
+            <Script src={GA_SCRIPT} strategy="lazyOnload" />
           </>
         )}
         <JsonLd data={siteGraph()} />

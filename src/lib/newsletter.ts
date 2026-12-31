@@ -22,8 +22,11 @@ export type ConfirmStatus = (typeof CONFIRM_STATUSES)[number];
 export const NEWSLETTER_PITCH =
   "One email a week with the best new jobs from Reddit's hiring subreddits, scam-checked. Free, and you can unsubscribe any time.";
 
-/** How long a confirm link works. Nothing is stored until it's clicked, so an old link simply stops working. */
+/** How long a confirm link works. */
 export const CONFIRM_LINK_DAYS = 7;
+
+/** Someone who hasn't confirmed this long after signing up gets one reminder, and nothing after it. */
+export const REMINDER_DAYS = 3;
 
 /**
  * Trimmed and lowercased, or null when it isn't shaped like an email address. The punctuation it refuses is only used in

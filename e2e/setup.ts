@@ -127,7 +127,7 @@ const json = (body: unknown, status = 200) => miniflare.Response.json(body, { st
 const resendError = (status: number, name: string, message: string) => json({ statusCode: status, name, message }, status);
 
 /**
- * Resend's contacts API, as the newsletter uses it (worker/newsletter.ts): create a contact, update one by its address,
+ * Resend's contacts API, as the newsletter uses it (worker/newsletter.ts): create a contact, read or update one by its address,
  * add one to a segment and list its segments. A contact that exists already can't be created again, and adding one to
  * a segment it's in already is refused, so the Worker's fallbacks are exercised too.
  */
@@ -153,6 +153,7 @@ async function fakeResendContacts(request: miniflare.Request, path: string): Pro
     writeResendContacts(contacts);
     return json({ object: "contact", id: contact.id });
   }
+  if (parts.length === 1 && request.method === "GET") return json({ object: "contact", ...contact });
   if (parts[1] === "segments" && parts.length === 2 && request.method === "GET") {
     return json({ object: "list", has_more: false, data: contact.segments.map((id) => ({ id, name: "Only Hiring weekly jobs digest" })) });
   }

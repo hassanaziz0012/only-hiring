@@ -24,14 +24,14 @@ export interface Env {
   FEEDBACK_LIMIT?: RateLimit;
 
   // Secrets
-  /** Accounts database (users, sessions, applied marks, activity, feedback, job reports, country channel signups). Newsletter subscribers aren't in it: they're Resend contacts. Tables in db/schema.sql. */
+  /** Accounts database (users, sessions, applied marks, activity, feedback, job reports, country channel signups). Newsletter subscribers are Resend contacts; it only has when they signed up and confirmed. Tables in db/schema.sql. */
   DATABASE_URL: string;
   BETTER_AUTH_SECRET: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   /** Feedback is emailed here through Resend. */
   REMOVAL_EMAIL?: string;
-  /** Sends feedback and the newsletter's confirmation emails. */
+  /** Sends feedback and the newsletter's confirmation and reminder emails. */
   RESEND_API_KEY?: string;
   /** The newsletter's sender, e.g. "Only Hiring <newsletter@hassandev.me>" (the default). Its domain must be verified in Resend. */
   NEWSLETTER_FROM?: string;

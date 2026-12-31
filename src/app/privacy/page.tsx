@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/SiteHeader";
 import { JsonLd, pageGraph } from "@/lib/jsonld";
 import { CHANNELS_PATH } from "@/lib/channels";
-import { CONFIRM_LINK_DAYS } from "@/lib/newsletter";
+import { CONFIRM_LINK_DAYS, REMINDER_DAYS } from "@/lib/newsletter";
 import { SCAM_CHECKER_PATH } from "@/lib/scam-rules";
 import { MAKER, REMOVAL_PATH, removalEmail, SITE_NAME } from "@/lib/site";
 
@@ -128,14 +128,18 @@ export default function PrivacyPage() {
 
           <Section id="newsletter" title="The weekly email">
             <p>
-              The weekly email is optional and separate from accounts, and nothing about it is kept in our database.
+              The weekly email is optional and separate from accounts.
               The list of subscribers is kept by Resend, the service that sends the emails: your email address and
               whether you&apos;re subscribed. Resend also records whether each email was delivered, as any email
               service does.
             </p>
             <p>
               When you sign up, we send one email to confirm your address. Your address is added to the list only when
-              you confirm through its link, which works for {CONFIRM_LINK_DAYS} days. Then you get one
+              you confirm through its link, which works for {CONFIRM_LINK_DAYS} days. If you haven&apos;t after{" "}
+              {REMINDER_DAYS} days, we send one reminder, and nothing more after that. For this, our accounts database
+              keeps your address until you confirm or the reminder is sent, and {CONFIRM_LINK_DAYS} days at most. After
+              that it keeps only a code made from your address, which we can&apos;t turn back into it, and the dates you
+              signed up, were reminded and confirmed, to count how many people confirm. Once you confirm, you get one
               email a week with new jobs from the site. Every one has a link to unsubscribe, and many mail apps show an
               Unsubscribe button too. Either marks your address as unsubscribed straight away, and you won&apos;t get
               the weekly email again. To have your address removed from the list entirely, ask using the contact
