@@ -50,7 +50,7 @@ export async function recordConfirm(env: Env, db: Db, email: string): Promise<vo
 export type ReminderResult = "sent" | "subscribed" | "failed";
 
 /** The cron's part: reminds the people who asked REMINDER_DAYS ago and haven't confirmed. Never throws. */
-export async function sendReminders(db: Db, now: number, send: (email: string) => Promise<ReminderResult>): Promise<void> {
+export async function sendReminders(env: Env, db: Db, now: number, send: (email: string) => Promise<ReminderResult>): Promise<void> {
   const daysAgo = (days: number) => new Date(now - days * DAY_MS).toISOString();
   try {
     await db.query("UPDATE newsletter_signup SET email = NULL WHERE email IS NOT NULL AND requested_at <= $1", [daysAgo(GIVE_UP_DAYS)]);
@@ -72,6 +72,13 @@ export async function sendReminders(db: Db, now: number, send: (email: string) =
           WHERE key = $1`,
         [key, result],
       );
+      // Signups from before this table was made were added with a placeholder key (before-…). The real one lets their confirmation
+      // find the row. If it's taken (they signed up again since), that row counts them already.
+      if (key.startsWith("before-")) {
+        await db
+          .query("UPDATE newsletter_signup SET key = $2 WHERE key = $1", [key, await signupKey(env, email)])
+          .catch((error) => console.error("[newsletter] placeholder key kept", error));
+      }
     }
   } catch (error) {
     console.error("[newsletter] reminders", error);

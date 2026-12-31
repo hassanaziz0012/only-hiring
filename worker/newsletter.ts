@@ -87,7 +87,7 @@ async function sendConfirmLink(env: Env, email: string, reminder: boolean): Prom
   const link = siteLink(env, `/api/subscribe/confirm?token=${token}`);
   const pitch = "One email a week with the best new jobs from Reddit's hiring subreddits, scam-checked. Free, and every email has a link to unsubscribe.";
   const intro = reminder
-    ? `You signed up for the ${SITE_NAME} weekly email ${REMINDER_DAYS} days ago, but haven't confirmed your address yet. It takes one click, and you won't get the weekly email without it.`
+    ? `You signed up for the ${SITE_NAME} weekly email, but haven't confirmed your address yet. It takes one click, and you won't get the weekly email without it.`
     : `Confirm that you'd like the ${SITE_NAME} weekly email.`;
   const small = reminder
     ? `The link works for ${CONFIRM_LINK_DAYS} days. This is the only reminder. If you changed your mind or didn't ask for this, ignore this email and you won't hear from us again.`
@@ -128,7 +128,7 @@ async function inSegment(env: Env, contact: string): Promise<boolean> {
 /** The cron's part (worker/index.ts): one reminder to whoever hasn't confirmed after REMINDER_DAYS. Never throws. */
 export async function newsletterReminders(env: Env, db: Db, now: number): Promise<void> {
   if (!configured(env)) return;
-  await sendReminders(db, now, async (email): Promise<ReminderResult> => {
+  await sendReminders(env, db, now, async (email): Promise<ReminderResult> => {
     if (await isSubscribed(env, email)) return "subscribed";
     const res = await sendConfirmLink(env, email, true);
     // No answer at all: it may have gone out, and a missed reminder is better than two.

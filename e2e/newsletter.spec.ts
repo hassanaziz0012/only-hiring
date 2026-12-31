@@ -245,6 +245,17 @@ test.describe("the reminder", () => {
     for (const key of [subscriberKey, oldKey]) expect(await signup(key)).toEqual({ email: null, reminded: false, confirmed: false });
   });
 
+  test("reaches a signup added with a placeholder key, and its confirmation finds the row", async ({ api: request }) => {
+    const email = uniqueEmail("placeholder");
+    const key = await signUp(request, email, 4);
+    await sql("UPDATE newsletter_signup SET key = $2 WHERE key = $1", [key, `before-${email}`]);
+    await runCron(request);
+    expect(subjects(email)).toContain(REMINDER);
+    expect(await signup(`before-${email}`)).toBeUndefined();
+    expect(await confirmStatus(request, confirmLink(email))).toBe("confirmed");
+    expect(await signup(key)).toEqual({ email: null, reminded: true, confirmed: true });
+  });
+
   test("is tried again when Resend refuses it", async ({ api: request }) => {
     const email = uniqueEmail("retry");
     const key = await signUp(request, email, 4);
