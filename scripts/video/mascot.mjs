@@ -1,13 +1,17 @@
-// Makes and posts the mascot videos, one step per command. Everything is plain code except two things: whoever writes
-// story.json, and the voice (Gemini). A step refuses to run until the one before it is done and approved.
+// Makes and posts the mascot videos, one step per command. Everything is plain code except two things: the thinking, which
+// Sonnet does through browserllm (sonnet.mjs), and the voice (Gemini). A step refuses to run until the one before it is done and approved.
+//   write jobs|quiz            does everything up to a script that's ready for approval: new, the jobs, story.json, check, and a look at the preview
+//   write DIR [--note="..."]   picks up where that stopped, or changes the script the way the note says
 //   new jobs|quiz              makes a folder with brief.json: the facts, and the jobs to choose from
-//   pick DIR ID ID ID          jobs only: keeps the chosen jobs (then save each post's full text as posts/ID.txt)
+//   pick DIR ID ID ID          jobs only: keeps the chosen jobs, and saves each post as it is on Reddit now
 //   check DIR                  checks story.json: format, length, wording, that every number is in the facts, and that it fits the screen
 //   script DIR...              prints the scripts the way they're spoken, for approval
 //   approve DIR script|video   records the owner's yes. Editing the file afterwards cancels it
 //   record DIR                 speaks the script and checks the recording word by word
 //   render DIR                 draws the video, checks it, and writes the cover and the caption
-//   open DIR                   jobs only: records that every post was just seen to be still open (needed within 24 h of posting)
+//   look DIR                   has Sonnet look over the finished video's contact sheet
+//   open DIR [--seen]          jobs only: checks on Reddit that every job is still open (needed within 24 h of posting). --seen: you checked
+//   ideas [N]                  has Sonnet add made-up scam posts to .videos/quiz.json, for when quiz.json runs out
 //   post DIR [--dry-run]       queues it on Instagram through Buffer, in the next free slot
 //   fill [--dry-run]           does that for every approved video, jobs first, then oldest approval first, as far as Buffer has room (runs daily in maestro)
 //   status                     lists every video and what it's waiting for
@@ -20,6 +24,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isAdultText } from "../../src/lib/adult.ts";
+import { livePost, sonnet } from "./sonnet.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), repo = join(here, "../..");
 const root = process.env.ONLYHIRING_ROOT ?? dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repo, encoding: "utf8" }).trim());
@@ -34,6 +39,7 @@ const COLOURS = ["#0d1410", "#c3edce", "#ffd84a", "#1f6b3a", "#8a1823", "#d5202f
 const read = (p, or) => (existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : or);
 const write = (p, x) => { writeFileSync(`${p}.${process.pid}`, `${JSON.stringify(x, null, 2)}\n`); renameSync(`${p}.${process.pid}`, p); }; // never leaves half a file
 class Stop extends Error {}
+class Faults extends Stop {} // something wrong in story.json, which Sonnet can fix. Exits with 3
 const die = (m) => { throw new Stop(m); };
 const hash = (p) => (existsSync(p) ? createHash("sha256").update(readFileSync(p)).digest("hex").slice(0, 16) : null);
 const folders = () => (existsSync(queue) ? readdirSync(queue).filter((d) => existsSync(join(queue, d, "state.json"))).sort() : []);
@@ -43,7 +49,86 @@ const approved = (dir, what) => { const s = state(dir), f = join(dir, what === "
 const run = (cmd, args, env = {}) => { const r = spawnSync(cmd, args, { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...env } }); if (r.error || r.status !== 0) die(`${basename(cmd)} ${basename(args.at(-1) ?? "")} failed${r.error ? `: ${r.error.message}` : r.signal ? ` (${r.signal})` : ""}`); };
 
 const [cmd, ...args] = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), rest = args.filter((a) => !a.startsWith("--"));
-const commands = { new: make, pick, check: (d) => { check(at(d)); preview(at(d)); console.log("OK"); }, script: (...ds) => ds.forEach((d) => print(at(d))), approve, record, render, open, post, fill, status };
+const commands = { write: script, look, ideas, new: make, pick, check: (d) => { check(at(d)); preview(at(d)); console.log("OK"); }, script: (...ds) => ds.forEach((d) => print(at(d))), approve, record, render, open, post, fill, status };
+
+/* ---------- writing ---------- */
+
+const ask = () => sonnet(process.env.ONLYHIRING_VIDEO_SKILL ?? join(root, ".claude/skills/mascot-video"));
+const scenarios = () => [...read(join(here, "quiz.json")), ...read(join(videos, "quiz.json"), [])];
+const facts = (dir) => { const b = read(join(dir, "brief.json")); return b.quiz ?? b.jobs.map((j) => ({ ...j, summary: undefined, post: readFileSync(join(dir, "posts", `${j.id}.txt`), "utf8") })); };
+
+/** Scripts that got a yes, newest last, to show how they should sound. */
+function examples(dir) {
+  const yes = folders().map((d) => join(queue, d)).filter((d) => d !== dir && state(d).script && existsSync(join(d, "story.json"))).sort((a, b) => Date.parse(state(a).made ?? 0) - Date.parse(state(b).made ?? 0)).slice(-16);
+  const same = yes.filter((d) => state(d).kind === state(dir).kind);
+  if (!same.length) die("there's no approved script of this kind to learn from");
+  return { approved: yes.map((d) => ({ kind: state(d).kind, text: spoken(read(join(d, "story.json"))) })), sample: read(join(same.at(-1), "story.json")) };
+}
+
+async function script(what) {
+  let dir = what === "jobs" || what === "quiz" ? null : at(what ?? die("write jobs|quiz|DIR"));
+  if (what === "quiz" && !scenarios().some((q) => !usedIds().has(q.id))) await ideas(5);
+  if (!dir) dir = join(queue, await make(what));
+  if (approved(dir, "video")) die("this video is already approved");
+  if (state(dir).kind === "jobs" && !read(join(dir, "brief.json")).jobs) await findJobs(dir);
+  const file = join(dir, "story.json"), note = flags.find((f) => f.startsWith("--note="))?.slice(7), old = read(file);
+  if (note && !old) die("there's no script to change yet");
+  if (note) write(file, ask().revise(facts(dir), examples(dir).approved, old, note));
+  else if (!old) { const { approved: yes, sample } = examples(dir); write(file, ask().story(facts(dir), yes, sample)); }
+  // The checker runs as its own command, so Sonnet reads the same lines a person would.
+  let looked = false;
+  for (let go = 1; ; go++) {
+    const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "check", dir], { encoding: "utf8" }), said = `${r.stdout}${r.stderr}`.trim();
+    if (r.status !== 0 && r.status !== 3) die(`the check itself failed, so the script may be fine:\n${said}`);
+    let problems = r.status === 0 ? null : said;
+    if (!problems && !looked) {
+      looked = true;
+      const seen = ask().look(join(dir, "preview.jpg"), read(file));
+      if (!seen.ok) problems = `Seen on the preview:\n- ${seen.problems.join("\n- ")}`;
+    }
+    if (!problems) break;
+    console.error(`fixing (${go}): ${problems}`);
+    if (go === 4) die(`still not right after 3 fixes: change ${file} by hand, or run: write ${basename(dir)} --note="..."`);
+    write(file, ask().repair(facts(dir), read(file), problems));
+  }
+  print(dir);
+}
+
+/** Sonnet chooses from the full posts the pipeline saved, then again from how the best ones look on Reddit now, because many are gone within days. */
+async function findJobs(dir) {
+  const { candidates: jobs } = read(join(dir, "brief.json")), saved = new Map(read(process.env.ONLYHIRING_POSTS ?? join(root, "../only-hiring-pipeline/posts.json"), []).map((p) => [p.id, p]));
+  const full = jobs.map((j) => ({ ...j, post: saved.get(j.id)?.body?.slice(0, 2500), comments: saved.get(j.id)?.comments?.map((c) => String(c.body).slice(0, 200)).slice(0, 6) }));
+  const live = [];
+  for (const id of ask().shortlist(full).slice(0, 6)) {
+    const job = jobs.find((j) => j.id === id);
+    if (!job) continue;
+    const post = await livePost(job);
+    if (post.gone) console.error(`${id} is gone from Reddit`);
+    else if (post.text.replace(/\[Crosspost:[^\]]*\]/, "").length < 100) console.error(`${id} says too little: it's only a title or a link`);
+    else live.push({ ...job, ...post });
+  }
+  const { ids, why: reason } = live.length < 2 ? { ids: [], why: "most of them are gone" } : ask().choose(live);
+  if (ids.length < 2) { rmSync(dir, { recursive: true }); die(`fewer than 2 good jobs today (${reason}): make a second quiz instead`); }
+  console.error(`chose ${ids.join(", ")}: ${reason}`);
+  keep(dir, ids.slice(0, 3), live);
+}
+
+function look(d) {
+  const dir = at(d), sheet = join(dir, "sheet.jpg");
+  if (!existsSync(sheet)) die("render it first");
+  const seen = ask().look(sheet, read(join(dir, "story.json")));
+  console.log(seen.ok ? "Sonnet sees nothing wrong" : `Sonnet sees:\n- ${seen.problems.join("\n- ")}`);
+}
+
+function ideas(n = 5) {
+  const rows = read(join(root, "data/jobs.json")) ?? die("no data/jobs.json"), known = scenarios(), file = join(videos, "quiz.json");
+  const real = (rows.jobs ?? rows).filter((j) => j.scam_score >= 0.6 && j.red_flags?.length).sort((a, b) => b.posted_at.localeCompare(a.posted_at)).slice(0, 40).map((j) => ({ title: j.reddit_title, pay: j.pay_raw, text: j.body_excerpt, red_flags: j.red_flags }));
+  const text = (x) => typeof x === "string" && x.trim(), three = (x) => Array.isArray(x) && x.length === 3 && x.every(text);
+  const good = ask().ideas(+n, real, known).filter((q) => /^[a-z]+(-[a-z]+)+$/.test(q.id) && !known.some((k) => k.id === q.id) && text(q.title) && /\d/.test(q.pay) && three(q.lines) && three(q.flags));
+  if (!good.length) die("none of Sonnet's ideas had the right format: try again");
+  write(file, [...read(file, []), ...good.map(({ id, title, pay, lines, flags }) => ({ id, title, pay, lines, flags }))]);
+  console.log(`added ${good.map((q) => q.id).join(", ")}`);
+}
 
 /* ---------- facts ---------- */
 
@@ -61,8 +146,8 @@ async function make(kind) {
     brief = { kind, candidates: jobs };
     name = `${day}-jobs`;
   } else if (kind === "quiz") {
-    const quiz = read(join(here, "quiz.json")).find((q) => !used.has(q.id));
-    if (!quiz) die("every scenario in quiz.json has been used: add new ones, based on real scam posts in data/jobs.json (scam_score, red_flags)");
+    const quiz = scenarios().find((q) => !used.has(q.id));
+    if (!quiz) die('every scenario has been used: run "ideas"');
     brief = { kind, quiz };
     ids = [quiz.id];
     name = `quiz-${quiz.id}`;
@@ -74,7 +159,8 @@ async function make(kind) {
   state(dir, { kind, ids, made: new Date().toISOString() });
   console.log(basename(dir));
   if (kind === "quiz") console.log(JSON.stringify(brief.quiz, null, 1));
-  else for (const j of brief.candidates) console.log(`${j.id} | ${j.posted} | r/${j.sub} | ${j.pay} | ${j.who} | ${j.title} | ${j.summary}`);
+  else if (cmd === "new") for (const j of brief.candidates) console.log(`${j.id} | ${j.posted} | r/${j.sub} | ${j.pay} | ${j.who} | ${j.title} | ${j.summary}`);
+  return basename(dir);
 }
 
 /** Remote jobs from the last 4 days that are paid, not suspicious, not reported by readers and not in a video already. Worldwide first. */
@@ -93,13 +179,22 @@ async function candidates(used) {
     .map((j) => ({ id: j.id, posted: j.posted_at.slice(0, 10), sub: j.subreddit, title: j.reddit_title, pay: j.pay_raw, who: j.remote_scope === "worldwide" ? "worldwide" : j.remote_scope === "restricted" ? `only ${(j.remote_regions ?? []).join(", ")}` : "countries not stated", summary: j.summary, url: j.reddit_url }));
 }
 
-function pick(d, ...ids) {
-  const dir = at(d), brief = read(join(dir, "brief.json"));
-  const jobs = ids.map((id) => brief.candidates?.find((j) => j.id === id) ?? die(`${id} isn't in brief.json`));
+async function pick(d, ...ids) {
+  const dir = at(d), { candidates = [] } = read(join(dir, "brief.json")), live = [];
+  for (const id of ids) live.push(await livePost(candidates.find((j) => j.id === id) ?? die(`${id} isn't in brief.json`)));
+  const gone = live.filter((p) => p.gone).map((p) => p.id);
+  if (gone.length) die(`gone from Reddit or closed: ${gone.join(", ")}`);
+  keep(dir, ids, live);
+}
+
+/** Saves the chosen jobs, with the post but not its comments: numbers in comments aren't facts. */
+function keep(dir, ids, live) {
+  const brief = read(join(dir, "brief.json")), jobs = ids.map((id) => brief.candidates.find((j) => j.id === id) ?? die(`${id} isn't in brief.json`));
   if (jobs.length < 2 || jobs.length > 3) die("pick 2 or 3 jobs");
+  mkdirSync(join(dir, "posts"), { recursive: true });
+  for (const p of live) if (ids.includes(p.id)) writeFileSync(join(dir, "posts", `${p.id}.txt`), `${p.title}\n\n${p.text}\n`);
   write(join(dir, "brief.json"), { ...brief, jobs });
   state(dir, { ids });
-  console.log(jobs.map((j) => `save the full text of ${j.url.replace("www.", "old.")} as ${join(dir, "posts", `${j.id}.txt`)}`).join("\n"));
 }
 
 /* ---------- script ---------- */
@@ -114,7 +209,7 @@ const shown = (b) => (b.show ?? []).flatMap((x) => [...Object.keys(PIECES).map((
 function check(dir) {
   const s = state(dir), brief = read(join(dir, "brief.json"), {}), story = read(join(dir, "story.json")) ?? die(`${basename(dir)} has no story.json yet`), bad = [];
   const beats = story.beats ?? [];
-  if (!beats.length) die("story.json has no beats");
+  if (!beats.length) throw new Faults("story.json has no beats");
   beats.forEach((b, i) => {
     const n = `beat ${i + 1}: `;
     if (!b.say) return bad.push(`${n}nothing to say`);
@@ -152,7 +247,7 @@ function check(dir) {
   const voice = join(homedir(), ".claude/skills/write-like-hassan/scripts/check.sh"), draft = join(dir, "draft.txt");
   writeFileSync(draft, `${text}\n\n${story.caption ?? ""}\n`);
   if (existsSync(voice)) { const r = spawnSync("bash", [voice, draft], { encoding: "utf8" }); if (r.status !== 0 || /WARN/.test(r.stdout ?? "")) console.log((r.stdout ?? "").trim()); if (r.status !== 0) bad.push("the wording breaks a hard rule (above)"); }
-  if (bad.length) die(`${basename(dir)}:\n- ${bad.join("\n- ")}`);
+  if (bad.length) throw new Faults(`${basename(dir)}:\n- ${bad.join("\n- ")}`);
 }
 
 /** Draws every scene with stand-in timing, so a crowded screen shows up before anything is approved or recorded. */
@@ -168,10 +263,15 @@ function preview(dir) {
   console.log(join(dir, "preview.jpg"));
 }
 
-function print(dir) {
-  const story = read(join(dir, "story.json")) ?? die("no story.json yet"), out = [];
+function spoken(story) {
+  const out = [];
   for (const b of story.beats) { if (b.scene) out.push([]); out.at(-1).push(caption(b)); }
-  console.log(`## ${basename(dir)}\n\n${out.map((p) => p.join(" ")).join("\n\n")}\n\nPost text: ${story.caption}\n`);
+  return out.map((p) => p.join(" ")).join("\n\n");
+}
+
+function print(dir) {
+  const story = read(join(dir, "story.json")) ?? die("no story.json yet");
+  console.log(`## ${basename(dir)}\n\n${spoken(story)}\n\nPost text: ${story.caption}\n`);
 }
 
 function approve(d, what) {
@@ -245,10 +345,17 @@ function render(d) {
 
 /* ---------- posting ---------- */
 
-function open(d) {
-  const dir = at(d);
+async function open(d) {
+  const dir = at(d), jobs = read(join(dir, "brief.json"), {}).jobs ?? die("this video has no jobs to check");
+  if (!flags.includes("--seen")) {
+    const live = [];
+    for (const j of jobs) live.push(await livePost(j));
+    const up = live.filter((p) => !p.gone), says = up.length ? ask().stillOpen(up) : [];
+    const closed = [...live.filter((p) => p.gone).map((p) => `${p.id}: gone from Reddit or closed`), ...up.filter((p) => says.find((x) => x.id === p.id)?.open !== true).map((p) => `${p.id}: ${says.find((x) => x.id === p.id)?.why ?? "no answer about it"}`)];
+    if (closed.length) { state(dir, { open: undefined }); die(`this video can't go out:\n- ${closed.join("\n- ")}`); }
+  }
   state(dir, { open: new Date().toISOString() });
-  console.log(`${basename(dir)}: jobs seen open just now`);
+  console.log(`${basename(dir)}: all ${jobs.length} jobs are open`);
 }
 
 async function post(d) {
@@ -434,7 +541,7 @@ function status() {
     console.log(`${d.padEnd(28)} ${next}`);
   }
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
-  console.log(`\n${TTS_A_DAY - (read(join(videos, "tts-log.json"), {})[day] ?? 0)} recordings left today, ${read(join(here, "quiz.json")).filter((q) => !usedIds().has(q.id)).length} unused quiz scenarios`);
+  console.log(`\n${TTS_A_DAY - (read(join(videos, "tts-log.json"), {})[day] ?? 0)} recordings left today, ${scenarios().filter((q) => !usedIds().has(q.id)).length} unused quiz scenarios`);
 }
 
 try {
@@ -442,5 +549,5 @@ try {
   await commands[cmd](...rest);
 } catch (e) {
   console.error(e instanceof Stop ? e.message : e);
-  process.exitCode = 1;
+  process.exitCode = e instanceof Faults ? 3 : 1;
 }
