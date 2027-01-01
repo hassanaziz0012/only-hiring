@@ -129,11 +129,12 @@ The social post goes out in the 15:00 UTC run, once per channel, and only while 
 
 `npm run video` makes the vertical videos (1080×1920, about 40 seconds) for Instagram: a mascot talks through three remote jobs, or a made-up scam post and its red flags, with captions, and cards showing the pay and the math. Run it without arguments for the list of steps. In short: `new` collects the facts, someone writes `story.json`, `check` looks for mistakes, `record` speaks it, `render` draws it and `post` queues it on Instagram through [Buffer](https://buffer.com), or `fill` queues every approved video as far as Buffer's free plan has room (10 waiting posts per channel). The owner approves the script before it's recorded and the video before it's posted (`approve`), and editing either one cancels the approval.
 
-Only two parts use AI: writing the script, and the voice (Gemini TTS, `gemini_tts.py`). The rest is plain code in `scripts/video/`:
+Only two parts use AI: the thinking (Claude Sonnet, `sonnet.mjs`), and the voice (Gemini TTS, `gemini_tts.py`). The rest is plain code in `scripts/video/`:
 
 - **`mascot.mjs`**: the steps. `check` fails if a number on screen isn't in the job post, in the quiz scenario, or in a sum listed under `math` that adds up. `record` compares the recording with the script, and does one retake if they differ.
 - **`align.py`**: when each word is spoken (local Whisper), so the captions and scenes land on the right words.
 - **`story.mjs`** and **`story.html`**: draw the frames in Chrome. Her mouth follows the audio. The format of a story file is described at the top of `story.mjs`.
+- **`sonnet.mjs`**: everything Sonnet is asked: choosing the jobs, writing and fixing the script, looking over the pictures, checking that jobs are still open. It goes through `browserllm` (claude.ai in a logged-in browser profile) and moves to the next profile when one runs out. The prompts aren't in this repo.
 - **`mascot_cut.py`**: turns new pictures of her into `mascot/*.webp`.
 - **`quiz.json`**: the scam scenarios. Each is used once.
 
