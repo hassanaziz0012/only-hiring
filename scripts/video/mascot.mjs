@@ -225,6 +225,7 @@ function check(dir) {
       if (k === "card" && !x.pay) bad.push(`${n}a card needs "pay"`);
     }
   });
+  if (story.label !== undefined && (typeof story.label !== "string" || !story.label || story.label.length > 30)) bad.push('"label" must be up to 30 characters, such as "Made-up example"');
   // Numbers: each one must be in the facts, or be the answer of a sum in "math" made of numbers that are (or in CALENDAR). A quiz can also list numbers it made up for an example in "examples".
   if (s.kind === "jobs" && !brief.jobs && !s.adopted) bad.push("pick the jobs first");
   const posts = (brief.jobs ?? []).map((j) => { const p = join(dir, "posts", `${j.id}.txt`); if (!existsSync(p) || statSync(p).size < 100) bad.push(`posts/${j.id}.txt is missing: save the full post`); return existsSync(p) ? readFileSync(p, "utf8") : ""; });
@@ -238,7 +239,7 @@ function check(dir) {
     if (Math.abs(real - c) > Math.max(0.5, real * 0.03)) bad.push(`math "${m}" is wrong: it's ${+real.toFixed(2)}`);
     for (const x of [a, b, c, Math.round(c), ...(c < 1 ? [Math.round(c * 100)] : [])]) known.add(x); // "about 17", and cents
   }
-  if (!s.adopted) beats.forEach((b, i) => { for (const n of numbers([caption(b), ...shown(b)].join(" "))) if (!known.has(n)) bad.push(`beat ${i + 1}: ${n} isn't in the facts or in "math": add the sum, or say it without the number`); });
+  if (!s.adopted) beats.forEach((b, i) => { for (const n of numbers([caption(b), ...shown(b), i ? "" : (story.label ?? "")].join(" "))) if (!known.has(n)) bad.push(`beat ${i + 1}: ${n} isn't in the facts or in "math": add the sum, or say it without the number`); });
   if (beats.length < 12 || beats.length > 20) bad.push(`${beats.length} beats: aim for 14 to 18`);
   const text = beats.map(caption).join(" "), count = text.split(/\s+/).length;
   if (count < 90 || count > 150) bad.push(`${count} words: aim for 90 to 150`);
@@ -335,9 +336,7 @@ function render(d) {
   if (v?.width !== 1080 || v.height !== 1920 || !a) die("the video has the wrong size, or no sound");
   if (length < 20 || length > 62) die(`${length.toFixed(0)} seconds: it should be 20 to 60`);
   if (!(loud > -19 && loud < -12)) die(`loudness is ${loud} LUFS: it should be around -15`);
-  const beats = read(story), heard = read(join(dir, "take.words.json"));
-  const spoken = beats.beats.slice(0, (beats.cover ?? 0) + 1).map(caption).join(" ").split(/\s+/).length;
-  state(dir, { coverAt: Math.max(1, (heard[spoken]?.s ?? 3.5) - 0.2) });
+  state(dir, { coverAt: 0 }); // the first frame has the whole hook on it, so it's the thumbnail
   // One picture of the whole video, for a quick look before it's sent for approval.
   run("ffmpeg", ["-y", "-loglevel", "error", "-i", mp4, "-vf", `fps=${24 / length},scale=216:-1,tile=8x3`, "-frames:v", "1", join(dir, "sheet.jpg")]);
   const tags = s.kind === "quiz" ? "#jobscam #remotejobs #onlinejobs #scamalert #workfromhome" : "#remotejobs #remotework #workfromhome #onlinejobs #freelance";
