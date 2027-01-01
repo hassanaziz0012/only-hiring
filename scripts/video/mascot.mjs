@@ -25,6 +25,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isAdultText } from "../../src/lib/adult.ts";
 import { livePost, sonnet } from "./sonnet.mjs";
+import { THEM_VOICE, caption, splice } from "./voices.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), repo = join(here, "../..");
 const root = process.env.ONLYHIRING_ROOT ?? dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: repo, encoding: "utf8" }).trim());
@@ -33,7 +34,7 @@ const SLOTS = { jobs: [17], quiz: [17, 23] }; // UTC hours each kind can go out:
 const API = process.env.BUFFER_API_URL ?? "https://api.buffer.com", UPLOADS = process.env.BUFFER_UPLOAD_URL ?? "https://uploads.buffer.com/uploads"; // the tests point these at a fake
 const DAY = 24 * 36e5, TTS_A_DAY = 10; // Gemini's free tier. The day starts at midnight in California
 const POSES = ["neutral", "smug", "excited", "shocked", "unimpressed", "sincere", "wave"];
-const PIECES = { head: 45, huge: 22, card: 45, line: 40, hot: 26, stamp: 28, button: 16 }; // the longest text that still looks right
+const PIECES = { head: 45, huge: 22, card: 45, line: 40, hot: 26, stamp: 28, button: 28 }; // the longest text that still looks right
 const COLOURS = ["#0d1410", "#c3edce", "#ffd84a", "#1f6b3a", "#8a1823", "#d5202f"];
 
 const read = (p, or) => (existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : or);
@@ -43,7 +44,8 @@ class Faults extends Stop {} // something wrong in story.json, which Sonnet can 
 const die = (m) => { throw new Stop(m); };
 const hash = (p) => (existsSync(p) ? createHash("sha256").update(readFileSync(p)).digest("hex").slice(0, 16) : null);
 const folders = () => (existsSync(queue) ? readdirSync(queue).filter((d) => existsSync(join(queue, d, "state.json"))).sort() : []);
-const at = (d) => (existsSync(join(queue, basename(d), "state.json")) ? join(queue, basename(d)) : existsSync(join(resolve(d), "state.json")) ? resolve(d) : die(`no such video: ${d}`));
+// A bare name means the one in the queue. A path means that folder, even when the queue has one with the same name.
+const at = (d) => [/[/\\]|^\.\.?$/.test(d) ? resolve(d) : join(queue, d), resolve(d)].find((dir) => existsSync(join(dir, "state.json"))) ?? die(`no such video: ${d}`);
 const state = (dir, change) => { const p = join(dir, "state.json"), s = { ...read(p, {}), ...change }; if (change) write(p, s); return s; };
 const approved = (dir, what) => { const s = state(dir), f = join(dir, what === "script" ? "story.json" : "video.mp4"); return !!s[what] && s[what] === hash(f); };
 const run = (cmd, args, env = {}) => { const r = spawnSync(cmd, args, { stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...env } }); if (r.error || r.status !== 0) die(`${basename(cmd)} ${basename(args.at(-1) ?? "")} failed${r.error ? `: ${r.error.message}` : r.signal ? ` (${r.signal})` : ""}`); };
@@ -62,7 +64,9 @@ function examples(dir) {
   const yes = folders().map((d) => join(queue, d)).filter((d) => d !== dir && state(d).script && existsSync(join(d, "story.json"))).sort((a, b) => Date.parse(state(a).made ?? 0) - Date.parse(state(b).made ?? 0)).slice(-16);
   const same = yes.filter((d) => state(d).kind === state(dir).kind);
   if (!same.length) die("there's no approved script of this kind to learn from");
-  return { approved: yes.map((d) => ({ kind: state(d).kind, text: spoken(read(join(d, "story.json"))) })), sample: read(join(same.at(-1), "story.json")) };
+  // Older approved scripts still show how he talks, but only one in today's format is shown as a story.json to copy.
+  const sample = same.map((d) => read(join(d, "story.json"))).filter((s) => s.title).at(-1);
+  return { approved: yes.map((d) => ({ kind: state(d).kind, text: spoken(read(join(d, "story.json"))) })), sample };
 }
 
 async function script(what) {
@@ -203,8 +207,8 @@ const SMALL = "zero one two three four five six seven eight nine ten eleven twel
 const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const CALENDAR = [7, 12, 24, 52, 60, 100]; // days, months, hours, weeks, minutes, and cents or percent
 const numbers = (s) => (s.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(\.\d+)?/g) ?? []).map(Number);
-const caption = (b) => b.cap ?? b.say.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 const shown = (b) => (b.show ?? []).flatMap((x) => [...Object.keys(PIECES).map((k) => x[k]), x.pay]).filter(Boolean);
+const words = (s) => s.split(/\s+/).filter(Boolean).length;
 
 function check(dir) {
   const s = state(dir), brief = read(join(dir, "brief.json"), {}), story = read(join(dir, "story.json")) ?? die(`${basename(dir)} has no story.json yet`), bad = [];
@@ -218,7 +222,14 @@ function check(dir) {
     if (!i && !b.scene) bad.push(`${n}the first beat needs a scene`);
     if (/[\d$%]/.test(b.say)) bad.push(`${n}spell numbers out in "say", and put the digits in "cap"`);
     if (!b.cap && b.say.toLowerCase().split(/[^a-z]+/).some((w) => SMALL.indexOf(w) > 1 || w in TENS || /^(hundred|thousand)$/.test(w))) bad.push(`${n}has a number, so it needs a "cap" with digits`);
+    if (b.who !== undefined && b.who !== "them") bad.push(`${n}"who" can only be "them"`);
+    if (b.who === "them" && s.kind !== "quiz") bad.push(`${n}only a quiz has a recruiter`);
+    if (b.who === "them" && caption(b).length > 60) bad.push(`${n}a chat bubble is over 60 characters`);
     for (const x of b.show ?? []) {
+      if (x.num !== undefined) {
+        if (!Number.isInteger(x.num) || !x.card || x.card.length > PIECES.card || (x.pay?.length ?? 0) > PIECES.card) bad.push(`${n}a numbered card needs "num", and "card" and "pay" of up to ${PIECES.card} characters`);
+        continue;
+      }
       const k = Object.keys(PIECES).find((p) => x[p]);
       if (!k) bad.push(`${n}unknown piece ${JSON.stringify(x)}`);
       else if (x[k].length > PIECES[k]) bad.push(`${n}"${x[k]}" is over ${PIECES[k]} characters`);
@@ -226,11 +237,29 @@ function check(dir) {
     }
   });
   if (story.label !== undefined && (typeof story.label !== "string" || !story.label || story.label.length > 30)) bad.push('"label" must be up to 30 characters, such as "Made-up example"');
+  // The numbered cards: one for each job, or for each red flag.
+  const nums = beats.flatMap((b) => (b.show ?? []).filter((x) => x.num !== undefined).map((x) => x.num));
+  if (nums.some((x, i) => x !== i + 1)) bad.push(`the numbered cards must count 1, 2, 3 in order, not ${nums.join(", ")}`);
+  if (s.kind === "jobs" && brief.jobs && nums.length !== brief.jobs.length) bad.push(`each job needs its own numbered card: ${brief.jobs.length} jobs, ${nums.length} cards`);
+  if (s.kind === "quiz") {
+    if (nums.length < 2 || nums.length > 3) bad.push("a quiz needs 2 or 3 numbered red flag cards");
+    if (beats.filter((b) => b.who === "them").length < 2) bad.push('a quiz is an exchange: at least 2 beats with "who": "them"');
+    if (story.label !== "Made-up example") bad.push('a quiz needs "label": "Made-up example"');
+    if (!/made[ -]up/i.test(story.caption ?? "")) bad.push('a quiz\'s "caption" must say the post is made up');
+  }
+  // The first job or scam message has to be there within about 3 seconds.
+  const first = beats.findIndex((b) => b.who === "them" || (b.show ?? []).some((x) => x.num === 1));
+  if (first > 0 && words(beats.slice(0, first).map(caption).join(" ")) > 9) bad.push(`beat ${first + 1}: the first ${s.kind === "jobs" ? "job" : "message"} comes too late, at most 9 words before it`);
+  const opening = caption(beats[0]).split(/(?<=[.?!])\s/)[0];
+  if (words(opening) > 8) bad.push(`the first sentence is ${words(opening)} words: 8 at most`);
+  const title = typeof story.title === "string" ? story.title : "";
+  if (words(title) < 3 || title.length > 52) bad.push('"title" is needed: a sentence of 3 words or more and up to 52 characters, with a count or a scene');
   // Numbers: each one must be in the facts, or be the answer of a sum in "math" made of numbers that are (or in CALENDAR). A quiz can also list numbers it made up for an example in "examples".
   if (s.kind === "jobs" && !brief.jobs && !s.adopted) bad.push("pick the jobs first");
   const posts = (brief.jobs ?? []).map((j) => { const p = join(dir, "posts", `${j.id}.txt`); if (!existsSync(p) || statSync(p).size < 100) bad.push(`posts/${j.id}.txt is missing: save the full post`); return existsSync(p) ? readFileSync(p, "utf8") : ""; });
   const known = new Set(numbers([...posts, ...(brief.jobs ?? []).flatMap((j) => [j.title, j.pay]), ...(brief.quiz ? [brief.quiz.title, brief.quiz.pay, ...brief.quiz.lines, ...brief.quiz.flags] : [])].join(" ")));
   if (s.kind === "quiz") for (const n of story.examples ?? []) known.add(n);
+  for (const n of [nums.length, brief.jobs?.length]) if (n) known.add(n); // "3 gigs", "2 red flags"
   for (const m of story.math ?? []) {
     const p = m.match(/^([\d.]+) ?([-+*/]) ?([\d.]+) ?= ?([\d.]+)$/);
     if (!p) { bad.push(`math "${m}" must look like "100 / 20 = 5"`); continue; }
@@ -239,11 +268,11 @@ function check(dir) {
     if (Math.abs(real - c) > Math.max(0.5, real * 0.03)) bad.push(`math "${m}" is wrong: it's ${+real.toFixed(2)}`);
     for (const x of [a, b, c, Math.round(c), ...(c < 1 ? [Math.round(c * 100)] : [])]) known.add(x); // "about 17", and cents
   }
-  if (!s.adopted) beats.forEach((b, i) => { for (const n of numbers([caption(b), ...shown(b), i ? "" : (story.label ?? "")].join(" "))) if (!known.has(n)) bad.push(`beat ${i + 1}: ${n} isn't in the facts or in "math": add the sum, or say it without the number`); });
-  if (beats.length < 12 || beats.length > 20) bad.push(`${beats.length} beats: aim for 14 to 18`);
-  const text = beats.map(caption).join(" "), count = text.split(/\s+/).length;
-  if (count < 90 || count > 150) bad.push(`${count} words: aim for 90 to 150`);
-  if (!/link'?s? (is )?in (the |my )?bio/i.test(beats.at(-1).say) || beats.at(-1).pose !== "wave") bad.push("the last beat must wave and say the link's in the bio");
+  if (!s.adopted) beats.forEach((b, i) => { for (const n of numbers([caption(b), ...shown(b), i ? "" : `${story.label ?? ""} ${title}`].join(" "))) if (!known.has(n)) bad.push(`beat ${i + 1}: ${n} isn't in the facts or in "math": add the sum, or say it without the number`); });
+  if (beats.length < 6 || beats.length > 14) bad.push(`${beats.length} beats: aim for 8 to 11`);
+  const text = beats.map(caption).join(" "), count = words(text);
+  if (count < 40 || count > 90) bad.push(`${count} words: aim for 55 to 75`);
+  if (!/\bsend (this|it)\b/i.test(beats.at(-1).say ?? "") || beats.at(-1).pose !== "wave" || beats.at(-1).who) bad.push('the last beat must wave and ask to "send this" to someone');
   if (!story.caption || story.caption.length > 300 || /https?:|#/.test(story.caption)) bad.push('"caption" is needed: up to 300 characters, no links or hashtags (they\'re added)');
   const voice = join(homedir(), ".claude/skills/write-like-hassan/scripts/check.sh"), draft = join(dir, "draft.txt");
   writeFileSync(draft, `${text}\n\n${story.caption ?? ""}\n`);
@@ -266,8 +295,8 @@ function preview(dir) {
 
 function spoken(story) {
   const out = [];
-  for (const b of story.beats) { if (b.scene) out.push([]); out.at(-1).push(caption(b)); }
-  return out.map((p) => p.join(" ")).join("\n\n");
+  for (const b of story.beats) { if (b.scene) out.push([]); out.at(-1).push(b.who === "them" ? `[Recruiter] ${caption(b)}` : caption(b)); }
+  return `${story.title ? `Title: ${story.title}\n\n` : ""}${out.map((p) => p.join(" ")).join("\n\n")}`;
 }
 
 function print(dir) {
@@ -287,10 +316,24 @@ function approve(d, what) {
 /* ---------- video ---------- */
 
 function record(d) {
-  const dir = at(d), log = join(videos, "tts-log.json"), day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+  const dir = at(d);
   if (!approved(dir, "script")) die("the script isn't approved, or it changed since");
-  const story = read(join(dir, "story.json")), wav = join(dir, "take.wav");
-  const txt = join(dir, "script.txt"), say = `${story.beats.map((b) => b.say).join(" ")}\n`;
+  const story = read(join(dir, "story.json")), lines = (who) => story.beats.filter((b) => b.who === who);
+  const theirs = lines("them");
+  // The recruiter has their own voice, and Gemini can't put it in one request with hers: a quiz takes two recordings.
+  let left = take(dir, theirs.length ? { wav: "me.wav", txt: "script.txt", beats: lines(undefined) } : { wav: "take.wav", txt: "script.txt", beats: story.beats });
+  if (theirs.length) {
+    left = take(dir, { wav: "them.wav", txt: "them.txt", beats: theirs, voice: THEM_VOICE });
+    splice(story.beats, join(dir, "me.wav"), join(dir, "them.wav"), join(dir, "take.wav"));
+  }
+  state(dir, { recorded: hash(join(dir, "story.json")) });
+  console.log(`${basename(dir)}: recorded, ${left} recordings left today`);
+}
+
+/** One speaker's lines in one take, checked word by word. Returns how many recordings are left today. */
+function take(dir, { wav: name, txt: script, beats, voice }) {
+  const log = join(videos, "tts-log.json"), day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+  const wav = join(dir, name), txt = join(dir, script), say = `${beats.map((b) => b.say).join(voice ? " <short pause> " : " ")}\n`;
   // A take of these same words that failed the check gets checked again first (--new skips this): recordings are scarce.
   const again = !flags.includes("--new") && existsSync(wav) && existsSync(txt) && readFileSync(txt, "utf8") === say && statSync(wav).mtimeMs > statSync(txt).mtimeMs;
   if (!again) writeFileSync(txt, say);
@@ -299,15 +342,15 @@ function record(d) {
     if (go) {
       if (n >= TTS_A_DAY) die(`all ${TTS_A_DAY} free recordings are used today: they come back at midnight in California`);
       write(log, { [day]: n + 1 });
-      // GEMINI_API_KEY_1 is the only key this voice works with.
-      run("secrets", ["run", "-e", "GEMINI_API_KEY=GEMINI_API_KEY_1", "--", "python3", join(here, "gemini_tts.py"), txt, wav]);
+      // GEMINI_API_KEY_1 is the only key her voice works with.
+      run("secrets", ["run", "-e", "GEMINI_API_KEY=GEMINI_API_KEY_1", "--", "python3", join(here, "gemini_tts.py"), txt, wav, ...(voice ? [voice] : [])]);
     }
     run(join(cache, "venv/bin/python"), [join(here, "align.py"), wav], { HF_HOME: join(cache, "hf") });
-    const wrong = misheard(story.beats.map(caption).join(" "), read(join(dir, "take.words.json")).map((w) => w.w).join(" "));
-    if (!wrong) { state(dir, { recorded: hash(join(dir, "story.json")) }); return console.log(`${basename(dir)}: recorded, ${TTS_A_DAY - n - (go ? 1 : 0)} recordings left today`); }
-    console.error(`take ${go}: ${wrong}`);
+    const wrong = misheard(beats.map(caption).join(" "), read(wav.replace(/wav$/, "words.json")).map((w) => w.w).join(" "));
+    if (!wrong) return TTS_A_DAY - n - (go ? 1 : 0);
+    console.error(`${name}, take ${go}: ${wrong}`);
   }
-  die("two takes went wrong: listen to take.wav, and reword the part it trips on");
+  die(`two takes went wrong: listen to ${name}, and reword the part it trips on`);
 }
 
 /** Compares what the recording says with the script. Similar-sounding words are fine, but a wrong number or missing words aren't. */
@@ -334,7 +377,7 @@ function render(d) {
   const loud = +[...spawnSync("ffmpeg", ["-hide_banner", "-nostats", "-i", mp4, "-af", "ebur128", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1e8 }).stderr.matchAll(/I:\s+(-[\d.]+) LUFS/g)].at(-1)?.[1];
   const v = info.find((x) => x.width), a = info.find((x) => x.codec_name === "aac"), length = +v?.duration;
   if (v?.width !== 1080 || v.height !== 1920 || !a) die("the video has the wrong size, or no sound");
-  if (length < 20 || length > 62) die(`${length.toFixed(0)} seconds: it should be 20 to 60`);
+  if (length < 12 || length > 40) die(`${length.toFixed(0)} seconds: it should be 15 to 35`);
   if (!(loud > -19 && loud < -12)) die(`loudness is ${loud} LUFS: it should be around -15`);
   state(dir, { coverAt: 0 }); // the first frame has the whole hook on it, so it's the thumbnail
   // One picture of the whole video, for a quick look before it's sent for approval.
@@ -369,7 +412,7 @@ async function post(d) {
   const todo = await missing(dir, channels, dry);
   if (!todo.length) die("already posted");
   const { full } = await send(dir, todo, dry);
-  if (dry) console.log(`\n${words(dir)}`);
+  if (dry) console.log(`\n${postText(dir)}`);
   if (full.length) die(`Buffer has no room on ${full.join(" and ")}. "fill" queues it there once it does`);
 }
 
@@ -411,7 +454,7 @@ async function send(dir, todo, dry) {
     if (early || dry || !read(join(dir, "brief.json"))?.jobs) throw Object.assign(new Stop(`it would go out ${due}. ${early ? "Its jobs get checked once that's under 24 hours away: the daily run does it, or run" : "Its jobs have to be checked first. A real fill does it, or run"}: open ${basename(dir)}`), { unchecked: true });
     await open(dir); // stops here, as a failure, when a job has closed
   }
-  const text = words(dir), file = readFileSync(join(dir, "video.mp4")), b64 = (x) => Buffer.from(x).toString("base64"), full = [], failed = [];
+  const text = postText(dir), file = readFileSync(join(dir, "video.mp4")), b64 = (x) => Buffer.from(x).toString("base64"), full = [], failed = [];
   if (dry) {
     for (const c of todo) { c.taken.add(due); c.room--; }
     planned.add(dir);
@@ -449,7 +492,7 @@ const isJobs = (dir) => state(dir).kind === "jobs";
 /** Jobs videos that aren't posted yet. Each keeps a time slot and a place in Buffer from the quizzes. After 3 days it counts as abandoned. */
 const jobsInWorks = () => folders().map((d) => join(queue, d)).filter((d) => { const j = state(d); return j.kind === "jobs" && !j.posted && !planned.has(d) && Date.now() - Date.parse(j.made) < 3 * 864e5; });
 const needsYes = (dir) => approved(dir, "video") || die("the video isn't approved, or it changed since");
-const words = (dir) => readFileSync(join(dir, "caption.txt"), "utf8").trim();
+const postText = (dir) => readFileSync(join(dir, "caption.txt"), "utf8").trim();
 const why = (e) => (e.cause ? `${e.message} (${e.cause.code ?? e.cause.message})` : e.message);
 /** Videos approved before the time was recorded count from when they were rendered. */
 const approvedAt = (dir) => Date.parse(state(dir).videoAt ?? "") || statSync(join(dir, "video.mp4")).mtimeMs;

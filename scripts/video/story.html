@@ -35,8 +35,29 @@ body{width:1080px;height:1920px;overflow:hidden;font-family:P;font-weight:700;le
 /* The scenes move down to leave the label its own room. */
 .labelled .col{top:380px;height:820px}
 .labelled #world,.labelled #cam{transform-origin:540px 200px}
+/* With a title on top, everything is drawn at full size in the room between it and her captions. */
+#title{position:absolute;left:50px;right:50px;top:130px;height:230px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;z-index:99;text-align:center}
+#title h1{font-size:66px;line-height:1.08;background:#fff;border:5px solid #0a0a0a;border-radius:34px;padding:14px 36px 24px;text-wrap:balance}
+#title span{font-size:34px;line-height:1;background:#ffd84a;border:4px solid #0a0a0a;border-radius:40px;padding:8px 24px 14px}
+.titled .in{transform:none}
+.titled .col{top:390px;height:540px;gap:22px;transform-origin:50% 50%}
+.titled .col>*{flex:none}
+.titled #girl{top:1060px}
+.titled #cap{top:1030px}
+.titled #world,.titled #cam{transform-origin:540px 390px}
+.titled .b-head{font-size:64px}
+.titled .b-huge{font-size:260px}
+.titled .b-line{font-size:54px;padding:14px 32px 20px}
+.titled .b-hot{font-size:60px}
+.titled .b-button{font-size:68px;padding:24px 44px 32px}
+.b-num{background:#fff;color:#0a0a0a;border-radius:40px;padding:24px 40px 30px;width:900px;text-align:left;box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.b-num .no{display:inline-block;font-size:40px;line-height:1;color:#fff;background:#0a0a0a;border-radius:40px;padding:10px 26px 16px;margin-bottom:14px}
+.b-num .ti{font-size:68px;margin-top:0;text-wrap:balance}
+.b-num .pay{font-size:68px;margin-top:14px}
+.b-them{align-self:flex-start;margin-left:30px;text-align:left;max-width:880px;background:#fff;color:#0a0a0a;border-radius:14px 44px 44px 44px;padding:18px 38px 28px;font-size:64px;line-height:1.08}
+.b-them i{display:block;font-style:normal;font-size:34px;color:#d5202f;margin-bottom:8px}
 </style><body><div id="world"><div id="cam">
-</div><div id="girl"></div></div><div id="label"></div><div id="cap"><span></span></div><script>
+</div><div id="girl"></div></div><div id="label"></div><div id="title"></div><div id="cap"><span></span></div><script>
 const D=/*DATA*/0,$=i=>document.getElementById(i);
 const cl=x=>Math.max(0,Math.min(1,x)),out=x=>1-Math.pow(1-cl(x),4);
 const back=x=>{x=cl(x);return 1+2.7*Math.pow(x-1,3)+1.7*Math.pow(x-1,2)}; // overshoots, then settles
@@ -44,28 +65,38 @@ const pop=(e,t,at,d=.32,from=.4)=>{const l=t-at;e.style.opacity=cl(l/.07);e.styl
 const slam=(e,t,at,r=0)=>{const l=t-at;e.style.opacity=cl(l/.05);e.style.transform=`rotate(${r}deg) scale(${1+1.6*(1-out(l/.2))})`};
 const rise=(e,t,at)=>{const k=back((t-at)/.4);e.style.opacity=cl((t-at)/.1);e.style.transform=`translateY(${(1-k)*110}px)`};
 const HOOK=.8,PUNCH=1.08; // the first thump, and how far a punch-in goes
-const hits=[HOOK],P=[],S=[],F={},news=[];
-if(D.label){document.body.className='labelled';$('label').append(Object.assign(document.createElement('span'),{textContent:D.label}))}
+const hits=[HOOK],P=[],S=[],F={},news=[],pops=[];
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+// The title bar takes the top of the screen, with the label under it.
+if(D.title){document.body.className='titled';$('title').append(el('h1','',D.title));if(D.label)$('title').append(el('span','',D.label))}
+else if(D.label){document.body.className='labelled';$('label').append(el('span','',D.label))}
+// "2/3" on a numbered card: the total is the highest number in the story.
+const total=Math.max(0,...D.beats.flatMap(b=>(b.show||[]).map(x=>x.num||0)));
 // A hook piece is there from the first frame, and jumps at the thump and again when its words are said.
 const bump=(e,t,at,r=0)=>{let s=1;for(const x of[HOOK,at]){const l=t-x;if(x>.3&&l>0&&l<.3)s+=.14*Math.sin(Math.PI*l/.3)}e.style.opacity=1;e.style.transform=`rotate(${r}deg) scale(${s})`};
 const pics={};for(const[k,src]of Object.entries(D.pics)){const i=pics[k]=new Image();i.src=src;if(k.endsWith('-blink'))i.className='eyes';$('girl').append(i)}
 const blinkAt=t=>{const n=Math.floor(t/2.6),s=n*2.6+.7+(n*7%5)*.28;return t>=s&&t<s+.13};
 const girl=(t,sh)=>{let i=P.length-1;while(i&&t<P[i][1])i--;const[p,s]=P[i],l=t-s,f=Math.floor(t*30+.01);
- const talk=D.mouth[f]&&t<D.voiceEnd+.1,e=D.loud[f]||0,
+ let bi=D.beats.length-1;while(bi&&t<D.beats[bi].s-.06)bi--;const them=D.beats[bi].who==='them';
+ const talk=!them&&D.mouth[f]&&t<D.voiceEnd+.1,e=them?0:D.loud[f]||0,
  // Shocked and excited are drawn mouth-open, so they hold that when she isn't talking.
  idle=e<.08&&(p==='shocked'||t>D.voiceEnd),body=(idle?0:pics[p+(talk?'-open':'-closed')])||pics[p],eyes=blinkAt(t)&&l>.3&&pics[p+'-blink'];
  for(const k in pics)pics[k].style.visibility=pics[k]===body||pics[k]===eyes?'visible':'hidden';
  // A squash when the expression changes, a small bounce with her voice, and slow breathing.
  const q=i||t<.6?Math.exp(-l*9)*Math.cos(l*26):0,big=p==='shocked'?.07*back(l/.25):0,wag=p==='wave'?Math.sin(l*11)*1.6:0;
- $('girl').style.transform=`translate(${Math.sin(t*88)*12*sh}px,${-e*12+(p==='shocked'?70:0)+(i?0:1-back(t/.45))*260}px) rotate(${Math.sin(t*1.7)*.8+wag}deg) scale(${1+big+.045*q},${1+big-.07*q+.006*Math.sin(t*3.2)})`};
+ $('girl').style.transform=`translate(${Math.sin(t*88)*12*sh}px,${-e*12+(p==='shocked'?70:0)+(i?0:1-back(t/.45))*(D.title?90:260)}px) rotate(${Math.sin(t*1.7)*.8+wag}deg) scale(${1+big+.045*q},${1+big-.07*q+.006*Math.sin(t*3.2)})`};
 // Each beat of the story file can start a scene, add pieces to it and change her expression.
 {let col,items;
  for(const[i,b]of D.beats.entries()){const s=S.length||P.length?Math.max(0,b.s-.06):0;
   if(b.scene){const id='b'+S.length,el=document.createElement('div'),list=items=[];el.className='s';el.id=id;el.style.background=b.scene;const n=parseInt(b.scene.slice(1),16),dark=(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11<130;
    el.innerHTML=`<div class="in"><div class="col${dark?' lit':''}${b.scene==='#0d1410'?' night':b.scene==='#d5202f'?' red':''}"></div></div>`;$('cam').append(el);col=el.querySelector('.col');S.push([id,s]);
-   F[id]=t=>{for(const[e,at,k,hook]of list){const r=k==='stamp'?-5:k==='hot'?-2:0;hook?bump(e,t,at,r):r?slam(e,t,at,r):k==='card'||k==='line'?rise(e,t,at):pop(e,t,at,.32,.6)}}}
-  for(const x of b.show||[]){const k=['head','huge','card','line','hot','stamp','button'].find(k=>x[k]),e=document.createElement('div');e.className='b-'+k;
-   if(k==='card'){const ti=document.createElement('div'),pay=document.createElement('div');ti.className='ti';ti.style.marginTop=0;ti.textContent=x.card;pay.className='pay';pay.textContent=x.pay;e.append(ti,pay)}else e.textContent=x[k];
+   F[id]=t=>{for(const[e,at,k,hook]of list){const r=k==='stamp'?-5:k==='hot'?-2:0;hook?bump(e,t,at,r):r?slam(e,t,at,r):k==='card'||k==='line'||k==='num'||k==='them'?rise(e,t,at):pop(e,t,at,.32,.6)}}}
+  // What the recruiter says shows up as a chat bubble.
+  if(b.who==='them')pops.push(s);
+  for(const x of[...(b.who==='them'?[{them:D.said[i]}]:[]),...(b.show||[])]){const k=['them','num','head','huge','card','line','hot','stamp','button'].find(k=>x[k]),e=el('div','b-'+k);
+   if(k==='them')e.append(el('i','','Recruiter'),x.them);
+   else if(k==='num'){e.append(el('div','no',`${x.num}/${total}`),el('div','ti',x.card));if(x.pay)e.append(el('div','pay',x.pay))}
+   else if(k==='card'){const ti=document.createElement('div'),pay=document.createElement('div');ti.className='ti';ti.style.marginTop=0;ti.textContent=x.card;pay.className='pay';pay.textContent=x.pay;e.append(ti,pay)}else e.textContent=x[k];
    const hook=S.length===1&&i<=D.cover;col.append(e);items.push([e,s,k,hook]);if(!hook)news.push(s)}
   if(b.pose)P.push([b.pose,s]);if(b.hit)hits.push(b.s)}}
 // Something has to move every 2 to 3 seconds: where no new scene or piece does, the camera punches in, or back out.
@@ -75,15 +106,15 @@ const punches=[HOOK];
 const zoom=t=>{const from=S.filter(s=>s[1]<=t).at(-1)[1];let was=1,is=1,at=0;for(const p of punches)if(p>=from&&p<=t){was=is;is=is>1?1:PUNCH;at=p}return was+(is-was)*out((t-at)/.14)};
 window.fit=()=>{for(const e of document.querySelectorAll('.b-huge')){const s=e.closest('.s');s.style.display='block';let f=360;while(f>90&&(e.scrollWidth>960||e.offsetHeight>f*1.9||e.parentNode.scrollHeight>e.parentNode.clientHeight)){f-=10;e.style.fontSize=f+'px'}s.style.display='none'}
  // Scenes whose pieces don't fit between the top and her captions.
- window.tooFull=[...document.querySelectorAll('.col')].filter(c=>{const s=c.closest('.s');s.style.display='block';const f=[...c.children].reduce((h,e)=>h+e.offsetHeight+34,-34)>1000||[...c.children].some(e=>e.scrollWidth>e.clientWidth+2);s.style.display='none';return f}).map(c=>c.innerText.replace(/\n+/g,' | '))};
- // With a label on top there is less room, so a tall scene is drawn a bit smaller.
- if(D.label)for(const c of document.querySelectorAll('.col')){const s=c.closest('.s');s.style.display='block';const h=[...c.children].reduce((h,e)=>h+e.offsetHeight+34,-34);if(h>c.clientHeight)c.style.transform=`scale(${c.clientHeight/h})`;s.style.display='none'}
-window.meta={duration:D.duration,punches,hits,cuts:S.slice(1).map(s=>s[1])};
+ window.tooFull=[...document.querySelectorAll('.col')].filter(c=>{const s=c.closest('.s');s.style.display='block';const f=[...c.children].reduce((h,e)=>h+e.offsetHeight+34,-34)>(D.title?c.clientHeight/.8:1000)||[...c.children].some(e=>e.scrollWidth>e.clientWidth+2);s.style.display='none';return f}).map(c=>c.innerText.replace(/\n+/g,' | '))};
+ // With a title or a label on top there is less room, so a tall scene is drawn a bit smaller.
+ if(D.title||D.label)for(const c of document.querySelectorAll('.col')){const s=c.closest('.s');s.style.display='block';const gap=parseFloat(getComputedStyle(c).rowGap)||0,h=[...c.children].reduce((h,e)=>h+e.offsetHeight+gap,-gap);if(h>c.clientHeight)c.style.transform=`scale(${c.clientHeight/h})`;s.style.display='none'}
+window.meta={duration:D.duration,punches,hits,pops,cuts:S.slice(1).map(s=>s[1])};
 window.seek=t=>{$('world').style.transform=`scale(${zoom(t)})`;let i=S.length-1;while(t<S[i][1])i--;S.forEach((s,k)=>$(s[0]).style.display=k===i?'block':'none');F[S[i][0]](t);
  let sh=0;for(const h of hits)if(t>=h&&t<h+.35)sh=Math.max(sh,1-(t-h)/.35);const l=t-S[i][1];const z=1.0+.012*Math.min(l,4)+(i?.06*(1-out(l/.3)):0);
  $('cam').style.transform=`translate(${Math.sin(t*95)*16*sh}px,${Math.cos(t*81)*16*sh}px) scale(${z+.03*sh})`;
  girl(t,sh);
- const cap=$('cap').firstChild;let c=null;D.caps.forEach((x,k)=>{const n=D.caps[k+1];if(t>=x.s-.04&&t<Math.min(x.e+.35,n?n.s-.04:1e9))c=x});cap.style.display=c?'inline-block':'none';
+ const cap=$('cap').firstChild;let c=null;D.caps.forEach((x,k)=>{const n=D.caps[k+1];if(!x.them&&t>=x.s-.04&&t<Math.min(x.e+.35,n?n.s-.04:1e9))c=x});cap.style.display=c?'inline-block':'none';
  if(c){const w=Math.max(0,c.words.filter(x=>t>=x.s-.02).length-1);cap.innerHTML=c.words.map((x,k)=>`<b class="${k===w?'on':''}">${x.w}</b>`).join(' ');cap.style.fontSize='112px';let f=112;while(f>60&&cap.scrollWidth>900){f-=4;cap.style.fontSize=f+'px'}cap.style.transform=`scale(${.85+.15*back((t-c.s+.04)/.16)})`}};
 Promise.all([document.fonts.ready,...Object.values(pics).map(i=>i.decode())]).then(()=>{fit();seek(0);window.ready=true});
 </script>
