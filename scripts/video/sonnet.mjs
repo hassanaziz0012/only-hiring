@@ -5,7 +5,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-const BIN = process.env.BROWSERLLM_BIN ?? "browserllm", PHANTOM = process.env.PHANTOM_BIN ?? "phantom", MODEL = "sonnet-5.6";
+// Scheduled runs don't always have ~/.local/bin in their PATH.
+const program = (name) => (existsSync(join(homedir(), ".local/bin", name)) ? join(homedir(), ".local/bin", name) : name);
+const BIN = process.env.BROWSERLLM_BIN ?? program("browserllm"), PHANTOM = process.env.PHANTOM_BIN ?? program("phantom"), MODEL = "sonnet-5.6";
 // Each profile has its own 5-hour limit. The pipeline, the cold emails and others use p9222, so that one is the last resort here.
 const PROFILES = ["p9225", "p9224", "p9223", "p9222"], spent = new Set();
 const LIMITED = 75, LOGGED_OUT = 77;

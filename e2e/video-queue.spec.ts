@@ -4,7 +4,7 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -32,6 +32,7 @@ class Fixture {
   /** What createPost does for a video, by its caption. "drop" makes the post and then hangs up. */
   replies: Record<string, Reply> = {};
   uploads = 0;
+  env: Record<string, string> = {};
   delay = 0;
   root = mkdtempSync(join(tmpdir(), "onlyhiring-video-queue-"));
   private server: Server = createServer((req, res) => {
@@ -78,7 +79,7 @@ class Fixture {
 
   run(...args: string[]) {
     const url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
-    const env = { ...process.env, ONLYHIRING_ROOT: this.root, BUFFER_API_KEY: "e2e-key", BUFFER_API_URL: url, BUFFER_UPLOAD_URL: `${url}/uploads` };
+    const env = { ...process.env, ONLYHIRING_ROOT: this.root, ...this.env, BUFFER_API_KEY: "e2e-key", BUFFER_API_URL: url, BUFFER_UPLOAD_URL: `${url}/uploads` };
     return new Promise<{ code: number; out: string }>((done) => {
       execFile("node", ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/video/mascot.mjs", ...args], { env }, (err, stdout, stderr) => done({ code: err ? Number(err.code) : 0, out: stdout + stderr }));
     });
@@ -277,11 +278,50 @@ test("a jobs video whose jobs weren't checked is skipped, and the rest go on", a
   fx.video("quiz-fine");
   const { code, out } = await fx.run("fill");
   expect(code).toBe(0);
-  expect(out).toContain("then run: open jobs-stale");
-  expect(out).toContain("then run: open jobs-never");
+  expect(out).toMatch(/checked.*: open jobs-stale/);
+  expect(out).toMatch(/checked.*: open jobs-never/);
   expect(fx.made("jobs-stale")).toEqual([]);
   expect(fx.made("quiz-fine")).toHaveLength(2);
   expect((await fx.run("status")).out).toMatch(/jobs-stale +approved, waiting for its jobs to be checked again/);
+});
+
+test("fill checks the jobs itself when the video goes out within 24 hours, and holds it back if one closed", async ({ fx }) => {
+  // Fake Reddit and Sonnet: every post is up, except the ones with "gone" in their address.
+  const program = (name: string, code: string) => {
+    writeFileSync(join(fx.root, name), `#!/usr/bin/env node\nconst fs = require("node:fs"), a = process.argv;\n${code}\n`);
+    chmodSync(join(fx.root, name), 0o755);
+    return join(fx.root, name);
+  };
+  mkdirSync(join(fx.root, "skill"));
+  writeFileSync(join(fx.root, "skill/PROMPTS.md"), "## open\n{{posts}}\n");
+  fx.env = {
+    ONLYHIRING_VIDEO_SKILL: join(fx.root, "skill"),
+    PHANTOM_BIN: program("phantom", `console.log(JSON.stringify({ title: "Job", author: "a", body: a[5].includes("gone") ? "[removed]" : "Help wanted.", top_comments: [] }));`),
+    BROWSERLLM_BIN: program("browserllm", `fs.writeFileSync(a[a.indexOf("-o") + 1], JSON.stringify(["a", "b", "c"].map((id) => ({ id, open: true, why: "" }))));`),
+  };
+  const jobs = (name: string, state: object, ...urls: string[]) => {
+    fx.video(name, { kind: "jobs", made: ago(HOUR), ...state });
+    writeFileSync(join(fx.root, ".videos/queue", name, "brief.json"), JSON.stringify({ kind: "jobs", jobs: urls.map((url, i) => ({ id: "abc"[i], url })) }));
+  };
+  const [first, second] = slots([17], 2);
+
+  jobs("jobs-closed", { videoAt: ago(3 * HOUR) }, "https://x/ok", "https://x/gone");
+  expect((await fx.run("fill", "--dry-run")).out).toContain("A real fill does it");
+  const closed = await fx.run("fill");
+  expect(closed.code).toBe(1);
+  expect(closed.out).toContain("b: gone from Reddit or closed");
+  expect(fx.made("jobs-closed")).toEqual([]);
+  rmSync(join(fx.root, ".videos/queue/jobs-closed"), { recursive: true });
+
+  // The next one is over 24 hours away, so it's too early to check that one.
+  jobs("jobs-now", { videoAt: ago(2 * HOUR) }, "https://x/ok", "https://x/ok2");
+  jobs("jobs-later", { videoAt: ago(HOUR) }, "https://x/ok", "https://x/ok2");
+  const { code, out } = await fx.run("fill");
+  expect(code).toBe(0);
+  expect(out).toContain("jobs-now: all 2 jobs are open");
+  expect(new Set(fx.made("jobs-now").map(([, due]) => due))).toEqual(new Set([first]));
+  expect(out).toContain(`it would go out ${second}. Its jobs get checked once that's under 24 hours away`);
+  expect(fx.made("jobs-later")).toEqual([]);
 });
 
 test("one failure doesn't stop the others, and the run exits with 1", async ({ fx }) => {
