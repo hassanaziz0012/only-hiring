@@ -31,7 +31,7 @@ const root = process.env.ONLYHIRING_ROOT ?? dirname(execFileSync("git", ["rev-pa
 const videos = join(root, ".videos"), queue = join(videos, "queue"), cache = process.env.ONLYHIRING_VIDEO_CACHE ?? join(homedir(), ".cache/onlyhiring-video");
 const SLOTS = { jobs: [17], quiz: [17, 23] }; // UTC hours each kind can go out: noon and 6pm in New York (winter), 10pm and 4am in Pakistan
 const API = process.env.BUFFER_API_URL ?? "https://api.buffer.com", UPLOADS = process.env.BUFFER_UPLOAD_URL ?? "https://uploads.buffer.com/uploads"; // the tests point these at a fake
-const TTS_A_DAY = 10; // Gemini's free tier. The day starts at midnight in California
+const DAY = 24 * 36e5, TTS_A_DAY = 10; // Gemini's free tier. The day starts at midnight in California
 const POSES = ["neutral", "smug", "excited", "shocked", "unimpressed", "sincere", "wave"];
 const PIECES = { head: 45, huge: 22, card: 45, line: 40, hot: 26, stamp: 28, button: 16 }; // the longest text that still looks right
 const COLOURS = ["#0d1410", "#c3edce", "#ffd84a", "#1f6b3a", "#8a1823", "#d5202f"];
@@ -407,7 +407,11 @@ async function fill() {
 async function send(dir, todo, dry) {
   needsYes(dir);
   const s = state(dir), due = slot(s, todo);
-  if (s.kind === "jobs" && !(Date.parse(due) - Date.parse(s.open ?? 0) < 24 * 36e5)) throw Object.assign(new Stop(`it would go out ${due}. Check that every job is still open within 24 hours of that, then run: open ${basename(dir)}`), { unchecked: true });
+  if (s.kind === "jobs" && !(Date.parse(due) - Date.parse(s.open ?? 0) < DAY)) {
+    const early = Date.parse(due) - Date.now() >= DAY;
+    if (early || dry || !read(join(dir, "brief.json"))?.jobs) throw Object.assign(new Stop(`it would go out ${due}. ${early ? "Its jobs get checked once that's under 24 hours away: the daily run does it, or run" : "Its jobs have to be checked first. A real fill does it, or run"}: open ${basename(dir)}`), { unchecked: true });
+    await open(dir); // stops here, as a failure, when a job has closed
+  }
   const text = words(dir), file = readFileSync(join(dir, "video.mp4")), b64 = (x) => Buffer.from(x).toString("base64"), full = [], failed = [];
   if (dry) {
     for (const c of todo) { c.taken.add(due); c.room--; }
