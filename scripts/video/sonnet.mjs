@@ -55,7 +55,7 @@ export function sonnet(skill) {
     /** Two questions, because one didn't sound like him: 3 drafts from different angles, then an edit of the best one. */
     story(facts, approved, sample) {
       const base = lesson(facts, approved), drafts = ask(fill("drafts", { lesson: base }), { json: false });
-      return ask(fill("edit", { lesson: base, drafts: tag("drafts", drafts), sample: tag("an_approved_story_json", sample) }));
+      return ask(fill("edit", { lesson: base, drafts: tag("drafts", drafts), sample: sample ? tag("an_approved_story_json", sample) : "" }));
     },
     repair: (facts, story, problems) => ask(fill("repair", { writing: writing(), facts: tag("facts", facts), story: tag("story_json", story), problems: tag("problems", problems) })),
     revise: (facts, approved, story, note) => ask(fill("revise", { lesson: lesson(facts, approved), story: tag("story_json", story), hassan_says: tag("hassan_says", note) })),

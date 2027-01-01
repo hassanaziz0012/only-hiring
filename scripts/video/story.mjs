@@ -1,7 +1,8 @@
 // Draws one mascot video from a story file and a voice take. Usually run through mascot.mjs, which does the whole job.
 //   node scripts/video/story.mjs take.wav take.words.json out-dir name story.json [--stills]
 // words.json comes from align.py. The story file has one beat per phrase: say (spoken), cap (caption, if written differently),
-// pose, scene (background colour, starts a new scene), show (pieces to add), hit (shake). "cover" is the last beat of the hook:
+// pose, scene (background colour, starts a new scene), show (pieces to add), hit (shake), who ("them": the recruiter says it,
+// so it shows as a chat bubble and her mouth stays shut). "title" stays on top of the screen the whole time. "cover" is the last beat of the hook:
 // the first scene's pieces up to that beat are all on screen from frame 0, which is also the cover. "label" (optional) is a
 // small tag, such as "Made-up example", that stays on screen the whole time.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -9,7 +10,8 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
-const FPS = 30, RATE = 24000, GAP = 0.25, TAIL = 0.3, LEAD = 0.05, here = dirname(fileURLToPath(import.meta.url)), root = join(here, "../..");
+import { RATE, caption, timed, wavFile } from "./voices.mjs";
+const FPS = 30, GAP = 0.25, TAIL = 0.3, LEAD = 0.05, here = dirname(fileURLToPath(import.meta.url)), root = join(here, "../..");
 const [wav, wordsPath, dir, name, storyPath] = process.argv.slice(2), stills = process.argv.includes("--stills");
 const story = JSON.parse(await readFile(storyPath, "utf8"));
 const frames = join(dir, `${name}-frames`);
@@ -19,15 +21,15 @@ let heard = JSON.parse(await readFile(wordsPath, "utf8")), voice = wav, end;
 // Long pauses and the dead end of the take are cut before anything is timed, so captions, mouth and poses follow the cut audio.
 // A preview's take is all silence, so it stays as it is.
 if (!stills) ({ voice, heard, end } = await tighten(wav, heard, join(frames, "voice.wav")));
-const sentences = story.beats.map((b) => (b.cap ?? b.say.replace(/<[^>]*>|\.\.\./g, " ")).trim().split(/\s+/));
+const sentences = story.beats.map((b) => caption(b).replace(/\.\.\./g, " ").trim().split(/\s+/));
 const words = timed(sentences.flat(), heard);
 let k = 0;
 const caps = [];
-for (const s of sentences) {
+for (const [i, s] of sentences.entries()) {
   let cur = null;
   for (let j = 0; j < s.length; j++, k++) {
     const w = { ...words[k], w: words[k].w.replace(/[,.!]+$/, "") };
-    if (!cur || cur.words.length >= 3 || cur.words.map((x) => x.w).join(" ").length + w.w.length > 15) caps.push((cur = { s: w.s, words: [] }));
+    if (!cur || cur.words.length >= 3 || cur.words.map((x) => x.w).join(" ").length + w.w.length > 15) caps.push((cur = { s: w.s, them: story.beats[i].who === "them", words: [] }));
     cur.words.push(w); cur.e = w.e;
   }
 }
@@ -36,7 +38,7 @@ for (const [i, b] of story.beats.entries()) { b.s = words[n].s; n += sentences[i
 const pics = {};
 for (const f of await readdir(join(here, "mascot"))) if (f.endsWith(".webp")) pics[f.slice(0, -5)] = `data:image/webp;base64,${(await readFile(join(here, "mascot", f))).toString("base64")}`;
 const voiceEnd = end ?? words.at(-1).e;
-const data = { pics, ...lips(voice), caps, beats: story.beats, cover: story.cover ?? 0, label: story.label, voiceEnd, duration: voiceEnd + TAIL };
+const data = { pics, ...lips(voice), caps, beats: story.beats, said: story.beats.map(caption), cover: story.cover ?? 0, label: story.label, title: story.title, voiceEnd, duration: voiceEnd + TAIL };
 const font = await Promise.all(["400", "700"].map(async (w) => `@font-face{font-family:P;font-weight:${w};src:url(data:font/ttf;base64,${(await readFile(join(root, `src/app/fonts/PilcrowRounded-${w}.ttf`))).toString("base64")})}`));
 const html = (await readFile(join(here, "story.html"), "utf8")).replace("/*FONT*/", () => font.join("")).replace("/*DATA*/0", () => JSON.stringify(data));
 const browser = await chromium.launch({ channel: "chrome" });
@@ -88,12 +90,6 @@ async function tighten(path, got, out) {
   await writeFile(out, wavFile(joined, RATE));
   return { voice: out, heard: got.map((w) => ({ ...w, s: move(w.s), e: move(w.e) })), end: move(end) };
 }
-function wavFile(samples, rate) {
-  const head = Buffer.alloc(44), size = samples.length * 2;
-  head.write("RIFF", 0); head.writeUInt32LE(36 + size, 4); head.write("WAVEfmt ", 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
-  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(size, 40);
-  return Buffer.concat([head, Buffer.from(samples.buffer, samples.byteOffset, size)]);
-}
 /** How loud the voice is in each frame (0 to 1), and whether her mouth is open, so it moves with the real audio. */
 function lips(path) {
   const pcm = execFileSync("ffmpeg", ["-loglevel", "error", "-i", path, "-ac", "1", "-ar", "15360", "-f", "s16le", "-"], { maxBuffer: 1e9 }), step = 15360 / FPS;
@@ -107,33 +103,9 @@ function lips(path) {
   }
   return { mouth, loud: loud.map((v) => Math.round(v * 100) / 100) };
 }
-/** Gives each caption word its time from what was heard. Words heard differently share the time between their neighbours. */
-function timed(want, got) {
-  const norm = (w) => w.toLowerCase().replace(/[^a-z0-9$]/g, ""), A = want.map(norm), B = got.map((g) => norm(g.w));
-  const L = Array.from({ length: A.length + 1 }, () => new Array(B.length + 1).fill(0));
-  for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-  const at = new Array(A.length);
-  for (let i = 0, j = 0; i < A.length && j < B.length; )
-    if (A[i] === B[j]) at[i++] = j++;
-    else if (L[i + 1][j] >= L[i][j + 1]) i++;
-    else j++;
-  const found = at.filter((x) => x !== undefined).length;
-  if (found < A.length * 0.75) throw new Error(`only ${found} of ${A.length} caption words were heard in the take: is it the right one?`);
-  const out = [];
-  for (let i = 0; i < A.length; ) {
-    if (at[i] !== undefined) { out.push({ ...got[at[i]], w: want[i++] }); continue; }
-    let n = i;
-    while (n < A.length && at[n] === undefined) n++;
-    const from = i ? at[i - 1] + 1 : 0, to = n < A.length ? at[n] : got.length;
-    const s = from < to ? got[from].s : (out.at(-1)?.e ?? 0), e = Math.max(s, from < to ? got[to - 1].e : (got[to]?.s ?? s));
-    for (let k = i; k < n; k++) out.push({ w: want[k], s: s + ((e - s) * (k - i)) / (n - i), e: s + ((e - s) * (k - i + 1)) / (n - i) });
-    i = n;
-  }
-  return out;
-}
 function run(cmd, args) { return new Promise((ok, fail) => spawn(cmd, args, { stdio: "inherit" }).on("error", fail).on("exit", (c, signal) => (c === 0 ? ok() : fail(new Error(`${cmd} ${signal ? `was killed by ${signal}` : `exited ${c}`}`))))); }
 /** A bouncy beat with a whoosh at each cut and a thump at each hit, made here so no one else's music is in it. */
-function soundtrack({ duration, cuts, hits }) {
+function soundtrack({ duration, cuts, hits, pops }) {
   const R = 44100, n = Math.round(duration * R), x = new Float32Array(n), beat = 60 / 118;
   const add = (t0, len, f) => { for (let i = 0, s = Math.round(t0 * R); i < len * R && s + i < n; i++) if (s + i >= 0) x[s + i] += f(i / R); };
   const note = (t0, hz, len, v) => add(t0, len, (t) => Math.sin(2 * Math.PI * hz * t) * v * Math.exp((-5 * t) / len) * Math.min(1, t * 300));
@@ -147,6 +119,8 @@ function soundtrack({ duration, cuts, hits }) {
   }
   for (const c of cuts) add(c - 0.12, 0.24, (t) => (Math.random() * 2 - 1) * 0.35 * Math.sin((Math.PI * t) / 0.24) ** 2);
   for (const h of hits) add(h, 0.4, (t) => Math.sin(2 * Math.PI * (45 * t + 5 * (1 - Math.exp(-t * 22)))) * 0.95 * Math.exp(-t * 11));
+  // A message arriving: two short rising notes.
+  for (const at of pops) { note(at, 660, 0.09, 0.5); note(at + 0.07, 990, 0.12, 0.5); }
   const pcm = new Int16Array(n);
   for (let i = 0; i < n; i++) pcm[i] = Math.round(Math.tanh(x[i]) * Math.min(1, (n - i) / (R * 0.5)) * 32000);
   return wavFile(pcm, R);
