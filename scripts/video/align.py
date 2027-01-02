@@ -16,6 +16,10 @@ for i in range(len(w) - 1, 0, -1):
 for i in range(len(w) - 1, 0, -1):
     if w[i]["w"] == w[i - 1]["w"] and re.search(r"\d", w[i]["w"]) and w[i]["s"] - w[i - 1]["e"] < 0.02 and w[i]["e"] - w[i]["s"] < 0.2:
         w[i - 1]["e"] = w[i]["e"]; del w[i]
+# Whisper can make up a closing line ("All rights reserved.") in the silence at the end. Nobody says words in under 0.12 seconds each.
+last = next((i for i in range(len(w) - 2, -1, -1) if w[i]["w"][-1:] in ".?!"), None)
+if last is not None and w[-1]["e"] - w[last + 1]["s"] < 0.12 * (len(w) - last - 1):
+    del w[last + 1:]
 # Whisper can hand a pause to the word after it, which would change the scene too early: start that word when the pause ends.
 log = subprocess.run(["ffmpeg", "-hide_banner", "-i", f, "-af", "silencedetect=n=-38dB:d=0.18", "-f", "null", "-"], capture_output=True, text=True).stderr
 starts, ends = ([float(x) for x in re.findall(rf"silence_{k}: ([\d.]+)", log)] for k in ("start", "end"))

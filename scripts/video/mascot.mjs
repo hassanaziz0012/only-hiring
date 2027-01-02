@@ -361,7 +361,10 @@ function misheard(want, got) {
     .reduce((out, w) => { const by = { hundred: 100, thousand: 1000 }[w]; if (by && /^\d+$/.test(out.at(-1))) out.push(String(out.pop() * by)); else out.push(by ? String(by) : w); return out; }, [])
     // "one and a half" is the same number as "1.5".
     .join(" ").replace(/\b(\d+) and a half\b/g, "$1.5").split(" ");
-  const a = norm(want), b = norm(got), L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  const a = norm(want);
+  // The transcriber writes a spoken "eight" as "ate" or "aid".
+  const b = norm(got).map((w) => (a.includes("8") && (w === "ate" || w === "aid") ? "8" : w));
+  const L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
   // "one" is as often a word as a number, so it doesn't count.
   const nums = (x) => x.filter((w) => /\d/.test(w) && w !== "1").join(" ");
