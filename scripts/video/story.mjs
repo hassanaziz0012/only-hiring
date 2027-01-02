@@ -29,7 +29,8 @@ for (const [i, s] of sentences.entries()) {
   let cur = null;
   for (let j = 0; j < s.length; j++, k++) {
     const w = { ...words[k], w: words[k].w.replace(/[,.!]+$/, "") };
-    if (!cur || cur.words.length >= 3 || cur.words.map((x) => x.w).join(" ").length + w.w.length > 15) caps.push((cur = { s: w.s, them: story.beats[i].who === "them", words: [] }));
+    // Full stops aren't shown, so the next sentence starts its own caption.
+    if (!cur || cur.words.length >= 3 || (j && /[.!]$/.test(words[k - 1].w)) || cur.words.map((x) => x.w).join(" ").length + w.w.length > 15) caps.push((cur = { s: w.s, them: story.beats[i].who === "them", words: [] }));
     cur.words.push(w); cur.e = w.e;
   }
 }
