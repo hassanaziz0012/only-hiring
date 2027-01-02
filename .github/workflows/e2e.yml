@@ -44,7 +44,7 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
-      # In the background: pulling and starting it takes about as long as the steps up to the tests.
+      # In the background, so it comes up while the dependencies install and the site builds (e2e/setup.ts waits for it).
       - name: Start the test database
         run: |
           (status=0; docker compose -f e2e/docker-compose.yml up --detach --wait --quiet-pull || status=$?
@@ -63,15 +63,10 @@ jobs:
           path: .e2e-build/.next/cache
           key: e2e-build-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
           restore-keys: e2e-build-${{ hashFiles('package-lock.json') }}-
-      - name: Wait for the test database
-        timeout-minutes: 3
-        run: |
-          until [ -f "$RUNNER_TEMP/database" ]; do sleep 0.5; done
-          cat "$RUNNER_TEMP/database.log"
-          exit "$(cat "$RUNNER_TEMP/database")"
       - run: npm run test:e2e -- --shard=${{ matrix.shard }}/8
         env:
           CI: "1"
+          E2E_DATABASE_STARTED: ${{ runner.temp }}/database
       - uses: actions/cache/save@v4
         if: matrix.shard == 1
         with:

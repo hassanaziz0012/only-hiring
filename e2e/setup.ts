@@ -70,6 +70,19 @@ function run(command: string, args: string[], options: SpawnOptions = {}): Promi
 
 const compose = (...args: string[]) => run("docker", ["compose", "-f", join(E2E, "docker-compose.yml"), ...args]);
 
+/**
+ * CI starts the database itself, before the dependencies are installed, to save the wait: when it's up, the workflow
+ * writes the exit status of `docker compose up` to `file`, and its output to `file`.log.
+ */
+async function waitForDatabase(file: string) {
+  const deadline = Date.now() + 3 * 60 * 1000;
+  while (!existsSync(file) || !readFileSync(file, "utf8").trim()) {
+    if (Date.now() > deadline) throw new Error("The database CI started didn't come up in 3 minutes.");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  if (readFileSync(file, "utf8").trim() !== "0") throw new Error(`The database didn't start:\n${readFileSync(`${file}.log`, "utf8")}`);
+}
+
 /** Put the source to test in dir: the working tree, minus gitignored files. */
 function stage(dir: string) {
   const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
@@ -231,8 +244,9 @@ export default async function globalSetup() {
   writeResendContacts({});
 
   const startDatabase = async () => {
-    // A CI runner starts with no database, and the workflow has started this one already, to save the wait.
-    if (!process.env.GITHUB_ACTIONS) await compose("down", "--volumes", "--remove-orphans");
+    const started = process.env.E2E_DATABASE_STARTED;
+    if (started) return waitForDatabase(started);
+    await compose("down", "--volumes", "--remove-orphans");
     await compose("up", "--detach", "--wait");
   };
   // Side by side, as neither needs the other. If one fails, the other still finishes before the error is thrown.
