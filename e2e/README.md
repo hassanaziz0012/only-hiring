@@ -1,5 +1,7 @@
 # Writing an e2e test
 
+CI splits the suite across 8 runners (`.github/workflows/e2e.yml`), so a test must not depend on another having run first.
+
 Run one file with `npx playwright test e2e/board.spec.ts --trace off`. Add `E2E_KEEP_BUILD=1` in front to reuse the last build when only the tests or the Worker changed (not `src/`, `public/`, `e2e/fixtures/`, `e2e/sample-jobs.ts` or the build config). Needs Docker (see `setup.ts`).
 
 - Find things the way a person does: `getByRole`, `getByLabel` and visible text.

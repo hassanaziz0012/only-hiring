@@ -1,6 +1,7 @@
 # Lint, type checks and the end-to-end tests (e2e/), on every push to main and every pull request.
 # Everything runs on the runner: a local Postgres in Docker, the Worker under wrangler, and a fake Google.
 # No secrets are needed, and the real accounts database is never touched.
+# The e2e tests are split across runners (free: the repo is public), so a run takes about as long as one shard.
 name: E2E tests
 
 on:
@@ -22,24 +23,33 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+      - uses: ./.github/actions/setup
       - run: npx next typegen
-      - run: npm run typecheck
-      - run: npm run lint
+      # Side by side. Both finish and show their errors before the step fails.
+      - name: Type check and lint
+        run: |
+          npm run typecheck & types=$!
+          npm run lint & lint=$!
+          status=0
+          wait $types || status=1
+          wait $lint || status=1
+          exit $status
   e2e:
+    name: e2e (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+      # In the background, so it comes up while the dependencies install and the site builds (e2e/setup.ts waits for it).
+      - name: Start the test database
+        run: |
+          (status=0; docker compose -f e2e/docker-compose.yml up --detach --wait --quiet-pull || status=$?
+            echo $status > "$RUNNER_TEMP/database") > "$RUNNER_TEMP/database.log" 2>&1 &
+      - uses: ./.github/actions/setup
       # Without --with-deps: the runner image has every library Chromium needs. All apt added was fonts, from a mirror
       # that is sometimes so slow that this step took 6 to 18 minutes. If an image ever lacks a library, get it then.
       - name: Install the test browser
@@ -47,13 +57,25 @@ jobs:
           npx playwright install --only-shell chromium
           shell=$(find ~/.cache/ms-playwright -type f -name chrome-headless-shell)
           if ldd "$shell" | grep "not found"; then npx playwright install-deps chromium; fi
-      - run: npm run test:e2e
+      # The site's build cache (e2e/setup.ts). Restored by every shard, saved by the first: they all build the same.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .e2e-build/.next/cache
+          key: e2e-build-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: e2e-build-${{ hashFiles('package-lock.json') }}-
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/8
         env:
           CI: "1"
+          E2E_DATABASE_STARTED: ${{ runner.temp }}/database
+      - uses: actions/cache/save@v4
+        if: matrix.shard == 1
+        with:
+          path: .e2e-build/.next/cache
+          key: e2e-build-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
