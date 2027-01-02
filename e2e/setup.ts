@@ -231,7 +231,8 @@ export default async function globalSetup() {
   writeResendContacts({});
 
   const startDatabase = async () => {
-    await compose("down", "--volumes", "--remove-orphans");
+    // A CI runner starts with no database, and the workflow has started this one already, to save the wait.
+    if (!process.env.GITHUB_ACTIONS) await compose("down", "--volumes", "--remove-orphans");
     await compose("up", "--detach", "--wait");
   };
   // Side by side, as neither needs the other. If one fails, the other still finishes before the error is thrown.
