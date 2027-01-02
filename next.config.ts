@@ -24,6 +24,8 @@ export default function config(phase: string): NextConfig {
       },
     }),
     images: { unoptimized: true },
+    // Only the e2e tests' build (e2e/setup.ts), to save the time: types are checked by `npm run typecheck`.
+    typescript: { ignoreBuildErrors: process.env.E2E_BUILD === "1" },
     turbopack: {
       rules: {
         "*.css": {

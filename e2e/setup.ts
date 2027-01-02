@@ -13,7 +13,7 @@
 // E2E_KEEP_DB=1 leaves the database running afterwards, to look at what the tests wrote.
 
 import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { SOCIAL } from "./social-fakes";
@@ -43,6 +43,21 @@ const E2E = __dirname;
 const KEEP = process.env.E2E_KEEP_BUILD === "1";
 // Inside the repo (gitignored): Turbopack only follows the node_modules symlink to a folder under the build's root.
 const BUILD_DIR = join(ROOT, ".e2e-build");
+// Turbopack's cache (on by default), which stays between runs so the next build only compiles what changed. CI saves it.
+const BUILD_CACHE = join(".next", "cache");
+
+/** Empties the build folder, all but its build cache. */
+function clear(dir: string) {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    if (name !== ".next") rmSync(join(dir, name), { recursive: true, force: true });
+  }
+  const next = join(dir, ".next");
+  if (!existsSync(next)) return;
+  for (const name of readdirSync(next)) {
+    if (join(".next", name) !== BUILD_CACHE) rmSync(join(next, name), { recursive: true, force: true });
+  }
+}
 
 /** Runs a command to its end, showing its output. Doesn't block, so the database can start while the site builds. */
 function run(command: string, args: string[], options: SpawnOptions = {}): Promise<void> {
@@ -83,7 +98,7 @@ function stage(dir: string) {
 async function build(): Promise<string> {
   const dir = BUILD_DIR;
   const reuse = KEEP && existsSync(join(dir, "out/index.html"));
-  if (!reuse) rmSync(dir, { recursive: true, force: true });
+  if (!reuse) clear(dir);
   mkdirSync(dir, { recursive: true });
   stage(dir);
   if (reuse) {
@@ -100,6 +115,8 @@ async function build(): Promise<string> {
       NODE_ENV: "production",
       NEXT_TELEMETRY_DISABLED: "1",
       NOINDEX: "1",
+      // The types are checked by `npm run typecheck`, in CI and before a deploy: no need to check them again here.
+      E2E_BUILD: "1",
       // Only whether they're set matters to the build: it shows the Google button.
       GOOGLE_CLIENT_ID,
       GOOGLE_CLIENT_SECRET: "e2e-secret",
@@ -256,7 +273,8 @@ export default async function globalSetup() {
 
   return async () => {
     await worker.dispose();
-    if (!KEEP) rmSync(dir, { recursive: true, force: true });
-    if (process.env.E2E_KEEP_DB !== "1") await compose("down", "--volumes", "--remove-orphans");
+    if (!KEEP) clear(dir);
+    // A CI runner is thrown away after the run, so stopping the containers there only takes time.
+    if (process.env.E2E_KEEP_DB !== "1" && !process.env.GITHUB_ACTIONS) await compose("down", "--volumes", "--remove-orphans");
   };
 }
